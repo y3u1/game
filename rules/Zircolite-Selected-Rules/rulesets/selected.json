@@ -1,0 +1,2775 @@
+[
+  {
+    "author": "404secnotfound",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects Sysmon image load (EID 7) into lsass.exe of any module that is not validly signed, that is Signed is not true or SignatureStatus is not Valid. Custom security support providers, authentication packages and password filter DLLs are loaded into LSASS at boot or through AddSecurityPackage; attacker builds of these (mimilib, custom SSPs, password-capturing filters) are almost never validly signed, whatever the file is named. Generic catch-all behind the name-based mimikatz_dll_image_load_lsass.",
+    "eventid": [
+      7
+    ],
+    "falsepositives": [
+      "Legacy third-party password filters or authentication packages that ship unsigned (inventory HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa Notification Packages, Authentication Packages and Security Packages first, then filter by exact ImageLoaded path and hash)",
+      "Modules whose signature could not be checked at load time, which Sysmon reports with a SignatureStatus other than Valid"
+    ],
+    "filename": "sysmon_enriched/lsass_unsigned_dll_image_load.yml",
+    "id": "d161c917-af34-4268-a1be-b0f223932f44",
+    "level": "high",
+    "license": "MIT",
+    "logsource": {
+      "category": "image_load",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "SignatureStatus",
+      "Signed"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=7 AND (Image LIKE '%\\\\lsass.exe' ESCAPE '\\' AND (NOT COALESCE((Signed='true' AND SignatureStatus='Valid'), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "adpack",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.persistence",
+      "attack.credential_access",
+      "attack.t1547.005",
+      "attack.t1556.002",
+      "stp.4k"
+    ],
+    "title": "LSASS Loaded a DLL Without a Valid Signature"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects explicit credential logons with suspicous processes like powershell and wmic which are often abused by malware like Cobalt Strike or Mimikatz for user impersonation.",
+    "eventid": [
+      4648
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4648_Med_ExplicitLogon_SuspProc.yml",
+    "id": "7616e857-8e41-4976-bc21-811d122b9fc9",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "IpAddress",
+      "ProcessName",
+      "SubjectUserName",
+      "TargetInfo",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4648) AND (ProcessName LIKE '%powershell.exe' ESCAPE '\\' OR ProcessName LIKE '%WMIC.exe' ESCAPE '\\') AND (NOT COALESCE(((TargetUserName LIKE '%$' ESCAPE '\\' AND IpAddress='-') AND (NOT COALESCE((SubjectUserName LIKE '%$' ESCAPE '\\'), 0))), 0)) AND (NOT COALESCE((TargetUserName REGEXP '(DWM|UMFD)-([0-9]|1[0-3])$' AND IpAddress='-'), 0)) AND (NOT COALESCE((SubjectUserName LIKE '%$' ESCAPE '\\' AND TargetUserName LIKE '%$' ESCAPE '\\' AND TargetInfo LIKE '%$' ESCAPE '\\'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.lateral-movement"
+    ],
+    "title": "Explicit Logon Attempt (Susp Proc) - Possible Mimikatz PrivEsc"
+  },
+  {
+    "author": "Tyrian",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects PowerShell invoked with a base64 encoded command, which is how most loaders and post-exploitation frameworks hide their payload from casual command-line review.",
+    "eventid": [],
+    "falsepositives": [
+      "Some management suites wrap scripts in encoded commands; allowlist by parent"
+    ],
+    "filename": "rules/execution/powershell-encoded-command.yml",
+    "id": "b154f249-2470-5bba-a83a-31fdb73e2026",
+    "level": "high",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "CommandLine",
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND ((Image LIKE '%\\\\powershell.exe' ESCAPE '\\' OR Image LIKE '%\\\\pwsh.exe' ESCAPE '\\') AND (CommandLine LIKE '% -e %' ESCAPE '\\' OR CommandLine LIKE '% /e %' ESCAPE '\\' OR CommandLine LIKE '% –e %' ESCAPE '\\' OR CommandLine LIKE '% —e %' ESCAPE '\\' OR CommandLine LIKE '% ―e %' ESCAPE '\\' OR CommandLine LIKE '% -ec %' ESCAPE '\\' OR CommandLine LIKE '% /ec %' ESCAPE '\\' OR CommandLine LIKE '% –ec %' ESCAPE '\\' OR CommandLine LIKE '% —ec %' ESCAPE '\\' OR CommandLine LIKE '% ―ec %' ESCAPE '\\' OR CommandLine LIKE '% -en%' ESCAPE '\\' OR CommandLine LIKE '% /en%' ESCAPE '\\' OR CommandLine LIKE '% –en%' ESCAPE '\\' OR CommandLine LIKE '% —en%' ESCAPE '\\' OR CommandLine LIKE '% ―en%' ESCAPE '\\'))"
+    ],
+    "schema_version": 2,
+    "source": "tyrian",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.execution",
+      "attack.defense_evasion",
+      "attack.t1059.001"
+    ],
+    "title": "PowerShell Encoded Command Execution"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects modification addition to the 'TypedPaths' key in the user or admin registry from a non standard application. Which might indicate persistence attempt",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Unlikely"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_persistence_typed_paths.yml",
+    "id": "086ae989-9ca6-4fe7-895a-759c5544f247",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND (TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\TypedPaths\\\\%' ESCAPE '\\' AND (NOT COALESCE((Image LIKE 'C:\\\\Windows\\\\explorer.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\explorer.exe' ESCAPE '\\'), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence"
+    ],
+    "title": "Potential Persistence Via TypedPaths - Sysmon"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects modification addition to the 'TypedPaths' key in the user or admin registry from a non standard application. Which might indicate persistence attempt",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Unlikely"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_persistence_typed_paths.yml",
+    "id": "086ae989-9ca6-4fe7-895a-759c5544f247",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "ObjectName",
+      "OperationType",
+      "ProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND (ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\TypedPaths\\\\%' ESCAPE '\\' AND (NOT COALESCE((ProcessName LIKE 'C:\\\\Windows\\\\explorer.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Windows\\\\SysWOW64\\\\explorer.exe' ESCAPE '\\'), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence"
+    ],
+    "title": "Potential Persistence Via TypedPaths - Generic"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects DLL sideloading of DLLs usually located in system locations (System32, SysWOW64, etc.).",
+    "eventid": [
+      7
+    ],
+    "falsepositives": [
+      "Legitimate applications loading their own versions of the DLLs mentioned in this rule"
+    ],
+    "filename": "rules/windows/image_load/image_load_side_load_from_non_system_location.yml",
+    "id": "4fc0deee-0057-4998-ab31-d24e46e0aba4",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "image_load",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "ImageLoaded"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=7 AND (((ImageLoaded LIKE '%\\\\aclui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\activeds.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\adsldpc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\aepic.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\apphelp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\applicationframe.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appvpolicy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appxalluserstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appxdeploymentclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\archiveint.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\atl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\audioses.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\auditpolcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\authfwcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\authz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\avrt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\batmeter.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcd.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcp47langs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcp47mrm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcrypt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bderepair.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bootmenuux.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bootux.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cabinet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cabview.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\certcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\certenroll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cfgmgr32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cldapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\clipc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\clusapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cmpbk32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cmutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coloradapterclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\colorui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\comdlg32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\configmanager2.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\connect.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coredplus.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coremessaging.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coreuicomponents.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\credui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptdll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptxml.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cscapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cscobj.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\cscui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d2d1.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10\\_1.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10\\_1core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10warp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d11.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d12.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d9.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3dx9\\_43.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dataexchange.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\davclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dcntel.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dcomp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\defragproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\desktopshellext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\deviceassociation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devicecredential.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devicepairing.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devobj.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devrtl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcmonitor.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcsvc6.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\directmanipulation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dismapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dismcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcfgutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcmnutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcommandlineutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmenrollengine.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmenterprisediagnostics.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmiso8601utils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmoleaututils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmprocessxmlfiltered.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmpushproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmxmlhelputils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dnsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dot3api.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dot3cfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dpx.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\drprov.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\drvstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsparse.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsprop.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsreg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsrole.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dui70.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\duser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dusmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwmcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwrite.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxgi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxva2.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dynamoapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\eappcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\eappprxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\edgeiso.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\edputil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\efsadu.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\efsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\esent.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\execmodelproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\explorerframe.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fastprox.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\faultrep.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fddevquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\feclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fhcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fhsvcctl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\firewallapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\flightsettings.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fltlib.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\framedynos.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fveapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fveskybackup.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fvewiz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwpolicyiomgr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwpuclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxsst.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxstiff.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\getuname.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\gpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\hid.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\hnetmon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\httpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\icmp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\idstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ieadvpack.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iedkcs32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iernonce.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iertutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ifmon.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\ifsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\inproclogger.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iphlpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iri.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iscsidsc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iscsium.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\isv.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iumbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iumsdk.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\joinutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\kdstub.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ksuser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ktmw32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\licensemanagerapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\licensingdiagspp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\linkinfo.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\loadperf.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lockhostingframework.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\logoncli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\logoncontroller.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lpksetupproxyserv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lrwizdll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\magnification.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\maintenanceui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mapistub.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mbaexmlparser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mdmdiagnostics.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfc42u.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfplat.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\midimap.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mintdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\miutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mlang.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mmdevapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mobilenetworking.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mpr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mprapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mrmcorer.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msacm32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mscms.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mscoree.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msctf.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msctfmonitor.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdrm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdtctm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msftedit.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msiso.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\msutb.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msvcp110\\_win.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mswb7.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mswsock.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msxml3.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mtxclu.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\napinsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ncrypt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ndfapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netid.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netiohlp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netjoin.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netplwiz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netprofm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netprovfw.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netsetupapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netshell.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nettrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\networkexplorer.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\newdev.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ninput.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nlaapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nlansp\\_c.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\npmproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshhttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshipsec.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshwfp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntdsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntlanman.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntlmshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntmarta.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntshrui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\oleacc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\omadmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\onex.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\opcservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osbaseln.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osksupport.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osuninst.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p2p.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p2pnetsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p9np.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pcaui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\peerdistsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pkeyhelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pla.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\playsndsrv.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\pnrpnsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\policymanager.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\polstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\powrprof.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\printui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\prntvpt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\profapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\propsys.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\proximitycommon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\proximityservicepal.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\prvdmofcomp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\puiapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\radcui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasdlg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasgcw.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasman.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasmontr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\reagent.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\regapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\reseteng.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\resetengine.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\resutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rmclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rpcnsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rtutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rtworkq.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\samcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\samlib.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sapi\\_onecore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sas.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\scansetting.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\scecli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\schedcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\secur32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\security.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sensapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\shell32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\shfolder.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\slc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\snmpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\spectrumsyncclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\spp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sppc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sppcext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srmtrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srpapi.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\srvcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssp\\_isv.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssp.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sspicli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssshim.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\staterepository.core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\structuredquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sxshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\systemsettings.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\systemsettingsthresholdadminflowui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tbs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\textshaping.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\timesync.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tpmcoreprovisioning.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tsworkspace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ttdrecord.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twinapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twinui.appcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uianimation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uiautomationcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uireng.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uiribbon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\umpdc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\unattend.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\updatepolicy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\upshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\urlmon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\userenv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\utildll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uxinit.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uxtheme.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vaultcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vdsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\version.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\virtdisk.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vssapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vsstrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemprox.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wcmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wcnnetsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wdi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wdscore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\webservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wecapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wer.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\wevtapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\whhelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wimgapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winbio.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winbrand.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.storage.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.storage.search.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.ui.immersive.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowscodecs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowscodecsext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowsudk.shellcommon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winhttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wininet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winipsec.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winmde.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winmm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winnsi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winrnr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winscard.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsqlite3.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsta.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsync.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wkscli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlanapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlancfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wldp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlidprov.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmiclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmidcom.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmiutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmpdui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmsgapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wofutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wpdshext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wscapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wsdapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wshbth.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wshelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wsmsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wtsapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wwancfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wwapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xmllite.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xolehlp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xpsservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xwizards.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xwtpw32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\amsi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appraiser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\COMRES.DLL' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\cryptnet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\DispBroker.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsound.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxilconv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\FxsCompose.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\FXSRESM.DLL' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdtcVSp1res.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\PrintIsolationProxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rdpendp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rpchttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\storageusage.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\utcutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WfsR.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igd10iumd64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igd12umd64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igdumdim64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igdusc64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\TSMSISrv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\TSVIPSrv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemcomn.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WLBSCTRL.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wow64log.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WptsExtensions.dll' ESCAPE '\\')) AND (NOT COALESCE(((ImageLoaded LIKE '%C:\\\\$WINDOWS.~BT\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\$WinREAgent\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SoftwareDistribution\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\System32\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SystemTemp\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SysWOW64\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\WinSxS\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SyChpe32\\\\%' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Windows\\\\Temp\\\\%' ESCAPE '\\' AND (Image LIKE 'C:\\\\Windows\\\\WinSxS\\\\arm64%' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\UUS\\\\arm64\\\\%' ESCAPE '\\') AND (Image LIKE '%\\\\TiWorker.exe' ESCAPE '\\' OR Image LIKE '%\\\\wuaucltcore.exe' ESCAPE '\\')) OR (ImageLoaded LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\cscui.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\ProgramData\\\\Microsoft\\\\Windows Defender\\\\Platform\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\version.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\Microsoft.DirectXRuntime\\_%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\d3dx9\\_43.dll' ESCAPE '\\') OR ImageLoaded LIKE 'C:\\\\Windows\\\\ImmersiveControlPanel\\\\SystemSettings.dll' ESCAPE '\\'), 0)) AND (NOT COALESCE(((ImageLoaded LIKE 'C:\\\\Program Files\\\\Microsoft\\\\Exchange Server\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\mswb7.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\Arsenal-Image-Mounter-%' ESCAPE '\\' AND (ImageLoaded LIKE '%\\\\mi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\miutils.dl' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\microsoft shared\\\\ClickToRun\\\\OfficeClickToRun.exe' ESCAPE '\\' AND ImageLoaded LIKE 'C:\\\\Program Files\\\\Common Files\\\\microsoft shared\\\\ClickToRun\\\\AppVPolicy.dll' ESCAPE '\\') OR ImageLoaded LIKE 'C:\\\\Packages\\\\Plugins\\\\Microsoft.GuestConfiguration.ConfigurationforWindows\\\\%' ESCAPE '\\' OR ((Image LIKE '%C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\' OR Image LIKE '%C:\\\\Windows\\\\System32\\\\backgroundTaskHost.exe%' ESCAPE '\\') AND ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\wldp.dll' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Program Files\\\\CheckPoint\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\CheckPoint\\\\%' ESCAPE '\\') AND Image LIKE '%\\\\SmartConsole.exe' ESCAPE '\\' AND (ImageLoaded LIKE 'C:\\\\Program Files\\\\CheckPoint\\\\%' ESCAPE '\\' OR ImageLoaded LIKE 'C:\\\\Program Files (x86)\\\\CheckPoint\\\\%' ESCAPE '\\') AND ImageLoaded LIKE '%\\\\PolicyManager.dll' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence",
+      "attack.privilege-escalation",
+      "attack.execution",
+      "attack.stealth",
+      "attack.t1574.001"
+    ],
+    "title": "Potential System DLL Sideloading From Non System Locations"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects Windows executables that write files with suspicious extensions",
+    "eventid": [
+      11
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "filename": "rules/windows/file/file_event/file_event_win_shell_write_susp_files_extensions.yml",
+    "id": "b8fd0e93-ff58-4cbd-8f48-1c114e342e62",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "file_event",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "TargetFilename"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=11 AND ((((Image LIKE '%\\\\csrss.exe' ESCAPE '\\' OR Image LIKE '%\\\\lsass.exe' ESCAPE '\\' OR Image LIKE '%\\\\RuntimeBroker.exe' ESCAPE '\\' OR Image LIKE '%\\\\sihost.exe' ESCAPE '\\' OR Image LIKE '%\\\\smss.exe' ESCAPE '\\' OR Image LIKE '%\\\\wininit.exe' ESCAPE '\\' OR Image LIKE '%\\\\winlogon.exe' ESCAPE '\\') AND (TargetFilename LIKE '%.bat' ESCAPE '\\' OR TargetFilename LIKE '%.dll' ESCAPE '\\' OR TargetFilename LIKE '%.exe' ESCAPE '\\' OR TargetFilename LIKE '%.hta' ESCAPE '\\' OR TargetFilename LIKE '%.iso' ESCAPE '\\' OR TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.txt' ESCAPE '\\' OR TargetFilename LIKE '%.vbe' ESCAPE '\\' OR TargetFilename LIKE '%.vbs' ESCAPE '\\')) OR ((Image LIKE '%\\\\dllhost.exe' ESCAPE '\\' OR Image LIKE '%\\\\rundll32.exe' ESCAPE '\\' OR Image LIKE '%\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE '%.bat' ESCAPE '\\' OR TargetFilename LIKE '%.hta' ESCAPE '\\' OR TargetFilename LIKE '%.iso' ESCAPE '\\' OR TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.vbe' ESCAPE '\\' OR TargetFilename LIKE '%.vbs' ESCAPE '\\'))) AND (NOT COALESCE(((Image LIKE 'C:\\\\Windows\\\\System32\\\\dllhost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%:\\\\Users\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\AppData\\\\Local\\\\Temp\\\\\\_\\_PSScriptPolicyTest\\_%' ESCAPE '\\') AND TargetFilename LIKE '%.ps1' ESCAPE '\\') OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%C:\\\\Windows\\\\System32\\\\GroupPolicy\\\\DataStore\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\sysvol\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\Policies\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\Machine\\\\Scripts\\\\Startup\\\\%' ESCAPE '\\') AND (TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.bat' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%C:\\\\Program Files\\\\WindowsApps\\\\Clipchamp%' ESCAPE '\\' AND TargetFilename LIKE '%.ps1%' ESCAPE '\\')) OR ((Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\Microsoft.PowerShellPreview%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Program Files (x86)\\\\WindowsApps\\\\Microsoft.PowerShellPreview%' ESCAPE '\\') AND TargetFilename LIKE '%.ps1' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Program Files (x86)\\\\WindowsApps\\\\%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Windows\\\\SoftwareDistribution\\\\Download\\\\%' ESCAPE '\\'))), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.stealth",
+      "attack.t1036"
+    ],
+    "title": "Windows Binaries Write Suspicious Extensions"
+  },
+  {
+    "author": "WinstonRedGuard -- sigma plugin observed rules (derived from breach corpus)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Breach intel signature for actor qilin, MITRE technique T1555. Derived from observed incident reporting; see references.",
+    "eventid": [
+      11
+    ],
+    "falsepositives": [
+      "Password-manager sync clients or IT-sanctioned browser-profile migration tooling reading the same Chrome/Edge/Firefox credential store paths"
+    ],
+    "filename": "resources/examples/credential_access/observed_qilin_t1555.yml",
+    "id": "f85540e1-5e73-545a-91b3-5745cfc2e00a",
+    "level": "high",
+    "license": "MIT",
+    "logsource": {
+      "category": "file_event",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "TargetFilename"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=11 AND (TargetFilename LIKE '%\\\\Google\\\\Chrome\\\\User Data\\\\%' ESCAPE '\\' OR TargetFilename LIKE '%\\\\Microsoft\\\\Edge\\\\User Data\\\\%' ESCAPE '\\' OR TargetFilename LIKE '%\\\\Mozilla\\\\Firefox\\\\Profiles\\\\%' ESCAPE '\\'))"
+    ],
+    "schema_version": 2,
+    "source": "wrg11",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.t1555",
+      "wrg.observed.actor.qilin",
+      "wrg.severity.high",
+      "wrg.observed",
+      "wrg.tactic.credential_access"
+    ],
+    "title": "Qilin -- T1555"
+  },
+  {
+    "title": "Defender for Endpoint eBPF sensor deactivation",
+    "id": "",
+    "status": "experimental",
+    "description": "Detects if the eBPF sensor of Defender for Endpoint (Linux) is deactivated to evade detections.",
+    "author": "mdecrevoisier",
+    "tags": [
+      "attack.defense_evasion",
+      "attack.t1562.006"
+    ],
+    "falsepositives": [
+      "Troubleshooting / Migration"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%mdatp%' ESCAPE '\\' OR _sigma_fulltext LIKE '%ebpf-supplementary-event-provider%' ESCAPE '\\' OR _sigma_fulltext LIKE '%disabled%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "linux"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Mimikatz Detection LSASS Access",
+    "id": "0d894093-71bc-43c3-8c4d-ecfc28dcf5d9",
+    "status": "deprecated",
+    "description": "Detects process access to LSASS which is typical for Mimikatz (0x1000 PROCESS_QUERY_ LIMITED_INFORMATION, 0x0400 PROCESS_QUERY_ INFORMATION \"only old versions\", 0x0010 PROCESS_VM_READ)",
+    "author": "Sherif Eldeeb",
+    "tags": [
+      "attack.t1003",
+      "attack.s0002",
+      "attack.credential_access",
+      "car.2019-04-004"
+    ],
+    "falsepositives": [
+      "Some security products access LSASS in this way."
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=10 AND ((TargetImage LIKE '%\\\\lsass.exe' ESCAPE '\\' AND (GrantedAccess='0x1410' OR GrantedAccess='0x1010' OR GrantedAccess='0x410')) AND (NOT COALESCE(((SourceImage LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\%' ESCAPE '\\' OR SourceImage LIKE 'C:\\\\Windows\\\\System32\\\\%' ESCAPE '\\') AND SourceImage LIKE '%\\\\GamingServices.exe' ESCAPE '\\'), 0))))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      10
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "GrantedAccess",
+      "SourceImage",
+      "TargetImage"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "windows",
+      "category": "process_access",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Antivirus - Relevant File Paths Alerts Signature",
+    "id": "c9a88268-0047-4824-ba6e-4d81ce0b907c",
+    "status": "test",
+    "description": "Detects an Antivirus alert in a highly relevant file path or with a relevant file name. This event must not be ignored just because the AV has blocked the malware but investigate, how it came there in the first place.",
+    "author": "Florian Roth (Nextron Systems), Arnim Rupp",
+    "tags": [
+      "attack.resource-development",
+      "attack.t1588"
+    ],
+    "falsepositives": [
+      "Unlikely"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE (Filename LIKE '%:\\\\PerfLogs\\\\%' ESCAPE '\\' OR Filename LIKE '%:\\\\Temp\\\\%' ESCAPE '\\' OR Filename LIKE '%:\\\\Users\\\\Default\\\\%' ESCAPE '\\' OR Filename LIKE '%:\\\\Users\\\\Public\\\\%' ESCAPE '\\' OR Filename LIKE '%:\\\\Windows\\\\%' ESCAPE '\\' OR Filename LIKE '%/www/%' ESCAPE '\\' OR Filename LIKE '%\\\\inetpub\\\\%' ESCAPE '\\' OR Filename LIKE '%\\\\tsclient\\\\%' ESCAPE '\\' OR Filename LIKE '%apache%' ESCAPE '\\' OR Filename LIKE '%nginx%' ESCAPE '\\' OR Filename LIKE '%tomcat%' ESCAPE '\\' OR Filename LIKE '%weblogic%' ESCAPE '\\') OR (Filename LIKE '%.asax' ESCAPE '\\' OR Filename LIKE '%.ashx' ESCAPE '\\' OR Filename LIKE '%.asmx' ESCAPE '\\' OR Filename LIKE '%.asp' ESCAPE '\\' OR Filename LIKE '%.aspx' ESCAPE '\\' OR Filename LIKE '%.bat' ESCAPE '\\' OR Filename LIKE '%.cfm' ESCAPE '\\' OR Filename LIKE '%.cgi' ESCAPE '\\' OR Filename LIKE '%.chm' ESCAPE '\\' OR Filename LIKE '%.cmd' ESCAPE '\\' OR Filename LIKE '%.dat' ESCAPE '\\' OR Filename LIKE '%.ear' ESCAPE '\\' OR Filename LIKE '%.gif' ESCAPE '\\' OR Filename LIKE '%.hta' ESCAPE '\\' OR Filename LIKE '%.jpeg' ESCAPE '\\' OR Filename LIKE '%.jpg' ESCAPE '\\' OR Filename LIKE '%.jsp' ESCAPE '\\' OR Filename LIKE '%.jspx' ESCAPE '\\' OR Filename LIKE '%.lnk' ESCAPE '\\' OR Filename LIKE '%.msc' ESCAPE '\\' OR Filename LIKE '%.php' ESCAPE '\\' OR Filename LIKE '%.pl' ESCAPE '\\' OR Filename LIKE '%.png' ESCAPE '\\' OR Filename LIKE '%.ps1' ESCAPE '\\' OR Filename LIKE '%.psm1' ESCAPE '\\' OR Filename LIKE '%.py' ESCAPE '\\' OR Filename LIKE '%.pyc' ESCAPE '\\' OR Filename LIKE '%.rb' ESCAPE '\\' OR Filename LIKE '%.scf' ESCAPE '\\' OR Filename LIKE '%.sct' ESCAPE '\\' OR Filename LIKE '%.sh' ESCAPE '\\' OR Filename LIKE '%.svg' ESCAPE '\\' OR Filename LIKE '%.txt' ESCAPE '\\' OR Filename LIKE '%.vbe' ESCAPE '\\' OR Filename LIKE '%.vbs' ESCAPE '\\' OR Filename LIKE '%.war' ESCAPE '\\' OR Filename LIKE '%.wll' ESCAPE '\\' OR Filename LIKE '%.wsf' ESCAPE '\\' OR Filename LIKE '%.wsh' ESCAPE '\\' OR Filename LIKE '%.xll' ESCAPE '\\' OR Filename LIKE '%.xml' ESCAPE '\\')"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "Filename"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "antivirus"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Cisco Local Accounts",
+    "id": "6d844f0f-1c18-41af-8f19-33e7654edfc3",
+    "status": "test",
+    "description": "Find local accounts being created or modified as well as remote authentication configurations",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1136.001",
+      "attack.t1098"
+    ],
+    "falsepositives": [
+      "When remote authentication is in place, this should not change often"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%username%' ESCAPE '\\' OR _sigma_fulltext LIKE '%aaa%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "The CreateRemoteThread (Process Injection) event detects when a process creates a thread in another process. This technique is used by malware to inject code and hide in other processes. The event indicates the source and target process. It gives information on the code that will be run in the new thread: StartAddress, StartModule and StartFunction. Note that StartModule and StartFunction fields are inferred, they might be empty if the starting address is outside loaded modules or known exported functions.",
+    "eventid": [
+      8
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_8_Med_ProcInj.yml",
+    "id": "3ac6bf98-e71d-4397-8b44-b8a80d8fb058",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=8) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Proc Injection"
+  },
+  {
+    "author": "Matt Anderson (Huntress)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detect use of processes with no name (\".exe\"), which can be used to evade Image-based detections.",
+    "eventid": [
+      4688
+    ],
+    "falsepositives": [
+      "Legitimate software (rare)"
+    ],
+    "filename": "2024/2024-07/boinc/sigma/process_no_name.yml",
+    "id": "f208d6d8-d83a-4c2c-960d-877c37da84e5",
+    "level": "medium",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND (EventID=4688 AND NewProcessName LIKE '%.exe' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "huntress",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.defense_evasion"
+    ],
+    "title": "Process with No Name"
+  },
+  {
+    "author": "Matt Anderson (Huntress)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detect use of processes with no name (\".exe\"), which can be used to evade Image-based detections.",
+    "eventid": [
+      1
+    ],
+    "falsepositives": [
+      "Legitimate software (rare)"
+    ],
+    "filename": "2024/2024-07/boinc/sigma/process_no_name.yml",
+    "id": "f208d6d8-d83a-4c2c-960d-877c37da84e5",
+    "level": "medium",
+    "license": "MIT",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND Image LIKE '%.exe' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "huntress",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.defense_evasion"
+    ],
+    "title": "Process with No Name - Sysmon"
+  },
+  {
+    "author": "Tyrian",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects the burst of net, nltest and whoami calls typical of a freshly landed operator orienting inside a domain. Individually benign, so this is written as a threshold rule rather than a single-event alert.",
+    "eventid": [],
+    "falsepositives": [
+      "Administrators troubleshooting, and inventory scripts"
+    ],
+    "filename": "rules/discovery/domain-recon-net-commands.yml",
+    "id": "2e691c10-dc39-53ca-a273-4223aa8dd6d0",
+    "level": "medium",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "CommandLine"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (CommandLine LIKE '%net group \"domain admins\"%' ESCAPE '\\' OR CommandLine LIKE '%net localgroup administrators%' ESCAPE '\\' OR CommandLine LIKE '%nltest /domain\\_trusts%' ESCAPE '\\' OR CommandLine LIKE '%nltest /dclist%' ESCAPE '\\' OR CommandLine LIKE '%whoami /groups%' ESCAPE '\\' OR CommandLine LIKE '%net user /domain%' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "tyrian",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.discovery",
+      "attack.t1482",
+      "attack.t1087.002"
+    ],
+    "title": "Domain Reconnaissance via Built-in Utilities"
+  },
+  {
+    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
+      "Legitimate administrator sets up autorun keys for legitimate reason"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion.yml",
+    "id": "20f0ee37-5942-4e45-b7d5-c5b5db9df5cd",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "Details",
+      "EventID",
+      "Image",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND ((TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\ShellServiceObjectDelayLoad%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Run\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\RunOnce\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\RunOnceEx\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\RunServices\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\RunServicesOnce\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Policies\\\\System\\\\Shell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Policies\\\\Explorer\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Startup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Shutdown%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Logon%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Logoff%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellServiceObjects%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellIconOverlayIdentifiers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellExecuteHooks%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\SharedTaskScheduler%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\Browser Helper Objects%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\PLAP Providers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Providers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Provider Filters%' ESCAPE '\\')) AND (NOT COALESCE(((Details='(Empty)' OR TargetObject LIKE '%\\\\NgcFirst\\\\ConsecutiveSwitchCount' ESCAPE '\\' OR (Image LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE '%\\\\AppData\\\\Roaming\\\\Spotify\\\\Spotify.exe' ESCAPE '\\' OR Image LIKE '%\\\\AppData\\\\Local\\\\WebEx\\\\WebexHost.exe' ESCAPE '\\') OR (Image LIKE 'C:\\\\WINDOWS\\\\system32\\\\devicecensus.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\system32\\\\winsat.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Microsoft OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Microsoft OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\Addons\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\Addons\\\\OneDriveSetup.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\KeePass Password Safe 2\\\\ShInstUtil.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Everything\\\\Everything.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR Details IS NULL OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\LogonUI.exe' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Authentication\\\\Credential Providers\\\\{D6886603-9D2F-4EB2-B667-1971041FA96B}\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Providers\\\\{BEC09223-B018-416D-A0AC-523971B639F5}\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Providers\\\\{8AF662BF-65A0-4D0A-A540-A338A999D36F}\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Providers\\\\{27FBDB57-B613-4AF2-9D7E-4FA7A66C21AD}\\\\%' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\EdgeUpdate\\\\Install\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\EdgeWebView\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe%' ESCAPE '\\') OR Image LIKE 'C:\\\\Program Files\\\\Windows Defender\\\\MsMpEng.exe' ESCAPE '\\' OR (Image LIKE '%\\\\Microsoft\\\\Teams\\\\current\\\\Teams.exe' ESCAPE '\\' AND Details LIKE '%\\\\Microsoft\\\\Teams\\\\Update.exe --processStart %' ESCAPE '\\') OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe' ESCAPE '\\' AND Details='ctfmon.exe /n')), 0)) AND (NOT COALESCE(((Image LIKE 'C:\\\\Windows\\\\system32\\\\regsvr32.exe' ESCAPE '\\' AND TargetObject LIKE '%DropboxExt%' ESCAPE '\\' AND Details LIKE '%A251-47B7-93E1-CDD82E34AF8B}' ESCAPE '\\') OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Opera Browser Assistant' ESCAPE '\\' AND Details LIKE 'C:\\\\Program Files\\\\Opera\\\\assistant\\\\browser\\_assistant.exe' ESCAPE '\\') OR (TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Opera Stable' ESCAPE '\\' AND (Details LIKE 'C:\\\\Program Files\\\\Opera\\\\launcher.exe' ESCAPE '\\' OR Details LIKE 'C:\\\\Program Files (x86)\\\\Opera\\\\launcher.exe' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\iTunesHelper' ESCAPE '\\' AND Details LIKE '\"C:\\\\Program Files\\\\iTunes\\\\iTunesHelper.exe\"' ESCAPE '\\') OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\zoommsirepair' ESCAPE '\\' AND Details LIKE '\"C:\\\\Program Files\\\\Zoom\\\\bin\\\\installer.exe\" /repair' ESCAPE '\\') OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Greenshot' ESCAPE '\\' AND Details LIKE 'C:\\\\Program Files\\\\Greenshot\\\\Greenshot.exe' ESCAPE '\\') OR (TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\GoogleDriveFS' ESCAPE '\\' AND Details LIKE 'C:\\\\Program Files\\\\Google\\\\Drive File Stream\\\\%' ESCAPE '\\' AND Details LIKE '%\\\\GoogleDriveFS.exe%' ESCAPE '\\') OR (TargetObject LIKE '%GoogleDrive%' ESCAPE '\\' AND (Details='{CFE8B367-77A7-41D7-9C90-75D16D7DC6B6}' OR Details='{A8E52322-8734-481D-A7E2-27B309EF8D56}' OR Details='{C973DA94-CBDF-4E77-81D1-E5B794FBD146}' OR Details='{51EF1569-67EE-4AD6-9646-E726C3FFC8A2}')) OR ((Details LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c rmdir /s /q \"C:\\\\Users\\\\%' ESCAPE '\\' OR Details LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\') AND Details LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\%' ESCAPE '\\') OR (TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\{%' ESCAPE '\\' AND (Details LIKE '%\\\\AppData\\\\Local\\\\Package Cache\\\\{%' ESCAPE '\\' AND Details LIKE '%}\\\\python-%' ESCAPE '\\') AND Details LIKE '%.exe\" /burn.runonce' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\') AND Image LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (Image LIKE '%\\\\Microsoft\\\\Teams\\\\current\\\\Teams.exe' ESCAPE '\\' AND Details LIKE '%\\\\Microsoft\\\\Teams\\\\Update.exe --processStart%' ESCAPE '\\') OR ((Image LIKE '%C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\Setup\\\\%' ESCAPE '\\' OR Image LIKE '%C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\Setup\\\\%' ESCAPE '\\' OR Image LIKE '%\\\\instup.exe%' ESCAPE '\\') AND (Details LIKE '\"C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR Details LIKE '\"C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR Details='{472083B0-C522-11CF-8763-00608CC02F24}' OR Details='{472083B1-C522-11CF-8763-00608CC02F24}')) OR ((Image LIKE '%C:\\\\Program Files\\\\Avast Software\\\\Avast\\\\Setup\\\\%' ESCAPE '\\' OR Image LIKE '%C:\\\\Program Files (x86)\\\\Avast Software\\\\Avast\\\\Setup\\\\%' ESCAPE '\\' OR Image LIKE '%\\\\instup.exe%' ESCAPE '\\') AND (Details LIKE '\"C:\\\\Program Files\\\\Avast Software\\\\Avast\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR Details LIKE '\"C:\\\\Program Files (x86)\\\\Avast Software\\\\Avast\\\\AvLaunch.exe\" /gui' ESCAPE '\\')) OR ((Image LIKE 'C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\avgToolsSvc.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\avgToolsSvc.exe' ESCAPE '\\') AND TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\StartupApproved\\\\Run\\\\%' ESCAPE '\\' AND Details='Binary Data') OR ((Image LIKE '%\\\\aurora-agent-64.exe' ESCAPE '\\' OR Image LIKE '%\\\\aurora-agent.exe' ESCAPE '\\') AND TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\aurora-dashboard' ESCAPE '\\' AND Details LIKE 'C:\\\\Program Files\\\\Aurora-Agent\\\\tools\\\\aurora-dashboard.exe' ESCAPE '\\') OR (TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Everything' ESCAPE '\\' AND Details LIKE '%\\\\Everything\\\\Everything.exe\" -startup' ESCAPE '\\') OR (TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Discord' ESCAPE '\\' AND Details LIKE '%\\\\Discord\\\\Update.exe --processStart Discord.exe' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1547.001"
+    ],
+    "title": "CurrentVersion Autorun Keys Modification - Sysmon"
+  },
+  {
+    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
+      "Legitimate administrator sets up autorun keys for legitimate reason"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion.yml",
+    "id": "20f0ee37-5942-4e45-b7d5-c5b5db9df5cd",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewValue",
+      "ObjectName",
+      "OperationType",
+      "ProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND ((ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\ShellServiceObjectDelayLoad%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Run\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\RunOnce\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\RunOnceEx\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\RunServices\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\RunServicesOnce\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Policies\\\\System\\\\Shell%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Policies\\\\Explorer\\\\Run%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Group Policy\\\\Scripts\\\\Startup%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Group Policy\\\\Scripts\\\\Shutdown%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Group Policy\\\\Scripts\\\\Logon%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Group Policy\\\\Scripts\\\\Logoff%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Explorer\\\\ShellServiceObjects%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Explorer\\\\ShellIconOverlayIdentifiers%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Explorer\\\\ShellExecuteHooks%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Explorer\\\\SharedTaskScheduler%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Explorer\\\\Browser Helper Objects%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\PLAP Providers%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\Credential Providers%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\Credential Provider Filters%' ESCAPE '\\')) AND (NOT COALESCE(((NewValue='(Empty)' OR ObjectName LIKE '%\\\\NgcFirst\\\\ConsecutiveSwitchCount' ESCAPE '\\' OR (ProcessName LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE '%\\\\AppData\\\\Roaming\\\\Spotify\\\\Spotify.exe' ESCAPE '\\' OR ProcessName LIKE '%\\\\AppData\\\\Local\\\\WebEx\\\\WebexHost.exe' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\WINDOWS\\\\system32\\\\devicecensus.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\winsat.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft OneDrive\\\\Update\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\Addons\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\Addons\\\\OneDriveSetup.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\KeePass Password Safe 2\\\\ShInstUtil.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Everything\\\\Everything.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR NewValue IS NULL OR (ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\LogonUI.exe' ESCAPE '\\' AND (ObjectName LIKE '%\\\\Authentication\\\\Credential Providers\\\\{D6886603-9D2F-4EB2-B667-1971041FA96B}\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\Credential Providers\\\\{BEC09223-B018-416D-A0AC-523971B639F5}\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\Credential Providers\\\\{8AF662BF-65A0-4D0A-A540-A338A999D36F}\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Authentication\\\\Credential Providers\\\\{27FBDB57-B613-4AF2-9D7E-4FA7A66C21AD}\\\\%' ESCAPE '\\')) OR (ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\EdgeUpdate\\\\Install\\\\%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\EdgeWebView\\\\%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe%' ESCAPE '\\') OR ProcessName LIKE 'C:\\\\Program Files\\\\Windows Defender\\\\MsMpEng.exe' ESCAPE '\\' OR (ProcessName LIKE '%\\\\Microsoft\\\\Teams\\\\current\\\\Teams.exe' ESCAPE '\\' AND NewValue LIKE '%\\\\Microsoft\\\\Teams\\\\Update.exe --processStart %' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe' ESCAPE '\\' AND NewValue='ctfmon.exe /n')), 0)) AND (NOT COALESCE(((ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\regsvr32.exe' ESCAPE '\\' AND ObjectName LIKE '%DropboxExt%' ESCAPE '\\' AND NewValue LIKE '%A251-47B7-93E1-CDD82E34AF8B}' ESCAPE '\\') OR (ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Opera Browser Assistant' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Program Files\\\\Opera\\\\assistant\\\\browser\\_assistant.exe' ESCAPE '\\') OR (ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Opera Stable' ESCAPE '\\' AND (NewValue LIKE 'C:\\\\Program Files\\\\Opera\\\\launcher.exe' ESCAPE '\\' OR NewValue LIKE 'C:\\\\Program Files (x86)\\\\Opera\\\\launcher.exe' ESCAPE '\\')) OR (ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\iTunesHelper' ESCAPE '\\' AND NewValue LIKE '\"C:\\\\Program Files\\\\iTunes\\\\iTunesHelper.exe\"' ESCAPE '\\') OR (ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\zoommsirepair' ESCAPE '\\' AND NewValue LIKE '\"C:\\\\Program Files\\\\Zoom\\\\bin\\\\installer.exe\" /repair' ESCAPE '\\') OR (ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Greenshot' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Program Files\\\\Greenshot\\\\Greenshot.exe' ESCAPE '\\') OR (ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\GoogleDriveFS' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Program Files\\\\Google\\\\Drive File Stream\\\\%' ESCAPE '\\' AND NewValue LIKE '%\\\\GoogleDriveFS.exe%' ESCAPE '\\') OR (ObjectName LIKE '%GoogleDrive%' ESCAPE '\\' AND (NewValue='{CFE8B367-77A7-41D7-9C90-75D16D7DC6B6}' OR NewValue='{A8E52322-8734-481D-A7E2-27B309EF8D56}' OR NewValue='{C973DA94-CBDF-4E77-81D1-E5B794FBD146}' OR NewValue='{51EF1569-67EE-4AD6-9646-E726C3FFC8A2}')) OR ((NewValue LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c rmdir /s /q \"C:\\\\Users\\\\%' ESCAPE '\\' OR NewValue LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\') AND NewValue LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\%' ESCAPE '\\') OR (ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\{%' ESCAPE '\\' AND (NewValue LIKE '%\\\\AppData\\\\Local\\\\Package Cache\\\\{%' ESCAPE '\\' AND NewValue LIKE '%}\\\\python-%' ESCAPE '\\') AND NewValue LIKE '%.exe\" /burn.runonce' ESCAPE '\\') OR ((ProcessName LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\') AND ProcessName LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (ProcessName LIKE '%\\\\Microsoft\\\\Teams\\\\current\\\\Teams.exe' ESCAPE '\\' AND NewValue LIKE '%\\\\Microsoft\\\\Teams\\\\Update.exe --processStart%' ESCAPE '\\') OR ((ProcessName LIKE '%C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\Setup\\\\%' ESCAPE '\\' OR ProcessName LIKE '%C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\Setup\\\\%' ESCAPE '\\' OR ProcessName LIKE '%\\\\instup.exe%' ESCAPE '\\') AND (NewValue LIKE '\"C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR NewValue LIKE '\"C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR NewValue='{472083B0-C522-11CF-8763-00608CC02F24}' OR NewValue='{472083B1-C522-11CF-8763-00608CC02F24}')) OR ((ProcessName LIKE '%C:\\\\Program Files\\\\Avast Software\\\\Avast\\\\Setup\\\\%' ESCAPE '\\' OR ProcessName LIKE '%C:\\\\Program Files (x86)\\\\Avast Software\\\\Avast\\\\Setup\\\\%' ESCAPE '\\' OR ProcessName LIKE '%\\\\instup.exe%' ESCAPE '\\') AND (NewValue LIKE '\"C:\\\\Program Files\\\\Avast Software\\\\Avast\\\\AvLaunch.exe\" /gui' ESCAPE '\\' OR NewValue LIKE '\"C:\\\\Program Files (x86)\\\\Avast Software\\\\Avast\\\\AvLaunch.exe\" /gui' ESCAPE '\\')) OR ((ProcessName LIKE 'C:\\\\Program Files\\\\AVG\\\\Antivirus\\\\avgToolsSvc.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\AVG\\\\Antivirus\\\\avgToolsSvc.exe' ESCAPE '\\') AND ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\StartupApproved\\\\Run\\\\%' ESCAPE '\\' AND NewValue='Binary Data') OR ((ProcessName LIKE '%\\\\aurora-agent-64.exe' ESCAPE '\\' OR ProcessName LIKE '%\\\\aurora-agent.exe' ESCAPE '\\') AND ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\aurora-dashboard' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Program Files\\\\Aurora-Agent\\\\tools\\\\aurora-dashboard.exe' ESCAPE '\\') OR (ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Everything' ESCAPE '\\' AND NewValue LIKE '%\\\\Everything\\\\Everything.exe\" -startup' ESCAPE '\\') OR (ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Discord' ESCAPE '\\' AND NewValue LIKE '%\\\\Discord\\\\Update.exe --processStart Discord.exe' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1547.001"
+    ],
+    "title": "CurrentVersion Autorun Keys Modification - Generic"
+  },
+  {
+    "author": "frack113",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects modifications to the \"Hidden\" and \"ShowSuperHidden\" explorer registry values in order to disable showing of hidden files and system files. This technique is abused by several malware families to hide their files from normal users.",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_hide_file.yml",
+    "id": "5a5152f1-463f-436b-b2f5-8eceb3964b42",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "Details",
+      "EventID",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND ((TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\ShowSuperHidden' ESCAPE '\\' OR TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\Hidden' ESCAPE '\\') AND Details='DWORD (0x00000000)'))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.stealth",
+      "attack.t1564.001"
+    ],
+    "title": "Displaying Hidden Files Feature Disabled - Sysmon"
+  },
+  {
+    "author": "frack113",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects modifications to the \"Hidden\" and \"ShowSuperHidden\" explorer registry values in order to disable showing of hidden files and system files. This technique is abused by several malware families to hide their files from normal users.",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_hide_file.yml",
+    "id": "5a5152f1-463f-436b-b2f5-8eceb3964b42",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewValue",
+      "ObjectName",
+      "OperationType"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND ((ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\ShowSuperHidden' ESCAPE '\\' OR ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\Hidden' ESCAPE '\\') AND NewValue='DWORD (0x00000000)'))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.stealth",
+      "attack.t1564.001"
+    ],
+    "title": "Displaying Hidden Files Feature Disabled - Generic"
+  },
+  {
+    "author": "frack113",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Hides the file extension through modification of the registry",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Administrative scripts"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_hidden_extention.yml",
+    "id": "5df86130-4e95-4a54-90f7-26541b40aec2",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "Details",
+      "EventID",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND ((TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\HideFileExt' ESCAPE '\\' AND Details='DWORD (0x00000001)') OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\Hidden' ESCAPE '\\' AND Details='DWORD (0x00000002)')))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence",
+      "attack.t1137"
+    ],
+    "title": "Registry Modification to Hidden File Extension - Sysmon"
+  },
+  {
+    "author": "frack113",
+    "channel": [
+      "Security"
+    ],
+    "description": "Hides the file extension through modification of the registry",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Administrative scripts"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_hidden_extention.yml",
+    "id": "5df86130-4e95-4a54-90f7-26541b40aec2",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewValue",
+      "ObjectName",
+      "OperationType"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND ((ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\HideFileExt' ESCAPE '\\' AND NewValue='DWORD (0x00000001)') OR (ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\Advanced\\\\Hidden' ESCAPE '\\' AND NewValue='DWORD (0x00000002)')))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence",
+      "attack.t1137"
+    ],
+    "title": "Registry Modification to Hidden File Extension - Generic"
+  },
+  {
+    "author": "WinstonRedGuard -- sigma plugin observed rules (derived from breach corpus)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Shared detection for 2 actors with an observed T1078 incident: auditteam, ransomhouse. The logic is a generic pattern, not the documented tradecraft of these actors, so a hit does not say which actor, if any, is responsible. Merged on 2026-09-30 from 2 single-actor rules with identical logic (their ids are listed under related).",
+    "eventid": [
+      4624,
+      4625
+    ],
+    "falsepositives": [
+      "Review for environment-specific tuning before deployment",
+      "an internal tuning cycle: aggregation (count() by TargetUserName > 3 in 15m) dropped -- pySigma parses the pipe form but every real backend rejects it at conversion time (see T1567.001's documented fix for the same class). Single-event precision narrow until a correlation-rule pairing is authored."
+    ],
+    "filename": "resources/examples/initial_access/observed_shared_t1078_network_or_rdp_logon.yml",
+    "id": "b9b55a5e-e741-5685-bd8e-bdd6f28611f4",
+    "level": "medium",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "LogonType",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND (((EventID=4624 OR EventID=4625) AND (LogonType=3 OR LogonType=10)) AND (NOT COALESCE((TargetUserName LIKE 'svc\\_%' ESCAPE '\\'), 0)) AND (NOT COALESCE((LogonType=10 AND TargetUserName LIKE 'admin\\_%' ESCAPE '\\'), 0)))"
+    ],
+    "schema_version": 2,
+    "source": "wrg11",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.t1078",
+      "wrg.observed",
+      "wrg.observed.actor.auditteam",
+      "wrg.observed.actor.ransomhouse",
+      "wrg.severity.medium",
+      "wrg.tactic.initial_access"
+    ],
+    "title": "Network or RDP Logon Outside Service and Admin Accounts"
+  },
+  {
+    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
+      "Legitimate administrator sets up autorun keys for legitimate reason"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion_nt.yml",
+    "id": "cbf93e5d-ca6c-4722-8bea-e9119007c248",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "Details",
+      "EventID",
+      "Image",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND ((TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Winlogon\\\\VmApplet%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Userinit%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Taskman%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Shell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\GpExtensions%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AppSetup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AlternateShells\\\\AvailableShells%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\IconServiceLib%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Font Drivers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Drivers32%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Load%' ESCAPE '\\')) AND (NOT COALESCE((Details='(Empty)' OR Details IS NULL OR Image LIKE 'C:\\\\Windows\\\\System32\\\\poqexec.exe' ESCAPE '\\' OR (TargetObject LIKE '%\\\\Image File Execution Options\\\\%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\DisableExceptionChainValidation' ESCAPE '\\' OR TargetObject LIKE '%\\\\MitigationOptions' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\PreviousPolicyAreas%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\MaxNoGPOListChangesInterval%' ESCAPE '\\') AND (Details='DWORD (0x00000001)' OR Details='DWORD (0x00000009)' OR Details='DWORD (0x000003c0)')) OR (Image LIKE 'C:\\\\Windows\\\\System32\\\\RuntimeBroker.exe' ESCAPE '\\' AND TargetObject LIKE '%\\\\runtimebroker.exe\\\\Microsoft.Windows.ShellExperienceHost%' ESCAPE '\\')), 0)) AND (NOT COALESCE(((Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Temp\\\\%' ESCAPE '\\' AND Image LIKE '%\\\\MicrosoftEdgeUpdate.exe' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Program Files (x86)\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\') AND TargetObject LIKE '%SOFTWARE\\\\WOW6432Node\\\\Avira\\\\Antivirus\\\\Overwrite\\_Keys\\\\HKEY\\_LOCAL\\_MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Winlogon\\\\%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\userinit\\\\UseAsDefault' ESCAPE '\\' OR TargetObject LIKE '%\\\\shell\\\\UseAsDefault' ESCAPE '\\') AND (Details='explorer.exe' OR Details LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe,' ESCAPE '\\')) OR ((TargetObject LIKE '%\\\\ClickToRunStore\\\\HKLM\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ClickToRun\\\\REGISTRY\\\\MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\') OR (Image LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR ((Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\Updates\\\\%' ESCAPE '\\') AND Image LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (Image LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\Framework%' ESCAPE '\\' AND Image LIKE '%\\\\ngen.exe' ESCAPE '\\') OR (Image LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' AND TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Delete Cached Update Binary' ESCAPE '\\' AND Details LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\' AND Details LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe\"' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1547.001"
+    ],
+    "title": "CurrentVersion NT Autorun Keys Modification - Sysmon"
+  },
+  {
+    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
+      "Legitimate administrator sets up autorun keys for legitimate reason"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion_nt.yml",
+    "id": "cbf93e5d-ca6c-4722-8bea-e9119007c248",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewValue",
+      "ObjectName",
+      "OperationType",
+      "ProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND ((ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\Winlogon\\\\VmApplet%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Userinit%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Taskman%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Shell%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\GpExtensions%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\AppSetup%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\AlternateShells\\\\AvailableShells%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\IconServiceLib%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Font Drivers%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Drivers32%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Run%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Load%' ESCAPE '\\')) AND (NOT COALESCE((NewValue='(Empty)' OR NewValue IS NULL OR ProcessName LIKE 'C:\\\\Windows\\\\System32\\\\poqexec.exe' ESCAPE '\\' OR (ObjectName LIKE '%\\\\Image File Execution Options\\\\%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\DisableExceptionChainValidation' ESCAPE '\\' OR ObjectName LIKE '%\\\\MitigationOptions' ESCAPE '\\')) OR (ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (ObjectName LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\PreviousPolicyAreas%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\MaxNoGPOListChangesInterval%' ESCAPE '\\') AND (NewValue='DWORD (0x00000001)' OR NewValue='DWORD (0x00000009)' OR NewValue='DWORD (0x000003c0)')) OR (ProcessName LIKE 'C:\\\\Windows\\\\System32\\\\RuntimeBroker.exe' ESCAPE '\\' AND ObjectName LIKE '%\\\\runtimebroker.exe\\\\Microsoft.Windows.ShellExperienceHost%' ESCAPE '\\')), 0)) AND (NOT COALESCE(((ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Temp\\\\%' ESCAPE '\\' AND ProcessName LIKE '%\\\\MicrosoftEdgeUpdate.exe' ESCAPE '\\') OR ((ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\') AND ObjectName LIKE '%SOFTWARE\\\\WOW6432Node\\\\Avira\\\\Antivirus\\\\Overwrite\\_Keys\\\\HKEY\\_LOCAL\\_MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Winlogon\\\\%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\userinit\\\\UseAsDefault' ESCAPE '\\' OR ObjectName LIKE '%\\\\shell\\\\UseAsDefault' ESCAPE '\\') AND (NewValue='explorer.exe' OR NewValue LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe,' ESCAPE '\\')) OR ((ObjectName LIKE '%\\\\ClickToRunStore\\\\HKLM\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\ClickToRun\\\\REGISTRY\\\\MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR ((ProcessName LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\Updates\\\\%' ESCAPE '\\') AND ProcessName LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\Framework%' ESCAPE '\\' AND ProcessName LIKE '%\\\\ngen.exe' ESCAPE '\\') OR (ProcessName LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' AND ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Delete Cached Update Binary' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\' AND NewValue LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe\"' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1547.001"
+    ],
+    "title": "CurrentVersion NT Autorun Keys Modification - Generic"
+  },
+  {
+    "author": "Matt Anderson (Huntress)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detect the use of processes with no name (\".exe\"), which can be used to evade Image-based detections.",
+    "eventid": [
+      1
+    ],
+    "falsepositives": [
+      "Rare legitimate software."
+    ],
+    "filename": "rules/windows/process_creation/proc_creation_win_susp_no_image_name.yml",
+    "id": "f208d6d8-d83a-4c2c-960d-877c37da84e5",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND Image LIKE '%\\\\.exe' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.stealth"
+    ],
+    "title": "Process Launched Without Image Name - Sysmon"
+  },
+  {
+    "author": "Matt Anderson (Huntress)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detect the use of processes with no name (\".exe\"), which can be used to evade Image-based detections.",
+    "eventid": [
+      4688
+    ],
+    "falsepositives": [
+      "Rare legitimate software."
+    ],
+    "filename": "rules/windows/process_creation/proc_creation_win_susp_no_image_name.yml",
+    "id": "f208d6d8-d83a-4c2c-960d-877c37da84e5",
+    "level": "medium",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "NewProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND (EventID=4688 AND NewProcessName LIKE '%\\\\.exe' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.stealth"
+    ],
+    "title": "Process Launched Without Image Name - Generic"
+  },
+  {
+    "title": "Outbound Network Connection from Shell Binary (macOS)",
+    "id": "e6aa2995-f56a-454a-af2c-14db0ec296ee",
+    "status": "experimental",
+    "description": "Detects a network connection attributed to a shell binary (bash, sh, dash, zsh, ksh) with a public destination. A shell only opens sockets itself through a `/dev/tcp` redirect or a built-in such as zsh's ztcp, which is the shape of a reverse shell; ordinary downloads go through curl or similar and are attributed to those. This is the macOS port of the Linux rule and the safety net for a reverse shell whose command line was not captured. macOS does not report direction (Initiated), so accepted connections are not excluded; a shell accepting connections is itself unusual. Process attribution of network events is reliable from Rustinel 1.7.0. Apple's stock /bin/bash is built without /dev/tcp, so the common trigger is a Homebrew or copied bash. Add legitimate public endpoints to the non-public filter as tuning.",
+    "author": "rustinel-rules",
+    "tags": [
+      "attack.execution",
+      "attack.t1059.004"
+    ],
+    "falsepositives": [
+      "Provisioning scripts that use /dev/tcp health checks against public endpoints; the CIDR filter is the tuning surface."
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE (Image LIKE '%/bash' ESCAPE '\\' OR Image LIKE '%/sh' ESCAPE '\\' OR Image LIKE '%/dash' ESCAPE '\\' OR Image LIKE '%/zsh' ESCAPE '\\' OR Image LIKE '%/ksh' ESCAPE '\\') AND (NOT COALESCE((DestinationIp LIKE '0.%' ESCAPE '\\' OR DestinationIp LIKE '10.%' ESCAPE '\\' OR DestinationIp LIKE '100.64.%' ESCAPE '\\' OR DestinationIp LIKE '100.65.%' ESCAPE '\\' OR DestinationIp LIKE '100.66.%' ESCAPE '\\' OR DestinationIp LIKE '100.67.%' ESCAPE '\\' OR DestinationIp LIKE '100.68.%' ESCAPE '\\' OR DestinationIp LIKE '100.69.%' ESCAPE '\\' OR DestinationIp LIKE '100.70.%' ESCAPE '\\' OR DestinationIp LIKE '100.71.%' ESCAPE '\\' OR DestinationIp LIKE '100.72.%' ESCAPE '\\' OR DestinationIp LIKE '100.73.%' ESCAPE '\\' OR DestinationIp LIKE '100.74.%' ESCAPE '\\' OR DestinationIp LIKE '100.75.%' ESCAPE '\\' OR DestinationIp LIKE '100.76.%' ESCAPE '\\' OR DestinationIp LIKE '100.77.%' ESCAPE '\\' OR DestinationIp LIKE '100.78.%' ESCAPE '\\' OR DestinationIp LIKE '100.79.%' ESCAPE '\\' OR DestinationIp LIKE '100.80.%' ESCAPE '\\' OR DestinationIp LIKE '100.81.%' ESCAPE '\\' OR DestinationIp LIKE '100.82.%' ESCAPE '\\' OR DestinationIp LIKE '100.83.%' ESCAPE '\\' OR DestinationIp LIKE '100.84.%' ESCAPE '\\' OR DestinationIp LIKE '100.85.%' ESCAPE '\\' OR DestinationIp LIKE '100.86.%' ESCAPE '\\' OR DestinationIp LIKE '100.87.%' ESCAPE '\\' OR DestinationIp LIKE '100.88.%' ESCAPE '\\' OR DestinationIp LIKE '100.89.%' ESCAPE '\\' OR DestinationIp LIKE '100.90.%' ESCAPE '\\' OR DestinationIp LIKE '100.91.%' ESCAPE '\\' OR DestinationIp LIKE '100.92.%' ESCAPE '\\' OR DestinationIp LIKE '100.93.%' ESCAPE '\\' OR DestinationIp LIKE '100.94.%' ESCAPE '\\' OR DestinationIp LIKE '100.95.%' ESCAPE '\\' OR DestinationIp LIKE '100.96.%' ESCAPE '\\' OR DestinationIp LIKE '100.97.%' ESCAPE '\\' OR DestinationIp LIKE '100.98.%' ESCAPE '\\' OR DestinationIp LIKE '100.99.%' ESCAPE '\\' OR DestinationIp LIKE '100.100.%' ESCAPE '\\' OR DestinationIp LIKE '100.101.%' ESCAPE '\\' OR DestinationIp LIKE '100.102.%' ESCAPE '\\' OR DestinationIp LIKE '100.103.%' ESCAPE '\\' OR DestinationIp LIKE '100.104.%' ESCAPE '\\' OR DestinationIp LIKE '100.105.%' ESCAPE '\\' OR DestinationIp LIKE '100.106.%' ESCAPE '\\' OR DestinationIp LIKE '100.107.%' ESCAPE '\\' OR DestinationIp LIKE '100.108.%' ESCAPE '\\' OR DestinationIp LIKE '100.109.%' ESCAPE '\\' OR DestinationIp LIKE '100.110.%' ESCAPE '\\' OR DestinationIp LIKE '100.111.%' ESCAPE '\\' OR DestinationIp LIKE '100.112.%' ESCAPE '\\' OR DestinationIp LIKE '100.113.%' ESCAPE '\\' OR DestinationIp LIKE '100.114.%' ESCAPE '\\' OR DestinationIp LIKE '100.115.%' ESCAPE '\\' OR DestinationIp LIKE '100.116.%' ESCAPE '\\' OR DestinationIp LIKE '100.117.%' ESCAPE '\\' OR DestinationIp LIKE '100.118.%' ESCAPE '\\' OR DestinationIp LIKE '100.119.%' ESCAPE '\\' OR DestinationIp LIKE '100.120.%' ESCAPE '\\' OR DestinationIp LIKE '100.121.%' ESCAPE '\\' OR DestinationIp LIKE '100.122.%' ESCAPE '\\' OR DestinationIp LIKE '100.123.%' ESCAPE '\\' OR DestinationIp LIKE '100.124.%' ESCAPE '\\' OR DestinationIp LIKE '100.125.%' ESCAPE '\\' OR DestinationIp LIKE '100.126.%' ESCAPE '\\' OR DestinationIp LIKE '100.127.%' ESCAPE '\\' OR DestinationIp LIKE '127.%' ESCAPE '\\' OR DestinationIp LIKE '169.254.%' ESCAPE '\\' OR DestinationIp LIKE '172.16.%' ESCAPE '\\' OR DestinationIp LIKE '172.17.%' ESCAPE '\\' OR DestinationIp LIKE '172.18.%' ESCAPE '\\' OR DestinationIp LIKE '172.19.%' ESCAPE '\\' OR DestinationIp LIKE '172.20.%' ESCAPE '\\' OR DestinationIp LIKE '172.21.%' ESCAPE '\\' OR DestinationIp LIKE '172.22.%' ESCAPE '\\' OR DestinationIp LIKE '172.23.%' ESCAPE '\\' OR DestinationIp LIKE '172.24.%' ESCAPE '\\' OR DestinationIp LIKE '172.25.%' ESCAPE '\\' OR DestinationIp LIKE '172.26.%' ESCAPE '\\' OR DestinationIp LIKE '172.27.%' ESCAPE '\\' OR DestinationIp LIKE '172.28.%' ESCAPE '\\' OR DestinationIp LIKE '172.29.%' ESCAPE '\\' OR DestinationIp LIKE '172.30.%' ESCAPE '\\' OR DestinationIp LIKE '172.31.%' ESCAPE '\\' OR DestinationIp LIKE '192.0.0.%' ESCAPE '\\' OR DestinationIp LIKE '192.0.2.%' ESCAPE '\\' OR DestinationIp LIKE '192.168.%' ESCAPE '\\' OR DestinationIp LIKE '198.18.%' ESCAPE '\\' OR DestinationIp LIKE '198.19.%' ESCAPE '\\' OR DestinationIp LIKE '198.51.100.%' ESCAPE '\\' OR DestinationIp LIKE '203.0.113.%' ESCAPE '\\' OR DestinationIp LIKE '224.%' ESCAPE '\\' OR DestinationIp LIKE '225.%' ESCAPE '\\' OR DestinationIp LIKE '226.%' ESCAPE '\\' OR DestinationIp LIKE '227.%' ESCAPE '\\' OR DestinationIp LIKE '228.%' ESCAPE '\\' OR DestinationIp LIKE '229.%' ESCAPE '\\' OR DestinationIp LIKE '230.%' ESCAPE '\\' OR DestinationIp LIKE '231.%' ESCAPE '\\' OR DestinationIp LIKE '232.%' ESCAPE '\\' OR DestinationIp LIKE '233.%' ESCAPE '\\' OR DestinationIp LIKE '234.%' ESCAPE '\\' OR DestinationIp LIKE '235.%' ESCAPE '\\' OR DestinationIp LIKE '236.%' ESCAPE '\\' OR DestinationIp LIKE '237.%' ESCAPE '\\' OR DestinationIp LIKE '238.%' ESCAPE '\\' OR DestinationIp LIKE '239.%' ESCAPE '\\' OR DestinationIp LIKE '240.%' ESCAPE '\\' OR DestinationIp LIKE '241.%' ESCAPE '\\' OR DestinationIp LIKE '242.%' ESCAPE '\\' OR DestinationIp LIKE '243.%' ESCAPE '\\' OR DestinationIp LIKE '244.%' ESCAPE '\\' OR DestinationIp LIKE '245.%' ESCAPE '\\' OR DestinationIp LIKE '246.%' ESCAPE '\\' OR DestinationIp LIKE '247.%' ESCAPE '\\' OR DestinationIp LIKE '248.%' ESCAPE '\\' OR DestinationIp LIKE '249.%' ESCAPE '\\' OR DestinationIp LIKE '250.%' ESCAPE '\\' OR DestinationIp LIKE '251.%' ESCAPE '\\' OR DestinationIp LIKE '252.%' ESCAPE '\\' OR DestinationIp LIKE '253.%' ESCAPE '\\' OR DestinationIp LIKE '254.%' ESCAPE '\\' OR DestinationIp LIKE '255.%' ESCAPE '\\' OR DestinationIp='::' OR DestinationIp='0:0:0:0:0:0:0:0' OR DestinationIp='::1' OR DestinationIp='0:0:0:0:0:0:0:1' OR DestinationIp LIKE '::ffff:_:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:__:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:_:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:__:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:a__:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:a__:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:7f__:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:7f__:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:a9fe:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:a9fe:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:ac1_:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:ac1_:%' ESCAPE '\\' OR DestinationIp LIKE '::ffff:c0a8:%' ESCAPE '\\' OR DestinationIp LIKE '0:0:0:0:0:ffff:c0a8:%' ESCAPE '\\' OR DestinationIp LIKE '100::%' ESCAPE '\\' OR DestinationIp LIKE '100:0:0:0:%' ESCAPE '\\' OR DestinationIp LIKE '2001:db8:%' ESCAPE '\\' OR DestinationIp LIKE 'fc__:%' ESCAPE '\\' OR DestinationIp LIKE 'fd__:%' ESCAPE '\\' OR DestinationIp LIKE 'fe8_:%' ESCAPE '\\' OR DestinationIp LIKE 'fe9_:%' ESCAPE '\\' OR DestinationIp LIKE 'fea_:%' ESCAPE '\\' OR DestinationIp LIKE 'feb_:%' ESCAPE '\\' OR DestinationIp LIKE 'ff__:%' ESCAPE '\\'), 0))"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "DestinationIp",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "macos",
+      "category": "network_connection"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Unsigned or Ad-Hoc Signed Binary Executed from a Staging Directory",
+    "id": "1a728495-a123-44c6-8ad6-718293a4b527",
+    "status": "experimental",
+    "description": "Detects a process started from a staging location (/tmp, /var/tmp, /Users/Shared, or a Downloads folder) whose code signature is neither Apple's nor a developer team's: it is not an Apple platform binary and carries no Team ID. That is the shape of a dropped stealer or fake-installer payload, which is ad-hoc signed or unsigned. Endpoint Security supplies the signing context at exec time. Compilers on Apple silicon ad-hoc sign everything they link, so build output run from a temporary directory also matches; this is Advanced-tier and expects tuning on developer machines. A binary signed by an identified developer or Apple is excluded, which also means a payload signed with a stolen or purchased developer certificate is not caught here. macOS resolves /tmp and /var/tmp to /private/..., so both forms are matched. The earlier version of this rule matched any process image under these paths regardless of signing and also claimed masquerading (T1036), which the telemetry does not show.",
+    "author": "rustinel-rules",
+    "tags": [
+      "attack.execution",
+      "attack.t1204.002",
+      "attack.t1059.004"
+    ],
+    "falsepositives": [
+      "Build systems, compilers and developer tooling that run ad-hoc signed output from temporary or Downloads paths.",
+      "Open-source tools distributed unsigned and run from Downloads."
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE ((Image LIKE '/tmp/%' ESCAPE '\\' OR Image LIKE '/private/tmp/%' ESCAPE '\\' OR Image LIKE '/var/tmp/%' ESCAPE '\\' OR Image LIKE '/private/var/tmp/%' ESCAPE '\\' OR Image LIKE '/Users/Shared/%' ESCAPE '\\') OR Image LIKE '%/Downloads/%' ESCAPE '\\') AND (NOT COALESCE((IsPlatformBinary='true'), 0)) AND (NOT COALESCE((TeamId REGEXP '.+'), 0))"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "Image",
+      "IsPlatformBinary",
+      "TeamId"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "macos",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Microsoft Defender Exclusion Written to the Registry",
+    "id": "6655ed23-e516-4d6a-ab2e-c1bb5c8378d7",
+    "status": "experimental",
+    "description": "Detects a value written under the machine-wide Microsoft Defender path, process, extension or IP address exclusion keys, including their policy equivalents. Exclusions can leave activity outside Defender's monitoring. This rule uses kernel registry telemetry and can alert independently of Defender Operational event 5007.",
+    "author": "rustinel-rules",
+    "tags": [
+      "attack.defense-evasion",
+      "attack.t1562.001"
+    ],
+    "falsepositives": [
+      "Administrators and endpoint management tools setting approved Defender exclusions."
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND TargetObject REGEXP '(?i)^(?:HKLM|HKEY_LOCAL_MACHINE|\\\\REGISTRY\\\\MACHINE)\\\\SOFTWARE\\\\(?:Policies\\\\)?Microsoft\\\\Windows Defender\\\\Exclusions\\\\(?:Paths|Processes|Extensions|IpAddresses)\\\\.+$')"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      13
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "windows",
+      "category": "registry_set",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Autorun Keys Modification",
+    "id": "17f878b8-9968-4578-b814-c4217fc5768c",
+    "status": "deprecated",
+    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
+    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton",
+    "tags": [
+      "attack.persistence",
+      "attack.t1547.001"
+    ],
+    "falsepositives": [
+      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
+      "Legitimate administrator sets up autorun keys for legitimate reason"
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND ((EventID=12 OR EventID=13 OR EventID=14) AND (((TargetObject LIKE '%\\\\SOFTWARE\\\\Wow6432Node\\\\Microsoft\\\\Windows CE Services\\\\AutoStart%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Wow6432Node\\\\Microsoft\\\\Command Processor\\\\Autorun%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Wow6432Node\\\\Microsoft\\\\Active Setup\\\\Installed Components%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows CE Services\\\\AutoStartOnDisconnect%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows CE Services\\\\AutoStartOnConnect%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SYSTEM\\\\Setup\\\\CmdLine%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Ctf\\\\LangBarAddin%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Command Processor\\\\Autorun%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Active Setup\\\\Installed Components%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Classes\\\\Protocols\\\\Handler%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Classes\\\\Protocols\\\\Filter%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Classes\\\\Htmlfile\\\\Shell\\\\Open\\\\Command\\\\(Default)%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Environment\\\\UserInitMprLogonScript%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Windows\\\\Control Panel\\\\Desktop\\\\Scrnsave.exe%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Internet Explorer\\\\UrlSearchHooks%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Internet Explorer\\\\Desktop\\\\Components%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Classes\\\\Clsid\\\\{AB8902B4-09CA-4bb6-B78D-A8F59079A8D5}\\\\Inprocserver32%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Control Panel\\\\Desktop\\\\Scrnsave.exe%' ESCAPE '\\') OR (TargetObject LIKE '%\\\\System\\\\CurrentControlSet\\\\Control\\\\Session Manager%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\SetupExecute%' ESCAPE '\\' OR TargetObject LIKE '%\\\\S0InitialCommand%' ESCAPE '\\' OR TargetObject LIKE '%\\\\KnownDlls%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Execute%' ESCAPE '\\' OR TargetObject LIKE '%\\\\BootExecute%' ESCAPE '\\' OR TargetObject LIKE '%\\\\AppCertDlls%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\ShellServiceObjectDelayLoad%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Policies\\\\System\\\\Shell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Policies\\\\Explorer\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Startup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Shutdown%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Logon%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Group Policy\\\\Scripts\\\\Logoff%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellServiceObjects%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellIconOverlayIdentifiers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellExecuteHooks%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\SharedTaskScheduler%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\Browser Helper Objects%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\PLAP Providers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Providers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Authentication\\\\Credential Provider Filters%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Winlogon\\\\VmApplet%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Userinit%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Taskman%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Shell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\GpExtensions%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AppSetup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AlternateShells\\\\AvailableShells%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\IconServiceLib%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Font Drivers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Drivers32%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Load%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\ShellServiceObjectDelayLoad%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellServiceObjects%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellIconOverlayIdentifiers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\ShellExecuteHooks%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\SharedTaskScheduler%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer\\\\Browser Helper Objects%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SOFTWARE\\\\Wow6432Node\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Drivers32%' ESCAPE '\\')) OR ((TargetObject LIKE '%\\\\Software\\\\Wow6432Node\\\\Microsoft\\\\Office%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Office%' ESCAPE '\\') AND (TargetObject LIKE '%\\\\Word\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%\\\\PowerPoint\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Outlook\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Onenote\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Excel\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Access\\\\Addins%' ESCAPE '\\' OR TargetObject LIKE '%test\\\\Special\\\\Perf%' ESCAPE '\\')) OR ((TargetObject LIKE '%\\\\Software\\\\Wow6432Node\\\\Microsoft\\\\Internet Explorer%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Internet Explorer%' ESCAPE '\\') AND (TargetObject LIKE '%\\\\Toolbar%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Extensions%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Explorer Bars%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\Software\\\\Wow6432Node\\\\Classes%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Folder\\\\ShellEx\\\\ExtShellFolderViews%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Folder\\\\ShellEx\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Folder\\\\ShellEx\\\\ColumnHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Directory\\\\Shellex\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Directory\\\\Shellex\\\\CopyHookHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{AC757296-3522-4E11-9862-C17BE5A1767E}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{ABE3B9A4-257D-4B97-BD1A-294AF496222E}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{7ED96837-96F0-4812-B211-F13C24117ED3}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{083863F1-70DE-11d0-BD40-00A0C911CE86}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\AllFileSystemObjects\\\\ShellEx\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ShellEx\\\\PropertySheetHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ShellEx\\\\ContextMenuHandlers%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\Software\\\\Classes%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Folder\\\\ShellEx\\\\ExtShellFolderViews%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Folder\\\\ShellEx\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Folder\\\\Shellex\\\\ColumnHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Filter%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Exefile\\\\Shell\\\\Open\\\\Command\\\\(Default)%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Directory\\\\Shellex\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Directory\\\\Shellex\\\\CopyHookHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{AC757296-3522-4E11-9862-C17BE5A1767E}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{ABE3B9A4-257D-4B97-BD1A-294AF496222E}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{7ED96837-96F0-4812-B211-F13C24117ED3}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\CLSID\\\\{083863F1-70DE-11d0-BD40-00A0C911CE86}\\\\Instance%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Classes\\\\AllFileSystemObjects\\\\ShellEx\\\\DragDropHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\.exe%' ESCAPE '\\' OR TargetObject LIKE '%\\\\.cmd%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ShellEx\\\\PropertySheetHandlers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ShellEx\\\\ContextMenuHandlers%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\Software\\\\Policies\\\\Microsoft\\\\Windows\\\\System\\\\Scripts%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Startup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Shutdown%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Logon%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Logoff%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\System\\\\CurrentControlSet\\\\Services\\\\WinSock2\\\\Parameters%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Protocol\\_Catalog9\\\\Catalog\\_Entries%' ESCAPE '\\' OR TargetObject LIKE '%\\\\NameSpace\\_Catalog5\\\\Catalog\\_Entries%' ESCAPE '\\')) OR (TargetObject LIKE '%\\\\SYSTEM\\\\CurrentControlSet\\\\Control%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Terminal Server\\\\WinStations\\\\RDP-Tcp\\\\InitialProgram%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Terminal Server\\\\Wds\\\\rdpwd\\\\StartupPrograms%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SecurityProviders\\\\SecurityProviders%' ESCAPE '\\' OR TargetObject LIKE '%\\\\SafeBoot\\\\AlternateShell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Print\\\\Providers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Print\\\\Monitors%' ESCAPE '\\' OR TargetObject LIKE '%\\\\NetworkProvider\\\\Order%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Lsa\\\\Notification Packages%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Lsa\\\\Authentication Packages%' ESCAPE '\\' OR TargetObject LIKE '%\\\\BootVerificationProgram\\\\ImagePath%' ESCAPE '\\'))) AND (NOT COALESCE((Details='(Empty)' OR TargetObject LIKE '%\\\\NgcFirst\\\\ConsecutiveSwitchCount' ESCAPE '\\' OR Image LIKE 'C:\\\\WINDOWS\\\\System32\\\\svchost.exe' ESCAPE '\\'), 0))))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      12,
+      13,
+      14
+    ],
+    "required_fields": [
+      "Channel",
+      "Details",
+      "EventID",
+      "Image",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "windows",
+      "category": "registry_event",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Suspicious SQL Query",
+    "id": "d84c0ded-edd7-4123-80ed-348bb3ccc4d5",
+    "status": "test",
+    "description": "Detects suspicious SQL query keywrods that are often used during recon, exfiltration or destructive activities. Such as dropping tables and selecting wildcard fields",
+    "author": "@juju4",
+    "tags": [
+      "attack.exfiltration",
+      "attack.initial-access",
+      "attack.privilege-escalation",
+      "attack.persistence",
+      "attack.t1190",
+      "attack.t1505.001"
+    ],
+    "falsepositives": [
+      "Inventory and monitoring activity",
+      "Vulnerability scanners",
+      "Legitimate applications"
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%drop%' ESCAPE '\\' OR _sigma_fulltext LIKE '%truncate%' ESCAPE '\\' OR _sigma_fulltext LIKE '%dump%' ESCAPE '\\' OR _sigma_fulltext LIKE '%select *%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "database"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Suspicious History File Operations",
+    "id": "508a9374-ad52-4789-b568-fc358def2c65",
+    "status": "test",
+    "description": "Detects commandline operations on shell history files",
+    "author": "Mikhail Larin, oscd.community",
+    "tags": [
+      "attack.credential-access",
+      "attack.t1552.003"
+    ],
+    "falsepositives": [
+      "Legitimate administrative activity",
+      "Legitimate software, cleaning hist file"
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%.bash\\_history%' ESCAPE '\\' OR CommandLine LIKE '%.zsh\\_history%' ESCAPE '\\' OR CommandLine LIKE '%.zhistory%' ESCAPE '\\' OR CommandLine LIKE '%.history%' ESCAPE '\\' OR CommandLine LIKE '%.sh\\_history%' ESCAPE '\\' OR CommandLine LIKE '%fish\\_history%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "CommandLine"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "macos",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Cisco Denial of Service",
+    "id": "d94a35f0-7a29-45f6-90a0-80df6159967c",
+    "status": "test",
+    "description": "Detect a system being shutdown or put into different boot mode",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.impact",
+      "attack.t1495",
+      "attack.t1529",
+      "attack.t1565.001"
+    ],
+    "falsepositives": [
+      "Legitimate administrators may run these commands, though rarely."
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%shutdown%' ESCAPE '\\' OR _sigma_fulltext LIKE '%config-register 0x2100%' ESCAPE '\\' OR _sigma_fulltext LIKE '%config-register 0x2142%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Cisco File Deletion",
+    "id": "71d65515-c436-43c0-841b-236b1f32c21e",
+    "status": "test",
+    "description": "See what files are being deleted from flash file systems",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.impact",
+      "attack.stealth",
+      "attack.t1070.004",
+      "attack.t1561.001",
+      "attack.t1561.002"
+    ],
+    "falsepositives": [
+      "Will be used sometimes by admins to clean up local flash space"
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%erase%' ESCAPE '\\' OR _sigma_fulltext LIKE '%delete%' ESCAPE '\\' OR _sigma_fulltext LIKE '%format%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Low Reputation Effective Top-Level Domain (eTLD)",
+    "id": "cf5ee356-65c4-4556-8d11-6977fcdfed4b",
+    "status": "experimental",
+    "description": "Detects DNS queries to domains within known low reputation eTLDs. This rule uses AlphaSOC's threat intelligence data and is updated on a monthly basis.",
+    "author": "Norbert Jaśniewicz (AlphaSOC)",
+    "tags": [
+      "attack.command-and-control",
+      "attack.t1071.004",
+      "attack.initial-access",
+      "detection.threat-hunting"
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE `query` LIKE '%.duckdns.org' ESCAPE '\\' OR `query` LIKE '%.top' ESCAPE '\\' OR `query` LIKE '%.ddns.net' ESCAPE '\\' OR `query` LIKE '%.gl.at.ply.gg' ESCAPE '\\' OR `query` LIKE '%.portmap.io' ESCAPE '\\' OR `query` LIKE '%.icu' ESCAPE '\\' OR `query` LIKE '%.zapto.org' ESCAPE '\\' OR `query` LIKE '%.live' ESCAPE '\\' OR `query` LIKE '%.hopto.org' ESCAPE '\\' OR `query` LIKE '%.portmap.host' ESCAPE '\\' OR `query` LIKE '%.sbs' ESCAPE '\\' OR `query` LIKE '%.sytes.net' ESCAPE '\\' OR `query` LIKE '%.click' ESCAPE '\\' OR `query` LIKE '%.ydns.eu' ESCAPE '\\' OR `query` LIKE '%.site' ESCAPE '\\' OR `query` LIKE '%.cloud' ESCAPE '\\' OR `query` LIKE '%.no-ip.org' ESCAPE '\\' OR `query` LIKE '%.kozow.com' ESCAPE '\\' OR `query` LIKE '%.lat' ESCAPE '\\' OR `query` LIKE '%.pro' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "query"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "dns"
+    },
+    "schema_version": 2
+  },
+  {
+    "author": "404secnotfound",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects a successful service ticket request (4769, Status 0x0) where the requesting account's realm (TargetDomainName) is neither the local domain nor a domain on the trusted-domain list. A golden or trust ticket forged with a made-up, mistyped or non-trusted realm string shows a realm the DC has no business seeing. A forged trust ticket that carries the real realm of a trusted domain is filtered by design and is not visible to this rule; see the note of trust_ticket_forging for the native test that covers it.",
+    "eventid": [
+      4769
+    ],
+    "falsepositives": [
+      "Domains not yet listed in filter_known_domains (child domains of this forest, every domain of a trusted forest), or a listed domain whose DNS or NetBIOS form is missing, since Microsoft documents that Account Domain can appear as CONTOSO, contoso.local or CONTOSO.LOCAL",
+      "MIT or other non-Windows realms with a configured realm trust"
+    ],
+    "filename": "trust_abuse/trust_ticket_foreign_account_domain.yml",
+    "id": "7481bfe5-5959-46b5-8a2b-6f5fe381aab5",
+    "level": "low",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Status",
+      "TargetDomainName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4769 AND Status='0x0') AND (NOT COALESCE(((TargetDomainName LIKE 'PLACEHOLDER\\_INTERNAL\\_DOMAIN' ESCAPE '\\' OR TargetDomainName LIKE 'PLACEHOLDER\\_INTERNAL\\_DOMAIN\\_NETBIOS' ESCAPE '\\' OR TargetDomainName LIKE 'PLACEHOLDER\\_TRUSTED\\_DOMAIN' ESCAPE '\\') OR (TargetDomainName='' OR TargetDomainName='-')), 0)))"
+    ],
+    "schema_version": 2,
+    "source": "adpack",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.credential_access",
+      "attack.lateral_movement",
+      "attack.t1558",
+      "stp.4a"
+    ],
+    "title": "Service Ticket Issued for Account From Unknown Realm"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "The process accessed event reports when a process opens another process, an operation that is often followed by information queries or reading and writing the address space of the target process. This enables detection of hacking tools that read the memory contents of processes like Local Security Authority (Lsass.exe) in order to steal credentials for use in Pass-the-Hash attacks. Enabling it can generate significant amounts of logging if there are diagnostic utilities active that repeatedly open processes to query their state, so it generally should only be done so with filters that remove expected accesses. Source User and Target User are not available in earlier versions of Sysmon.",
+    "eventid": [
+      10
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_10_Low_ProcAccess.yml",
+    "id": "39503291-25e2-4d79-86d4-fb18804c5f21",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName",
+      "SourceImage",
+      "TargetImage"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=10) AND (RuleName='' OR RuleName='-') AND (NOT COALESCE((SourceImage LIKE 'C:\\\\Program Files (x86)\\\\McAfee\\\\VirusScan Enterprise\\\\VsTskMgr.exe' ESCAPE '\\' OR SourceImage LIKE 'C:\\\\Program Files\\\\Common Files\\\\McAfee\\\\SystemCore\\\\mcshield.exe' ESCAPE '\\' OR SourceImage LIKE 'C:\\\\Program Files\\\\VMware\\\\VMware Tools\\\\vmtoolsd.exe' ESCAPE '\\' OR SourceImage LIKE 'C:\\\\windows\\\\system32\\\\MRT.exe' ESCAPE '\\'), 0)) AND (NOT COALESCE((SourceImage LIKE 'C:\\\\Windows\\\\system32\\\\lsass.exe' ESCAPE '\\' AND TargetImage LIKE 'C:\\\\windows\\\\system32\\\\winlogon.exe' ESCAPE '\\'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [],
+    "title": "Proc Access"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Prints logon information.",
+    "eventid": [
+      4625
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4625_Low_LogonFail_UnknownErr.yml",
+    "id": "a85096da-be85-48d7-8ad5-2f957cd74daa",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "SubStatus"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4625) AND (NOT COALESCE((SubStatus='0xc0000064' OR SubStatus='0xc000006a'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon Failure (Unknown Reason)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Prints logon information.",
+    "eventid": [
+      4625
+    ],
+    "falsepositives": [
+      "user mistypes password"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4625_Low_LogonFail_WrongPW.yml",
+    "id": "e87bd730-df45-4ae9-85de-6c75369c5d29",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "SubStatus"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4625) AND SubStatus='0xc000006a'"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon Failure (Wrong Password)"
+  },
+  {
+    "author": "Ömer Günal, oscd.community, CheraaghiMilad",
+    "channel": [],
+    "description": "Detects process discovery commands. Adversaries may attempt to get information about running processes on a system. Information obtained could be used to gain an understanding of common software/applications running on systems within the network",
+    "eventid": [],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "filename": "rules-threat-hunting/linux/process_creation/proc_creation_lnx_susp_running_process_discovery.yml",
+    "id": "4e2f5868-08d4-413d-899f-dc2f1508627b",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Image LIKE '%/atop' ESCAPE '\\' OR Image LIKE '%/htop' ESCAPE '\\' OR Image LIKE '%/pgrep' ESCAPE '\\' OR Image LIKE '%/ps' ESCAPE '\\' OR Image LIKE '%/pstree' ESCAPE '\\' OR Image LIKE '%/top' ESCAPE '\\'"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.discovery",
+      "attack.t1057",
+      "detection.threat-hunting"
+    ],
+    "title": "Process Discovery"
+  },
+  {
+    "author": "Ömer Günal, Alejandro Ortuno, oscd.community",
+    "channel": [],
+    "description": "Detects attempts to enumerate local groups and group membership via common Linux utilities and sensitive file access. Adversaries may read files such as /etc/group and /etc/gshadow, or use tools like getent and groups to identify group memberships and privilege assignments on a compromised system.",
+    "eventid": [],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "filename": "rules/linux/process_creation/proc_creation_lnx_local_groups.yml",
+    "id": "676381a6-15ca-4d73-a9c8-6a22e970b90d",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "CommandLine",
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Image LIKE '%/groups' ESCAPE '\\' OR ((Image LIKE '%/cat' ESCAPE '\\' OR Image LIKE '%/ed' ESCAPE '\\' OR Image LIKE '%/emacs' ESCAPE '\\' OR Image LIKE '%/head' ESCAPE '\\' OR Image LIKE '%/less' ESCAPE '\\' OR Image LIKE '%/makemap' ESCAPE '\\' OR Image LIKE '%/more' ESCAPE '\\' OR Image LIKE '%/nano' ESCAPE '\\' OR Image LIKE '%/sqlite3' ESCAPE '\\' OR Image LIKE '%/tail' ESCAPE '\\' OR Image LIKE '%/vi' ESCAPE '\\' OR Image LIKE '%/vim' ESCAPE '\\') AND (CommandLine LIKE '%group%' ESCAPE '\\' OR CommandLine LIKE '%gshadow%' ESCAPE '\\')) OR (Image LIKE '%/getent' ESCAPE '\\' AND (CommandLine LIKE '% group%' ESCAPE '\\' OR CommandLine LIKE '% gshadow%' ESCAPE '\\')) OR (Image LIKE '%/ypcat' ESCAPE '\\' AND CommandLine LIKE '%group%' ESCAPE '\\')"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.discovery",
+      "attack.t1069.001"
+    ],
+    "title": "Local Groups Discovery Attempt - Linux"
+  },
+  {
+    "author": "Alejandro Ortuno, oscd.community, CheraghiMilad",
+    "channel": [],
+    "description": "Detects attempts to enumerate local user accounts via common Linux utilities and sensitive file access. Adversaries may read files such as /etc/passwd, /etc/shadow, and /etc/sudoers, or use tools like getent, id, who, and finger to identify accounts and privilege levels on a compromised system.",
+    "eventid": [],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "filename": "rules/linux/process_creation/proc_creation_lnx_local_account.yml",
+    "id": "b45e3d6f-42c6-47d8-a478-df6bd6cf534c",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "CommandLine",
+      "Image",
+      "ParentCommandLine"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE ((Image LIKE '%/lastlog' ESCAPE '\\' OR Image LIKE '%/last' ESCAPE '\\' OR Image LIKE '%/lastb' ESCAPE '\\') OR CommandLine LIKE '%x:0:%' ESCAPE '\\' OR ((Image LIKE '%/cat' ESCAPE '\\' OR Image LIKE '%/ed' ESCAPE '\\' OR Image LIKE '%/emacs' ESCAPE '\\' OR Image LIKE '%/head' ESCAPE '\\' OR Image LIKE '%/less' ESCAPE '\\' OR Image LIKE '%/makemap' ESCAPE '\\' OR Image LIKE '%/more' ESCAPE '\\' OR Image LIKE '%/nano' ESCAPE '\\' OR Image LIKE '%/sqlite3' ESCAPE '\\' OR Image LIKE '%/tail' ESCAPE '\\' OR Image LIKE '%/vi' ESCAPE '\\' OR Image LIKE '%/vim' ESCAPE '\\') AND (CommandLine LIKE '%/etc/passwd%' ESCAPE '\\' OR CommandLine LIKE '%/etc/shadow%' ESCAPE '\\' OR CommandLine LIKE '%/etc/sudoers%' ESCAPE '\\' OR CommandLine LIKE '%master.passwd%' ESCAPE '\\' OR CommandLine LIKE '%pwd.db%' ESCAPE '\\')) OR Image LIKE '%/id' ESCAPE '\\' OR (Image LIKE '%/lsof' ESCAPE '\\' AND CommandLine LIKE '%-u%' ESCAPE '\\') OR (Image LIKE '%/getent' ESCAPE '\\' AND (CommandLine LIKE '% passwd%' ESCAPE '\\' OR CommandLine LIKE '% shadow%' ESCAPE '\\')) OR (Image LIKE '%/finger' ESCAPE '\\' OR Image LIKE '%/users' ESCAPE '\\' OR Image LIKE '%/w' ESCAPE '\\' OR Image LIKE '%/who' ESCAPE '\\') OR (Image LIKE '%/ypcat' ESCAPE '\\' AND CommandLine LIKE '%passwd%' ESCAPE '\\')) AND (NOT COALESCE((ParentCommandLine LIKE '%/usr/bin/landscape-sysinfo%' ESCAPE '\\' AND Image LIKE '%/who' ESCAPE '\\'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.discovery",
+      "attack.t1087.001"
+    ],
+    "title": "Local System Accounts Discovery Attempt - Linux"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [],
+    "description": "Detects a curl process start on linux, which indicates a file download from a remote location or a simple web request to a remote server",
+    "eventid": [],
+    "falsepositives": [
+      "Scripts created by developers and admins",
+      "Administrative activity"
+    ],
+    "filename": "rules/linux/process_creation/proc_creation_lnx_curl_usage.yml",
+    "id": "ea34fb97-e2c4-4afb-810f-785e4459b194",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Image LIKE '%/curl' ESCAPE '\\'"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.command-and-control",
+      "attack.t1105"
+    ],
+    "title": "Curl Usage on Linux"
+  },
+  {
+    "author": "Center for Threat Informed Defense (CTID) Summiting the Pyramid Team",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects the creation of a scheduled task via Registry keys.",
+    "eventid": [
+      12,
+      13,
+      14
+    ],
+    "falsepositives": [
+      "Likely as this is a normal behaviour on Windows"
+    ],
+    "filename": "rules-threat-hunting/windows/registry/registry_event/registry_event_scheduled_task_creation.yml",
+    "id": "93ff0ceb-e0ef-4586-8cd8-a6c277d738e3",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_event",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND ((EventID=12 OR EventID=13 OR EventID=14) AND (TargetObject LIKE '%\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Schedule\\\\TaskCache\\\\Tasks\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Schedule\\\\TaskCache\\\\Tree\\\\%' ESCAPE '\\'))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.execution",
+      "attack.persistence",
+      "attack.privilege-escalation",
+      "attack.s0111",
+      "attack.t1053.005",
+      "car.2013-08-001",
+      "detection.threat-hunting"
+    ],
+    "title": "Scheduled Task Created - Registry - Sysmon"
+  },
+  {
+    "author": "Center for Threat Informed Defense (CTID) Summiting the Pyramid Team",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects the creation of a scheduled task via Registry keys.",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Likely as this is a normal behaviour on Windows"
+    ],
+    "filename": "rules-threat-hunting/windows/registry/registry_event/registry_event_scheduled_task_creation.yml",
+    "id": "93ff0ceb-e0ef-4586-8cd8-a6c277d738e3",
+    "level": "low",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "ObjectName",
+      "OperationType"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND (OperationType='New registry value created' OR OperationType='Existing registry value modified')) AND (ObjectName LIKE '%\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Schedule\\\\TaskCache\\\\Tasks\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Schedule\\\\TaskCache\\\\Tree\\\\%' ESCAPE '\\'))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.execution",
+      "attack.persistence",
+      "attack.privilege-escalation",
+      "attack.s0111",
+      "attack.t1053.005",
+      "car.2013-08-001",
+      "detection.threat-hunting"
+    ],
+    "title": "Scheduled Task Created - Registry - Generic"
+  },
+  {
+    "title": "Local System Accounts Discovery - MacOs",
+    "id": "ddf36b67-e872-4507-ab2e-46bda21b842c",
+    "status": "test",
+    "description": "Detects enumeration of local system accounts on MacOS systems. This can be used by attackers to identify accounts for lateral movement or privilege escalation.",
+    "author": "Alejandro Ortuno, oscd.community",
+    "tags": [
+      "attack.discovery",
+      "attack.t1087.001"
+    ],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "level": "low",
+    "rule": [
+      "SELECT * FROM logs WHERE (Image LIKE '%/dscl' ESCAPE '\\' AND (CommandLine LIKE '%list%' ESCAPE '\\' AND CommandLine LIKE '%/users%' ESCAPE '\\')) OR (Image LIKE '%/dscacheutil' ESCAPE '\\' AND (CommandLine LIKE '%-q%' ESCAPE '\\' AND CommandLine LIKE '%user%' ESCAPE '\\')) OR CommandLine LIKE '%''%:0:''%' ESCAPE '\\' OR ((Image LIKE '%/cat' ESCAPE '\\' OR Image LIKE '%/awk' ESCAPE '\\' OR Image LIKE '%/grep' ESCAPE '\\') AND (CommandLine LIKE '%/etc/passwd%' ESCAPE '\\' OR CommandLine LIKE '%/etc/sudoers%' ESCAPE '\\')) OR Image LIKE '%/id' ESCAPE '\\' OR (Image LIKE '%/lsof' ESCAPE '\\' AND CommandLine LIKE '%-u%' ESCAPE '\\') OR (Image LIKE '%/who' ESCAPE '\\' OR Image LIKE '%/w' ESCAPE '\\' OR Image LIKE '%/users' ESCAPE '\\' OR Image LIKE '%/last' ESCAPE '\\') OR (Image LIKE '%/ls' ESCAPE '\\' AND (CommandLine LIKE '%/Users' ESCAPE '\\' OR CommandLine LIKE '%/Users''' ESCAPE '\\' OR CommandLine LIKE '%/Users\"' ESCAPE '\\')) OR ((Image LIKE '%/defaults' ESCAPE '\\' OR Image LIKE '%/plutil' ESCAPE '\\') AND CommandLine LIKE '%com.apple.loginwindow%' ESCAPE '\\')"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "CommandLine",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "macos",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Cisco Collect Data",
+    "id": "cd072b25-a418-4f98-8ebc-5093fb38fe1a",
+    "status": "test",
+    "description": "Collect pertinent data from the configuration files",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.discovery",
+      "attack.credential-access",
+      "attack.collection",
+      "attack.t1087.001",
+      "attack.t1552.001",
+      "attack.t1005"
+    ],
+    "falsepositives": [
+      "Commonly run by administrators"
+    ],
+    "level": "low",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%show running-config%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show startup-config%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show archive config%' ESCAPE '\\' OR _sigma_fulltext LIKE '%more%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Cisco Discovery",
+    "id": "9705a6a1-6db6-4a16-a987-15b7151e299b",
+    "status": "test",
+    "description": "Find information about network devices that is not stored in config files",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.discovery",
+      "attack.t1083",
+      "attack.t1201",
+      "attack.t1057",
+      "attack.t1018",
+      "attack.t1082",
+      "attack.t1016",
+      "attack.t1049",
+      "attack.t1033",
+      "attack.t1124"
+    ],
+    "falsepositives": [
+      "Commonly used by administrators for troubleshooting"
+    ],
+    "level": "low",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%dir%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show arp%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show cdp%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show clock%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show ip interface%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show ip route%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show ip sockets%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show processes%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show ssh%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show users%' ESCAPE '\\' OR _sigma_fulltext LIKE '%show version%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "title": "Cisco Stage Data",
+    "id": "5e51acb2-bcbe-435b-99c6-0e3cd5e2aa59",
+    "status": "test",
+    "description": "Various protocols maybe used to put data on the device for exfil or infil",
+    "author": "Austin Clark",
+    "tags": [
+      "attack.collection",
+      "attack.lateral-movement",
+      "attack.command-and-control",
+      "attack.exfiltration",
+      "attack.t1074",
+      "attack.t1105",
+      "attack.t1560.001"
+    ],
+    "falsepositives": [
+      "Generally used to copy configs or IOS images"
+    ],
+    "level": "low",
+    "rule": [
+      "SELECT * FROM logs WHERE _sigma_fulltext LIKE '%tftp%' ESCAPE '\\' OR _sigma_fulltext LIKE '%rcp%' ESCAPE '\\' OR _sigma_fulltext LIKE '%puts%' ESCAPE '\\' OR _sigma_fulltext LIKE '%copy%' ESCAPE '\\' OR _sigma_fulltext LIKE '%configure replace%' ESCAPE '\\' OR _sigma_fulltext LIKE '%archive tar%' ESCAPE '\\'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "_sigma_fulltext"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "cisco",
+      "service": "aaa"
+    },
+    "fulltext": [
+      {
+        "table": "logs",
+        "field": "_sigma_fulltext",
+        "representation": "source-values-v1"
+      }
+    ],
+    "schema_version": 3
+  },
+  {
+    "author": "404secnotfound",
+    "channel": [
+      "Security"
+    ],
+    "description": "Member-server side of the Silver Ticket absence correlation. Flags Kerberos network logons (4624 LogonType 3 or 8) by user accounts on the server that receives the ticket. A Silver Ticket is forged with the service account key and presented straight to the service, so the DCs log no 4769 for that user and service. This rule surfaces the candidate logons; the correlation in the note supplies the fidelity. The single-event TargetDomainName markers live in forged_ticket_domain_field_anomaly.",
+    "eventid": [
+      4624
+    ],
+    "falsepositives": [
+      "Every normal Kerberos network logon. Do not deploy as a standalone alert."
+    ],
+    "filename": "persistence/silver_ticket_anomaly.yml",
+    "id": "2a3db762-95ef-45f8-8b3c-139c789effe0",
+    "level": "informational",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "AuthenticationPackageName",
+      "Channel",
+      "EventID",
+      "LogonType",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4624 AND (LogonType=3 OR LogonType=8) AND AuthenticationPackageName='Kerberos') AND (NOT COALESCE((TargetUserName LIKE '%$' ESCAPE '\\'), 0)))"
+    ],
+    "schema_version": 2,
+    "source": "adpack",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.persistence",
+      "attack.credential_access",
+      "attack.t1558.002",
+      "stp.4a"
+    ],
+    "title": "Silver Ticket Hunting Trigger (Kerberos Network Logon)"
+  },
+  {
+    "author": "404secnotfound",
+    "channel": [
+      "Security"
+    ],
+    "description": "Base rule for correlations. A successful Kerberos authentication service request (4768 with Status 0x0). Used by the noPac chain correlation to find a TGT requested for the spoofed name a computer account was renamed to. Not an alert on its own; volume equals the number of interactive and service logons in the domain.",
+    "eventid": [
+      4768
+    ],
+    "falsepositives": [
+      "Every successful logon. Base rule only."
+    ],
+    "filename": "trust_abuse/kerberos_tgt_request_base.yml",
+    "id": "9e484621-97f4-4b8b-b69b-d5c76111b716",
+    "level": "informational",
+    "license": "MIT",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Status"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND (EventID=4768 AND Status='0x0')"
+    ],
+    "schema_version": 2,
+    "source": "adpack",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.credential_access",
+      "attack.t1558",
+      "stp.5a"
+    ],
+    "title": "Kerberos TGT Issued (Base)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "",
+    "eventid": [
+      5
+    ],
+    "falsepositives": [
+      "unknown"
+    ],
+    "filename": "hayabusa/sysmon/Sysmon_5_Info_ProcTerm.yml",
+    "id": "02353fdd-522c-48f8-9243-28d4830ebc1e",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=5"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Proc Terminated"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Prints logon type 5 service logons.",
+    "eventid": [
+      4624
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4624_Info_Logon-Type-5-Service.yml",
+    "id": "408e1304-51d7-4d3e-ab31-afd07192400b",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "LogonType",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4624 AND LogonType=5) AND (NOT COALESCE((TargetUserName='SYSTEM' OR TargetUserName='NETWORK SERVICE' OR TargetUserName='LOCAL SERVICE'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon (Service)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Logged when NTLM authentication is used usually for local accounts but NTLM can also be used with domain accounts. The original event title says it is only generated on domain controllers but that is not true. This also gets logged on clients.",
+    "eventid": [
+      4776
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/AccountLogon/CredentialValidation/Sec_4776_Info_NTLM-Auth.yml",
+    "id": "4fbe94b0-577a-4f77-9b13-250e27d440fa",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=4776"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "NTLM Auth"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "System Noise",
+    "eventid": [
+      4624
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4624_Info_Logon-Type-5-Service_Noisy.yml",
+    "id": "84e5ff02-5f8f-48c4-a7e9-88aa1fb888f7",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "LogonType",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4624 AND LogonType=5) AND (TargetUserName='SYSTEM' OR TargetUserName='NETWORK SERVICE' OR TargetUserName='LOCAL SERVICE')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon (Service) (Noisy)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "File create operations are logged when a file is created or overwritten. This event is useful for monitoring autostart locations, like the Startup folder, as well as temporary and download directories, which are common places malware drops during initial infection.",
+    "eventid": [
+      11
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_11_Info_FileCreated.yml",
+    "id": "8a76bcd8-dec2-4c8a-995d-a4600aad8fe2",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=11) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "File Created"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "The Image Loaded event logs when a module (usually DLL) is loaded in a specific process. This event is disabled by default and needs to be configured with the –l option. It indicates the process in which the module is loaded, hashes and signature information. The signature is created asynchronously for performance reasons and indicates if the file was removed after loading. This event should be configured carefully, as monitoring all image load events will generate a large number of events. Marked as noisy due to many events.",
+    "eventid": [
+      7
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_7_Info_ImgLoaded_Noisy.yml",
+    "id": "8b8db936-172e-4bb7-9f84-ccc954d51d93",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=7) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "DLL Loaded (Noisy)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "(From ultimatewindowsecurity.com) This log is generated when 1. A user connects to a server or runs a program locally using alternate credentials. For instance a user maps a drive to a server but specifies a different user's credentials or opens a shortcut under RunAs by shift-control-right-clicking on the shortcut, selecting Run as..., and then filling in a different user's credentials in the dialog box that appears.  Or a user logs on to a web site using new specific credentials. 2. When a process logs on as a different account such as when the Scheduled Tasks service starts a task as the specified user. 3. With User Account Control enabled, an end user runs a program requiring admin authority.  You will get this event where the process information is consent.exe. Unfortunately the Subject does not identify the end user. 4. Logging on interactively to a server with a domain account. (Two 4624 events will also be generated.) This logon event is unique in that it is logged on the source computer and not the target computer like most other logon events. Also, it will be logged regardless of the logon being successful or not so consider it an attempt and not necessarily an actual successful logon.",
+    "eventid": [
+      4648
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4648_Info_ExplicitLogon.yml",
+    "id": "8c1899fe-493d-4faf-aae1-0853a33a3278",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "IpAddress",
+      "ProcessName",
+      "SubjectUserName",
+      "TargetUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4648) AND (NOT COALESCE(((TargetUserName LIKE '%$' ESCAPE '\\' OR SubjectUserName LIKE '%$' ESCAPE '\\') OR (TargetUserName REGEXP '(DWM|UMFD)-([0-9]|1[0-3])$' AND IpAddress='-') OR (ProcessName LIKE '%powershell.exe' ESCAPE '\\' OR ProcessName LIKE '%WMIC.exe' ESCAPE '\\')), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.privilege-escalation",
+      "attack.lateral-movement"
+    ],
+    "title": "Explicit Logon Attempt"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "This Registry event type identifies Registry value modifications. The event records the value written for Registry values of type DWORD and QWORD. Marked as noisy by default.",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_13_Info_RegKeyValueSet_Noisy.yml",
+    "id": "9f5663ce-6205-4753-b486-fb8498d1fae5",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=13) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Reg Key Value Set (Noisy)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Display network connection without sysmon rule alerts. Disabled by default.",
+    "eventid": [
+      3
+    ],
+    "falsepositives": [
+      "unknown"
+    ],
+    "filename": "hayabusa/sysmon/Sysmon_3_Info_NetConn.yml",
+    "id": "a87defd7-1f87-4a34-8864-415ccb2ef21c",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=3) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Net Conn"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "This is filtered by default as it is usually system noise.",
+    "eventid": [
+      4624
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4624_Info_Logon-Type-2-Interactive_Noisy.yml",
+    "id": "b1782e40-d247-4de1-86d1-37392cb62e3b",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "IpAddress",
+      "LogonType"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=4624 AND LogonType=2 AND IpAddress='-'"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon (Interactive) (Noisy)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Prints logon information",
+    "eventid": [
+      4624
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4624_Info_Logon-Type-7-Unlock.yml",
+    "id": "b61bfa39-48ec-4bdf-9d4e-e7205f49acd2",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "LogonType"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=4624 AND LogonType=7"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Logon (Unlock)"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "The Windows Filtering Platform has allowed a connection.",
+    "eventid": [
+      5156
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/ObjectAccess/FilteringPlatformConnection/Sec_5156_Info_NetConn.yml",
+    "id": "d0a61a11-57c9-4afc-b940-3f19b60db08e",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=5156"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Net Conn"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "This event is generated when a process executes a DNS query, whether the result is successful or fails, cached or not. DNS Queries using the Windows DnsQuery_* API calls in dnsapi.dll will be logged but not applications that do their own DNS resolution.",
+    "eventid": [
+      22
+    ],
+    "falsepositives": [],
+    "filename": "hayabusa/sysmon/Sysmon_22_Info_DNS-Query.yml",
+    "id": "d98f628c-2579-4388-bacc-381433b28e5b",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "RuleName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Microsoft-Windows-Sysmon/Operational' AND EventID=22) AND (RuleName='' OR RuleName='-')"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "DNS Query"
+  },
+  {
+    "author": "Zach Mathis",
+    "channel": [
+      "Security"
+    ],
+    "description": "Originally \"Special privileges assigned to new logon\". This will create a seperate LID that is used when special admin-level privileges are used.",
+    "eventid": [
+      4672
+    ],
+    "falsepositives": [
+      "normal system usage"
+    ],
+    "filename": "hayabusa/builtin/Security/LogonLogoff/SpecialLogon/Sec_4672_Info_AdminLogon.yml",
+    "id": "fdd0b325-8b89-469c-8b0c-e5ddfe39b62e",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "SubjectUserName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4672) AND (NOT COALESCE((SubjectUserName='SYSTEM' OR SubjectUserName='LOCAL SERVICE' OR SubjectUserName='NETWORK SERVICE' OR SubjectUserName LIKE '%$' ESCAPE '\\' OR SubjectUserName REGEXP '(DWM)-([0-9]|1[0-3])$' OR SubjectUserName='DefaultAppPool' OR SubjectUserName='IUSR'), 0))"
+    ],
+    "schema_version": 2,
+    "source": "hayabusa",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [],
+    "title": "Admin Logon"
+  },
+  {
+    "author": "Ömer Günal, oscd.community",
+    "channel": [],
+    "description": "Detects system information discovery commands",
+    "eventid": [],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "filename": "rules/linux/process_creation/proc_creation_lnx_system_info_discovery.yml",
+    "id": "42df45e7-e6e9-43b5-8f26-bec5b39cc239",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Image LIKE '%/uname' ESCAPE '\\' OR Image LIKE '%/hostname' ESCAPE '\\' OR Image LIKE '%/uptime' ESCAPE '\\' OR Image LIKE '%/lspci' ESCAPE '\\' OR Image LIKE '%/dmidecode' ESCAPE '\\' OR Image LIKE '%/lscpu' ESCAPE '\\' OR Image LIKE '%/lsmod' ESCAPE '\\'"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.discovery",
+      "attack.t1082"
+    ],
+    "title": "System Information Discovery"
+  },
+  {
+    "author": "Ömer Günal and remotephone, oscd.community",
+    "channel": [],
+    "description": "Detects enumeration of local network configuration",
+    "eventid": [],
+    "falsepositives": [
+      "Legitimate administration activities"
+    ],
+    "filename": "rules/linux/process_creation/proc_creation_lnx_system_network_discovery.yml",
+    "id": "e7bd1cfa-b446-4c88-8afb-403bcd79e3fa",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "process_creation",
+      "product": "linux"
+    },
+    "required_fields": [
+      "CommandLine",
+      "Image"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE (Image LIKE '%/firewall-cmd' ESCAPE '\\' OR Image LIKE '%/ufw' ESCAPE '\\' OR Image LIKE '%/iptables' ESCAPE '\\' OR Image LIKE '%/netstat' ESCAPE '\\' OR Image LIKE '%/ss' ESCAPE '\\' OR Image LIKE '%/ip' ESCAPE '\\' OR Image LIKE '%/ifconfig' ESCAPE '\\' OR Image LIKE '%/systemd-resolve' ESCAPE '\\' OR Image LIKE '%/route' ESCAPE '\\') OR CommandLine LIKE '%/etc/resolv.conf%' ESCAPE '\\'"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.discovery",
+      "attack.t1016"
+    ],
+    "title": "System Network Discovery - Linux"
+  },
+  {
+    "author": "frack113",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects a user log-off activity. Could be used for example to correlate information during forensic investigations",
+    "eventid": [
+      4634,
+      4647
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "filename": "rules/windows/builtin/security/win_security_user_logoff.yml",
+    "id": "0badd08f-c6a3-4630-90d3-6875cca440be",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND (EventID=4634 OR EventID=4647)"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.impact",
+      "attack.t1531"
+    ],
+    "title": "User Logoff Event"
+  },
+  {
+    "author": "Alexandr Yampolskyi, SOC Prime",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects locked workstation session events that occur automatically after a standard period of inactivity.",
+    "eventid": [
+      4800
+    ],
+    "falsepositives": [
+      "Likely"
+    ],
+    "filename": "rules/windows/builtin/security/win_security_workstation_was_locked.yml",
+    "id": "411742ad-89b0-49cb-a7b0-3971b5c1e0a4",
+    "level": "informational",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=4800"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "stable",
+    "tags": [
+      "attack.impact"
+    ],
+    "title": "Locked Workstation"
+  },
+  {
+    "title": "Suspicious Load of Advapi31.dll",
+    "id": "d813d662-785b-42ca-8b4a-f7457d78d5a9",
+    "status": "deprecated",
+    "description": "Detects the load of advapi31.dll by a process running in an uncommon folder",
+    "author": "frack113",
+    "tags": [
+      "attack.defense_evasion",
+      "attack.t1070"
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "level": "informational",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=7 AND (ImageLoaded LIKE '%\\\\advapi32.dll' ESCAPE '\\' AND (NOT COALESCE(((Image LIKE 'C:\\\\Windows\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\%' ESCAPE '\\') OR (Image LIKE 'C:\\\\ProgramData\\\\Microsoft\\\\Windows Defender\\\\platform\\\\%' ESCAPE '\\' AND Image LIKE '%\\\\MpCmdRun.exe' ESCAPE '\\') OR (Image LIKE 'C:\\\\Users\\\\%' ESCAPE '\\' AND Image LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\%' ESCAPE '\\' AND Image LIKE '%FileCoAuth.exe' ESCAPE '\\')), 0))))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      7
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "ImageLoaded"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "windows",
+      "category": "image_load",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "File and Directory Discovery - MacOS",
+    "id": "089dbdf6-b960-4bcc-90e3-ffc3480c20f6",
+    "status": "test",
+    "description": "Detects usage of system utilities to discover files and directories",
+    "author": "Daniil Yugoslavskiy, oscd.community",
+    "tags": [
+      "attack.discovery",
+      "attack.t1083"
+    ],
+    "falsepositives": [
+      "Legitimate activities"
+    ],
+    "level": "informational",
+    "rule": [
+      "SELECT * FROM logs WHERE (Image='/usr/bin/file' AND CommandLine REGEXP '(.){200,}') OR (Image='/bin/ls' AND CommandLine LIKE '%-R%' ESCAPE '\\') OR Image='/usr/bin/find' OR Image='/usr/bin/mdfind' OR Image='/tree'"
+    ],
+    "filename": "",
+    "channel": [],
+    "eventid": [],
+    "required_fields": [
+      "CommandLine",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "macos",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  }
+]

@@ -1,0 +1,64 @@
+﻿rule_identity,match_rows,decision,missing_source,origin_files
+02353fdd-522c-48f8-9243-28d4830ebc1e,24653,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+086ae989-9ca6-4fe7-895a-759c5544f247,30,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\registry\registry_set\registry_set_persistence_typed_paths.yml
+089dbdf6-b960-4bcc-90e3-ffc3480c20f6,32,selected,,sigma\rules\macos\process_creation\proc_creation_macos_file_and_directory_discovery.yml
+0badd08f-c6a3-4630-90d3-6875cca440be,19196,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\builtin\security\win_security_user_logoff.yml
+0d894093-71bc-43c3-8c4d-ecfc28dcf5d9,2328,selected,,sigma\deprecated\windows\sysmon_mimikatz_detection_lsass.yml
+17f878b8-9968-4578-b814-c4217fc5768c,976,selected,,sigma\deprecated\windows\registry_event_asep_reg_keys_modification.yml
+1a728495-a123-44c6-8ad6-718293a4b527,18,selected,,rustinel\sigma\macos\proc_creation_macos_exec_from_world_writable.yml
+20f0ee37-5942-4e45-b7d5-c5b5db9df5cd,1310,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\registry\registry_set\registry_set_asep_reg_keys_modification_currentversion.yml
+2a3db762-95ef-45f8-8b3c-139c789effe0,5407,selected,,rules_adpack_windows_generic.json; rules_adpack_windows_merged.json; rules_adpack_windows_sysmon.json; rules_windows_all.json
+2e691c10-dc39-53ca-a273-4223aa8dd6d0,37,selected,,rules_tyrian_windows_generic.json; rules_tyrian_windows_merged.json; rules_tyrian_windows_sysmon.json; rules_windows_all.json
+39503291-25e2-4d79-86d4-fb18804c5f21,13820,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+3ac6bf98-e71d-4397-8b44-b8a80d8fb058,175,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+408e1304-51d7-4d3e-ab31-afd07192400b,16,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+411742ad-89b0-49cb-a7b0-3971b5c1e0a4,20,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\builtin\security\win_security_workstation_was_locked.yml
+42df45e7-e6e9-43b5-8f26-bec5b39cc239,72,selected,,rules_linux.json; sigma\rules\linux\process_creation\proc_creation_lnx_system_info_discovery.yml
+4e2f5868-08d4-413d-899f-dc2f1508627b,114,selected,,rules_linux.json; sigma\rules-threat-hunting\linux\process_creation\proc_creation_lnx_susp_running_process_discovery.yml
+4fbe94b0-577a-4f77-9b13-250e27d440fa,2839,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+4fc0deee-0057-4998-ab31-d24e46e0aba4,4,selected,,rules_windows_all.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\image_load\image_load_side_load_from_non_system_location.yml
+508a9374-ad52-4789-b568-fc358def2c65,10,selected,,sigma\rules\macos\process_creation\proc_creation_macos_susp_histfile_operations.yml
+5a5152f1-463f-436b-b2f5-8eceb3964b42,110,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\registry\registry_set\registry_set_hide_file.yml
+5df86130-4e95-4a54-90f7-26541b40aec2,238,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\registry\registry_set\registry_set_hidden_extention.yml
+5e51acb2-bcbe-435b-99c6-0e3cd5e2aa59,88,selected,,sigma\rules\network\cisco\aaa\cisco_cli_moving_data.yml
+6655ed23-e516-4d6a-ab2e-c1bb5c8378d7,597,selected,,rustinel\sigma\windows\registry_set_win_defender_exclusion.yml
+676381a6-15ca-4d73-a9c8-6a22e970b90d,14,selected,,rules_linux.json; sigma\rules\linux\process_creation\proc_creation_lnx_local_groups.yml
+6d844f0f-1c18-41af-8f19-33e7654edfc3,8317,selected,,sigma\rules\network\cisco\aaa\cisco_cli_local_accounts.yml
+71d65515-c436-43c0-841b-236b1f32c21e,2300,selected,,sigma\rules\network\cisco\aaa\cisco_cli_file_deletion.yml
+7481bfe5-5959-46b5-8a2b-6f5fe381aab5,26072,selected,,rules_adpack_windows_generic.json; rules_adpack_windows_merged.json; rules_adpack_windows_sysmon.json; rules_windows_all.json
+7616e857-8e41-4976-bc21-811d122b9fc9,9,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+84e5ff02-5f8f-48c4-a7e9-88aa1fb888f7,8738,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+8a76bcd8-dec2-4c8a-995d-a4600aad8fe2,2026,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+8b8db936-172e-4bb7-9f84-ccc954d51d93,8630,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+8c1899fe-493d-4faf-aae1-0853a33a3278,7,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+93ff0ceb-e0ef-4586-8cd8-a6c277d738e3,614,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules-threat-hunting\windows\registry\registry_event\registry_event_scheduled_task_creation.yml
+9705a6a1-6db6-4a16-a987-15b7151e299b,162,selected,,sigma\rules\network\cisco\aaa\cisco_cli_discovery.yml
+9e484621-97f4-4b8b-b69b-d5c76111b716,11768,selected,,rules_adpack_windows_generic.json; rules_adpack_windows_merged.json; rules_adpack_windows_sysmon.json; rules_windows_all.json
+9f5663ce-6205-4753-b486-fb8498d1fae5,22475,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+Defender for Endpoint eBPF sensor deactivation,46,selected,,SIGMA-detection-rules\linux-defender\lin-defender-ebpf sensor deactivation.yaml
+a85096da-be85-48d7-8ad5-2f957cd74daa,46,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+a87defd7-1f87-4a34-8864-415ccb2ef21c,9885,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+b154f249-2470-5bba-a83a-31fdb73e2026,74,selected,,rules_tyrian_windows_generic.json; rules_tyrian_windows_merged.json; rules_tyrian_windows_sysmon.json; rules_windows_all.json
+b1782e40-d247-4de1-86d1-37392cb62e3b,325,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+b45e3d6f-42c6-47d8-a478-df6bd6cf534c,114,selected,,rules_linux.json; sigma\rules\linux\process_creation\proc_creation_lnx_local_account.yml
+b61bfa39-48ec-4bdf-9d4e-e7205f49acd2,19,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+b8fd0e93-ff58-4cbd-8f48-1c114e342e62,9,selected,,rules_windows_all.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\file\file_event\file_event_win_shell_write_susp_files_extensions.yml
+b9b55a5e-e741-5685-bd8e-bdd6f28611f4,18835,selected,,rules_windows_all.json; rules_wrg11_windows_generic.json; rules_wrg11_windows_merged.json; rules_wrg11_windows_sysmon.json
+c9a88268-0047-4824-ba6e-4d81ce0b907c,598,selected,,sigma\rules\category\antivirus\av_relevant_files.yml
+cbf93e5d-ca6c-4722-8bea-e9119007c248,54,selected,,rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\registry\registry_set\registry_set_asep_reg_keys_modification_currentversion_nt.yml
+cd072b25-a418-4f98-8ebc-5093fb38fe1a,1,selected,,sigma\rules\network\cisco\aaa\cisco_cli_collect_data.yml
+cf5ee356-65c4-4556-8d11-6977fcdfed4b,5,selected,,sigma\rules-threat-hunting\network\net_dns_low_reputation_etld.yml
+d0a61a11-57c9-4afc-b940-3f19b60db08e,142249,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+d161c917-af34-4268-a1be-b0f223932f44,192,selected,,rules_adpack_windows_merged.json; rules_adpack_windows_sysmon.json; rules_windows_all.json
+d813d662-785b-42ca-8b4a-f7457d78d5a9,26,selected,,sigma\deprecated\windows\image_load_side_load_advapi32.yml
+d84c0ded-edd7-4123-80ed-348bb3ccc4d5,1936,selected,,sigma\rules\category\database\db_anomalous_query.yml
+d94a35f0-7a29-45f6-90a0-80df6159967c,1212,selected,,sigma\rules\network\cisco\aaa\cisco_cli_dos.yml
+d98f628c-2579-4388-bacc-381433b28e5b,17663,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+ddf36b67-e872-4507-ab2e-46bda21b842c,112,selected,,sigma\rules\macos\process_creation\proc_creation_macos_local_account.yml
+e6aa2995-f56a-454a-af2c-14db0ec296ee,1591,selected,,rustinel\sigma\macos\net_connection_macos_shell_outbound.yml
+e7bd1cfa-b446-4c88-8afb-403bcd79e3fa,99,selected,,rules_linux.json; sigma\rules\linux\process_creation\proc_creation_lnx_system_network_discovery.yml
+e87bd730-df45-4ae9-85de-6c75369c5d29,371,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json
+ea34fb97-e2c4-4afb-810f-785e4459b194,167,selected,,rules_linux.json; sigma\rules\linux\process_creation\proc_creation_lnx_curl_usage.yml
+f208d6d8-d83a-4c2c-960d-877c37da84e5,53916,selected,,rules_huntress_windows_generic.json; rules_huntress_windows_merged.json; rules_huntress_windows_sysmon.json; rules_windows_all.json; rules_windows_generic.json; rules_windows_merged.json; rules_windows_sysmon.json; sigma\rules\windows\process_creation\proc_creation_win_susp_no_image_name.yml
+f85540e1-5e73-545a-91b3-5745cfc2e00a,7,selected,,rules_windows_all.json; rules_wrg11_windows_merged.json; rules_wrg11_windows_sysmon.json
+fdd0b325-8b89-469c-8b0c-e5ddfe39b62e,1911,selected,,rules_hayabusa_windows_native.json; rules_windows_all.json

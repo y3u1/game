@@ -1,0 +1,68 @@
+ARG PYTHON_BASE=python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b
+
+# ---- builder: compile Zircolite native Cython kernel and install all Python deps ----
+FROM ${PYTHON_BASE} AS builder
+
+ARG PIP_INDEX_URL=""
+ENV VIRTUAL_ENV="/opt/venv" \
+    PATH="/opt/venv/bin:${PATH}" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    ZIRCOLITE_REQUIRE_NATIVE=1
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends build-essential && \
+    rm -rf /var/lib/apt/lists/* && \
+    python -m venv "${VIRTUAL_ENV}" && \
+    pip install --no-cache-dir --disable-pip-version-check --upgrade pip
+
+COPY requirements.txt /tmp/requirements.txt
+RUN if [ -n "${PIP_INDEX_URL}" ]; then \
+      pip install --no-cache-dir --disable-pip-version-check -i "${PIP_INDEX_URL}" -r /tmp/requirements.txt; \
+    else \
+      pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt; \
+    fi && rm -f /tmp/requirements.txt
+
+COPY third_party/zircolite /tmp/zircolite_src
+RUN if [ -n "${PIP_INDEX_URL}" ]; then \
+      pip install --no-cache-dir --disable-pip-version-check -i "${PIP_INDEX_URL}" /tmp/zircolite_src; \
+    else \
+      pip install --no-cache-dir --disable-pip-version-check /tmp/zircolite_src; \
+    fi && rm -rf /tmp/zircolite_src
+
+# Verify native Cython flattening kernel compiled successfully
+RUN python -c "from zircolite.streaming import select_flatten_kernel; select_flatten_kernel('cython'); import openai; print('Builder verification OK')"
+
+# ---- runtime: slim image without build toolchain ----
+FROM ${PYTHON_BASE}
+
+LABEL org.opencontainers.image.title="Contest Threat-Hunting Agent (Zircolite + Single-Agent)"
+LABEL org.opencontainers.image.version="1.0.0"
+LABEL contest.contract.version="2"
+LABEL contest.runner.module="submission_agent.runner"
+
+ENV VIRTUAL_ENV="/opt/venv" \
+    PATH="/opt/venv/bin:${PATH}" \
+    PYTHONPATH="/opt/contest" \
+    ZIRCOLITE_HOME="/opt/zircolite" \
+    ZIRCOLITE_CACHE_DIR="/opt/zircolite/cache" \
+    RULES_DIR="/opt/contest/rules" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONHASHSEED=0
+
+WORKDIR /workspace
+
+COPY --from=builder /opt/venv /opt/venv
+COPY third_party/zircolite/config /opt/zircolite/config
+COPY third_party/zircolite/templates /opt/zircolite/templates
+COPY submission_agent /opt/contest/submission_agent
+COPY rules /opt/contest/rules
+
+# Pre-seed Zircolite rule analysis cache for validated compiled *.json rulesets in /opt/contest/rules
+RUN mkdir -p "${ZIRCOLITE_CACHE_DIR}" && \
+    python -c "from pathlib import Path; from zircolite.analysis_cache import seed; from submission_agent.zircolite_tool import discover_rulesets; jsons = [p for p in discover_rulesets(Path('/opt/contest/rules')) if p.suffix.lower() == '.json']; print('Pre-seeding rulesets:', [str(p) for p in jsons]); seed(jsons) if jsons else print('No JSON rulesets to pre-seed yet'); import submission_agent.runner; from zircolite.streaming import select_flatten_kernel; select_flatten_kernel('cython'); print('Runtime verification OK')"
+
+# 平台评测时答案目录由平台创建，镜像以默认 root 用户运行，不要设置非 root USER。
+USER root
+ENTRYPOINT ["python", "-m", "submission_agent.runner"]

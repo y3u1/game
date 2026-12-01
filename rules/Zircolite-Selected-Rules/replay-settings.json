@@ -1,0 +1,16 @@
+{
+  "zircolite_version": "4.9.0",
+  "upstream_commit_prefix": "6223dee",
+  "runner": "run_zircolite_iteration.py iteration-final-scoped",
+  "input": "work/raw-zircolite/input",
+  "rules": "work/raw-zircolite/rules",
+  "shell_environment": {
+    "ZIRCOLITE_ZEEK_FIELDS": "1",
+    "ZIRCOLITE_SYSMON_ALERT_IDS": "absolute path to work/iteration-final-scoped/sysmon-alert-ids.json"
+  },
+  "runner_environment": {
+    "ZIRCOLITE_PCRE_CODEPOINTS": "1",
+    "ZIRCOLITE_SCOPE_ZEEK": "1",
+    "ZIRCOLITE_ECAR_FIELDS": "1"
+  }
+}

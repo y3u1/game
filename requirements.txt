@@ -1,0 +1,6 @@
+# Agent runtime dependencies (exact pinned versions per competition contract).
+# Zircolite and its runtime dependencies are installed from third_party/zircolite in Dockerfile.
+openai==1.78.0
+httpx==0.28.1
+pydantic==2.11.4
+python-dotenv==1.1.0
