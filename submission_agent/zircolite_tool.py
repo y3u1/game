@@ -194,11 +194,14 @@ def discover_rulesets(rules_dir: Path | None = None) -> list[Path]:
     if root is None or not root.is_dir():
         return []
 
-    # 1. If curated high-precision Sigma ruleset exists, use it exclusively for Tier-2
-    #    to prevent unfiltered high-FP bundles (e.g. raw selected.json) from flooding results.
-    curated_sigma = root / "curated" / "sigma_high_precision.json"
-    if curated_sigma.is_file() and is_zircolite_ruleset_json(curated_sigma):
-        return [curated_sigma]
+    # 1. Prefer verified 0-FP generalizable final_rules.json (SigmaHQ + Zircolite),
+    #    then fallback to curated/sigma_high_precision.json.
+    for preferred in (
+        root / "final_rules.json",
+        root / "curated" / "sigma_high_precision.json",
+    ):
+        if preferred.is_file() and is_zircolite_ruleset_json(preferred):
+            return [preferred]
 
     # 2. Otherwise discover valid non-unified Zircolite JSON rulesets
     json_rulesets: list[Path] = []
@@ -700,8 +703,8 @@ class ZircoliteRunner:
                             if not isinstance(match, dict):
                                 continue
                             enriched = dict(match)
-                            pid = enriched.get("physical_record_id")
-                            ln = enriched.get("__source_linenumber__")
+                            pid = enriched.get("physical_record_id") or enriched.get("physicalrecordid")
+                            ln = enriched.get("__source_linenumber__") or enriched.get("sourcelinenumber")
 
                             if not pid:
                                 ev_rec_id = enriched.get("EventRecordID")
