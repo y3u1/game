@@ -49,10 +49,12 @@ class ScenarioLogStore:
             if isinstance(linenumber, bool) or not isinstance(linenumber, int) or linenumber < 1:
                 raise ValueError(f"Invalid linenumber {linenumber!r} for {physical_id!r}")
 
-            abs_path = self._resolve_data_path(raw_fp)
+            abs_path = self.rel_to_abs.get(raw_fp)
+            if abs_path is None:
+                abs_path = self._resolve_data_path(raw_fp)
+                self.rel_to_abs[raw_fp] = abs_path
             self.id_to_loc[physical_id] = (raw_fp, linenumber)
             self.file_line_to_id.setdefault(raw_fp, {})[linenumber] = physical_id
-            self.rel_to_abs.setdefault(raw_fp, abs_path)
 
         self._caches: dict[Path, Any] = {}
         self.files: list[FileInfo] = sorted(

@@ -271,6 +271,7 @@ class ContextCompactor:
             ],
             max_tokens=1500,
             reasoning_effort="low",
+            role="compactor",
         )
         content = response.choices[0].message.content or ""
         return content.strip() or "(empty summary)"

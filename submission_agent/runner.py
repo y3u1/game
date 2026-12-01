@@ -1,6 +1,6 @@
-"""参赛智能体入口：读取盲测索引和日志，调用单 Agent + Zircolite，写出 predict.json。
+"""参赛智能体入口：读取盲测索引和日志，调度 Stage 0 + 4-Agent 共享黑板协作框架，写出 predict.json。
 
-保留赛题约定的环境变量、多场景遍历、结果校验、原子写入与 done.txt 信号。
+保留赛题约定的环境变量、多场景遍历（支持有限场景级并发）、结果校验、原子写入与 done.txt 信号。
 """
 
 from __future__ import annotations
@@ -11,12 +11,14 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Iterator
 
-from submission_agent.agent import ThreatHuntingAgent
+from submission_agent.agent import MultiAgentOrchestrator
 from submission_agent.llm_client import BudgetTracker, CompetitionLLMClient, parse_openai_models
 from submission_agent.log_store import ScenarioLogStore
 
@@ -36,6 +38,7 @@ DATA_PATH = os.environ.get("DATA_PATH", "").strip()
 # 整题运行总时限安全预算（平台 60 分钟，默认留出 3 分钟缓冲）
 TOTAL_TIME_BUDGET_SECONDS = float(os.environ.get("AGENT_TOTAL_TIME_BUDGET", str(57 * 60)))
 MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "24"))
+MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "2"))))
 
 
 def analyze_scenario(
@@ -45,19 +48,21 @@ def analyze_scenario(
     *,
     llm_client: CompetitionLLMClient,
     time_budget_seconds: float,
+    remaining_scenarios: int = 1,
 ) -> dict[str, Any]:
-    """Run the single-agent + Zircolite workflow on one scenario."""
+    """Run Stage 0 + 4-Agent Blackboard orchestration on one scenario."""
     log_store = ScenarioLogStore(scenario_name, index_path, data_dir)
     workdir = Path(tempfile.mkdtemp(prefix=f"agent_{re.sub(r'[^A-Za-z0-9._-]', '_', scenario_name)}_"))
     try:
-        agent = ThreatHuntingAgent(
+        orchestrator = MultiAgentOrchestrator(
             log_store=log_store,
             llm_client=llm_client,
             workdir=workdir,
             max_turns=MAX_TURNS_PER_SCENARIO,
             time_budget_seconds=time_budget_seconds,
+            remaining_scenarios=remaining_scenarios,
         )
-        return agent.run()
+        return orchestrator.run()
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -105,32 +110,39 @@ def _run_multi_scenario(
     scenarios: list[tuple[str, Path, Path]],
 ) -> int:
     answer_root.mkdir(parents=True, exist_ok=True)
-    budget = BudgetTracker(max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "4.8")))
+    budget = BudgetTracker(max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "4.6")))
     llm_client = CompetitionLLMClient(
         base_url=os.environ.get("OPENAI_BASE_URL", OPENAI_BASE_URL),
         api_key=os.environ.get("OPENAI_API_KEY", OPENAI_API_KEY),
         available_models=parse_openai_models(os.environ.get("OPENAI_MODEL", json.dumps(OPENAI_MODEL))),
         budget=budget,
     )
+    workers = min(MAX_SCENARIO_WORKERS, max(1, len(scenarios)))
     print(
-        f"[runner] llm_configured={llm_client.is_configured} model={llm_client.model!r} "
-        f"reasoning_effort={llm_client.reasoning_effort!r} scenarios={len(scenarios)}",
+        f"[runner] llm_configured={llm_client.is_configured} models={llm_client.available_models} "
+        f"scenarios={len(scenarios)} workers={workers}",
         file=sys.stderr,
     )
 
     run_start = time.monotonic()
+    total_scenarios = len(scenarios)
+    completed_lock = threading.Lock()
+    completed_count = 0
     failures = 0
 
-    for idx, (name, index_path, data_dir) in enumerate(scenarios):
+    def _process_one(idx: int, name: str, index_path: Path, data_dir: Path) -> bool:
+        nonlocal completed_count
         target_dir = answer_root / name
-        remaining_scenarios = max(1, len(scenarios) - idx)
+        with completed_lock:
+            remaining_scenarios = max(1, total_scenarios - completed_count)
         elapsed = time.monotonic() - run_start
         remaining_total = max(30.0, TOTAL_TIME_BUDGET_SECONDS - elapsed)
-        per_scenario_budget = max(30.0, remaining_total / remaining_scenarios)
+        # Account for concurrent workers sharing wall-clock budget
+        per_scenario_budget = max(45.0, (remaining_total * workers) / remaining_scenarios)
 
         try:
             print(
-                f"[runner] ({idx + 1}/{len(scenarios)}) scenario={name} "
+                f"[runner] ({idx + 1}/{total_scenarios}) start scenario={name} "
                 f"time_budget={per_scenario_budget:.0f}s cost_so_far={budget.total_cost_rmb:.4f}RMB",
                 file=sys.stderr,
             )
@@ -140,11 +152,12 @@ def _run_multi_scenario(
                 data_dir,
                 llm_client=llm_client,
                 time_budget_seconds=per_scenario_budget,
+                remaining_scenarios=remaining_scenarios,
             )
             validate_prediction(prediction)
             _write_prediction(target_dir / "predict.json", prediction)
+            return True
         except Exception:
-            failures += 1
             print(f"场景 {name}\n{traceback.format_exc()}", file=sys.stderr)
             try:
                 target_dir.mkdir(parents=True, exist_ok=True)
@@ -154,9 +167,31 @@ def _run_multi_scenario(
                 )
             except Exception:
                 pass
+            return False
+        finally:
+            with completed_lock:
+                completed_count += 1
+
+    if workers == 1:
+        for idx, (name, index_path, data_dir) in enumerate(scenarios):
+            if not _process_one(idx, name, index_path, data_dir):
+                failures += 1
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [
+                pool.submit(_process_one, idx, name, index_path, data_dir)
+                for idx, (name, index_path, data_dir) in enumerate(scenarios)
+            ]
+            for fut in as_completed(futures):
+                try:
+                    if not fut.result():
+                        failures += 1
+                except Exception:
+                    failures += 1
 
     print(
-        f"[runner] finished all scenarios: calls={budget.call_count} "
+        f"[runner] finished all scenarios in {time.monotonic() - run_start:.1f}s: "
+        f"calls={budget.call_count} per_model={budget.per_model_calls} "
         f"in_tokens={budget.total_input_tokens} out_tokens={budget.total_output_tokens} "
         f"est_cost={budget.total_cost_rmb:.4f}RMB",
         file=sys.stderr,
@@ -210,11 +245,7 @@ def main() -> int:
         return 1
 
 
-# 保留参考日志解析函数以便外部脚本或单元测试兼容调用
-
-
 def _iter_index(path: Path) -> Iterator[tuple[str, dict[str, Any]]]:
-    """加载 Label_Index.json，逐条产出 (physical_record_id, {linenumber, filepath})。"""
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path} 不是以 physical_record_id 为键的 JSON 对象")
@@ -228,7 +259,6 @@ def load_indexed_records(
     index_path: Path,
     data_dir: Path,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
-    """按 Label_Index.json 的 {linenumber, filepath} 定位并逐条读取记录。"""
     store = ScenarioLogStore(index_path.parent.name, index_path, data_dir)
     for physical_id, (rel_fp, linenumber) in store.id_to_loc.items():
         yield physical_id, store.read_at(store.rel_to_abs[rel_fp], linenumber)

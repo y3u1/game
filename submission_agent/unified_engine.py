@@ -1,11 +1,14 @@
 """Unified cross-source log normalizer and Zircolite SQLite correlation engine.
 
-Normalizes heterogeneous competition logs (Windows Sysmon XML, Windows Security XML,
-ECAR JSON, Zeek conn/ssl/files/x509/dns/http JSON, RFC 5424 Syslog, Bash history)
-into one unified schema with exact `did` (physical_record_id) and process lifecycle
-keys (`dkey`), runs Zircolite in `--unified-db` mode, and persists `unified.db` so
-the Agent can run cross-source SQL queries and process-lifecycle expansions on
-unseen B-board scenarios.
+Covers all 16 competition log types defined in Label_Index_字段说明.md:
+- Windows: windows_event_sysmon.xml, windows_event_security.xml, ecar.json
+- Linux/Web: syslog.log, web_access.log, bash_history/*.bash_history
+- Zeek: conn, dns, http, ssl, files, x509, ocsp, dhcp, smtp, pe (.json)
+
+Normalizes every indexed record into one unified NDJSON + indexed SQLite DB
+(`unified.db`) keyed by `did` (physical_record_id) and process/session/flow keys,
+runs Zircolite Tier-1 cross-source rules in `--unified-db` mode, and adds
+composite SQLite indexes for fast deterministic pivoting and Agent SQL queries.
 """
 
 from __future__ import annotations
@@ -17,7 +20,6 @@ import sqlite3
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -27,9 +29,15 @@ from submission_agent.log_store import ScenarioLogStore
 
 
 BASH_STAMP_RE = re.compile(r"#[0-9]+")
-SYSLOG_RE = re.compile(r"<\d+>\d+ (\S+) (\S+) (\S+) \S+ \S+ \S+ (.*)")
+SYSLOG_RFC5424_RE = re.compile(r"<\d+>\d+ (\S+) (\S+) (\S+) \S+ \S+ \S+ (.*)")
+SYSLOG_RFC3164_RE = re.compile(r"^([A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+([^\s:\[]+)(?:\[\d+\])?:\s*(.*)$")
 LOGIN_RE = re.compile(r"pam_unix\(login:session\): session opened for user ([^\s(]+)")
 NEW_SESSION_RE = re.compile(r"New session (\S+) of user (\S+)\.")
+SSHD_AUTH_RE = re.compile(r"(Accepted|Failed)\s+\S+\s+for\s+(?:invalid user\s+)?(\S+)\s+from\s+(\S+)(?:\s+port\s+(\d+))?")
+SUDO_RE = re.compile(r"^\s*(\S+)\s*:\s*.*COMMAND=(.+)$")
+WEB_ACCESS_RE = re.compile(
+    r'^(\S+)\s+\S+\s+(\S+)\s+\[([^\]]+)\]\s+"([A-Z]+)\s+([^"\s]+)(?:\s+HTTP/[^"]+)?"\s+(\d{3})\s+(\S+)(?:\s+"([^"]*)"\s+"([^"]*)")?'
+)
 TA_TAG_RE = re.compile(r"attack\.(ta\d{4})", re.IGNORECASE)
 
 UNIFIED_INDEX_COLUMNS: tuple[str, ...] = (
@@ -44,6 +52,15 @@ UNIFIED_INDEX_COLUMNS: tuple[str, ...] = (
     "did",
 )
 
+COMPOSITE_INDEX_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("idx_comp_host_dms", ("dhost", "dms")),
+    ("idx_comp_flow_tuple", ("dsrcip", "ddstip", "ddport")),
+    ("idx_comp_source_kind", ("dsource", "dkind")),
+    ("idx_comp_parent", ("dparent",)),
+    ("idx_comp_user", ("duser",)),
+    ("idx_comp_parentproc", ("dparentproc",)),
+)
+
 
 def _milliseconds(value: str | None) -> int | None:
     if not value:
@@ -51,7 +68,14 @@ def _milliseconds(value: str | None) -> int | None:
     try:
         return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
     except ValueError:
-        return None
+        pass
+    # Apache/Nginx CLF timestamp: 10/Oct/2024:13:55:36 +0000
+    for fmt in ("%d/%b/%Y:%H:%M:%S %z", "%d/%b/%Y:%H:%M:%S"):
+        try:
+            return int(datetime.strptime(value, fmt).timestamp() * 1000)
+        except ValueError:
+            continue
+    return None
 
 
 def _win_pid(value: str | None) -> str | None:
@@ -80,14 +104,30 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
     row: dict[str, Any] = {"dhost": host, "dms": stamp, "deid": number}
     if source == "sysmon" and channel == "Microsoft-Windows-Sysmon/Operational":
         row.update(
-            dkind={"1": "start", "3": "connect", "5": "stop", "7": "load", "8": "inject", "10": "open", "11": "write", "13": "regset", "22": "dns"}.get(number),
-            dimg=fields.get("Image"),
+            dkind={
+                "1": "start",
+                "3": "connect",
+                "5": "stop",
+                "7": "load",
+                "8": "inject",
+                "10": "open",
+                "11": "write",
+                "12": "regset",
+                "13": "regset",
+                "14": "regset",
+                "22": "dns",
+                "23": "delete",
+            }.get(number),
+            dimg=fields.get("Image") or fields.get("SourceImage"),
             dcmd=fields.get("CommandLine"),
             dparent=fields.get("ParentImage"),
-            dfile=fields.get("ImageLoaded") or fields.get("TargetFilename") or fields.get("TargetObject"),
-            dproc=fields.get("ProcessGuid"),
-            dpid=_win_pid(fields.get("ProcessId")),
+            dparentproc=fields.get("ParentProcessGuid"),
+            dfile=fields.get("ImageLoaded") or fields.get("TargetFilename") or fields.get("TargetObject") or fields.get("TargetImage"),
+            dproc=fields.get("ProcessGuid") or fields.get("SourceProcessGuid"),
+            dpid=_win_pid(fields.get("ProcessId") or fields.get("SourceProcessId")),
+            dppid=_win_pid(fields.get("ParentProcessId")),
             duser=fields.get("User"),
+            dlogon=fields.get("LogonId"),
             dsrcip=fields.get("SourceIp"),
             ddstip=fields.get("DestinationIp"),
             dsport=fields.get("SourcePort"),
@@ -97,19 +137,34 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
         )
     elif source == "security" and channel == "Security":
         row.update(
-            dkind={"4624": "login", "4625": "login_fail", "4648": "explicit_login", "4688": "start", "4689": "stop"}.get(number),
-            dimg=fields.get("NewProcessName") or fields.get("ProcessName"),
-            dcmd=fields.get("CommandLine"),
+            dkind={
+                "4624": "login",
+                "4625": "login_fail",
+                "4648": "explicit_login",
+                "4672": "priv_logon",
+                "4688": "start",
+                "4689": "stop",
+                "4697": "service_install",
+                "4698": "sched_task",
+                "4720": "user_create",
+                "4768": "kerberos_tgt",
+                "4769": "kerberos_tgs",
+            }.get(number),
+            dimg=fields.get("NewProcessName") or fields.get("ProcessName") or fields.get("ServiceFileName"),
+            dcmd=fields.get("CommandLine") or fields.get("TaskContent"),
             dparent=fields.get("ParentProcessName"),
+            dfile=fields.get("ServiceName") or fields.get("TaskName") or fields.get("ObjectName"),
             dpid=_win_pid(fields.get("NewProcessId") or fields.get("ProcessId")),
+            dppid=_win_pid(fields.get("ProcessId")) if number == "4688" else None,
             dlogon=(
                 fields.get("TargetLogonId")
                 if fields.get("TargetLogonId") not in {None, "0x0", "-"}
                 else fields.get("SubjectLogonId")
             ),
-            duser=fields.get("TargetUserName"),
+            duser=fields.get("TargetUserName") or fields.get("SubjectUserName"),
             dlogontype=fields.get("LogonType"),
             dsrcip=fields.get("IpAddress"),
+            ddstip=fields.get("TargetServerName"),
         )
     return row
 
@@ -132,12 +187,15 @@ def _parse_ecar_event(event: dict[str, Any]) -> dict[str, Any]:
         ("THREAD", "REMOTE_CREATE"): "inject",
     }.get((event.get("object"), event.get("action")))
     proc_field = "objectID" if kind in {"start", "stop"} else "actorID"
+    parent_proc = event.get("actorID") if kind == "start" else None
     return {
         "dhost": _host_name(event.get("hostname", "")),
         "dms": event.get("timestamp_ms"),
         "dkind": kind,
         "dproc": event.get(proc_field),
+        "dparentproc": parent_proc,
         "dpid": event.get("pid"),
+        "dppid": event.get("ppid"),
         "dimg": props.get("image_path"),
         "dcmd": props.get("command_line"),
         "dparent": props.get("parent_image_path"),
@@ -156,53 +214,151 @@ def _parse_ecar_event(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _parse_zeek_event(event: dict[str, Any], source: str) -> dict[str, Any]:
-    if source not in {"zeek_conn", "zeek_ssl", "zeek_files", "zeek_x509", "zeek_dns", "zeek_http"}:
+    supported = {
+        "zeek_conn",
+        "zeek_dns",
+        "zeek_http",
+        "zeek_ssl",
+        "zeek_files",
+        "zeek_x509",
+        "zeek_ocsp",
+        "zeek_dhcp",
+        "zeek_smtp",
+        "zeek_pe",
+    }
+    if source not in supported:
         return {}
+
+    ts_val = event.get("ts")
     row: dict[str, Any] = {
-        "dms": round(event["ts"] * 1000) if isinstance(event.get("ts"), (int, float)) else None,
+        "dms": round(ts_val * 1000) if isinstance(ts_val, (int, float)) else None,
         "duid": event.get("uid"),
-        "dsrcip": event.get("id.orig_h"),
-        "ddstip": event.get("id.resp_h"),
+        "dsrcip": event.get("id.orig_h") or event.get("client_addr") or event.get("assigned_addr"),
+        "ddstip": event.get("id.resp_h") or event.get("server_addr"),
         "dsport": event.get("id.orig_p"),
         "ddport": event.get("id.resp_p"),
         "dprotocol": event.get("proto"),
-        "dfuid": event.get("fuid") or (event.get("id") if source == "zeek_x509" else None),
-        "dfingerprint": event.get("fingerprint"),
+        "dfuid": event.get("fuid") or event.get("file_id") or (event.get("id") if source in ("zeek_x509", "zeek_pe") else None),
+        "dfingerprint": event.get("fingerprint") or event.get("sha256") or event.get("md5"),
         "dmime": event.get("mime_type"),
         "dnetworkservice": event.get("service"),
-        "dquery": event.get("query") or event.get("server_name") or event.get("host"),
-        "duri": event.get("uri"),
     }
-    uids = event.get("conn_uids")
-    if isinstance(uids, list) and all(isinstance(uid, str) for uid in uids):
-        row["dconnuids"] = "|" + "|".join(uids) + "|"
+
+    if source == "zeek_conn":
+        row["dkind"] = "conn"
+        row["dstatus"] = event.get("conn_state")
+    elif source == "zeek_dns":
+        row["dkind"] = "dns"
+        row["dquery"] = event.get("query")
+        row["dstatus"] = event.get("rcode_name")
+    elif source == "zeek_http":
+        row["dkind"] = "http"
+        row["dmethod"] = event.get("method")
+        row["dquery"] = event.get("host")
+        row["duri"] = event.get("uri")
+        row["dua"] = event.get("user_agent")
+        row["dstatus"] = event.get("status_code")
+    elif source == "zeek_ssl":
+        row["dkind"] = "ssl"
+        row["dquery"] = event.get("server_name")
+        row["dstatus"] = event.get("validation_status")
+    elif source == "zeek_files":
+        row["dkind"] = "file_transfer"
+        row["dfile"] = event.get("filename")
+        uids = event.get("conn_uids")
+        if isinstance(uids, list) and all(isinstance(uid, str) for uid in uids):
+            row["dconnuids"] = "|" + "|".join(uids) + "|"
+    elif source == "zeek_x509":
+        row["dkind"] = "x509"
+        row["dquery"] = event.get("certificate.subject")
+        row["dfile"] = event.get("certificate.issuer")
+    elif source == "zeek_ocsp":
+        row["dkind"] = "ocsp"
+        row["dstatus"] = event.get("cert_status")
+    elif source == "zeek_dhcp":
+        row["dkind"] = "dhcp"
+        row["dhost"] = _host_name(event.get("host_name")) or None
+        row["dfile"] = event.get("mac")
+    elif source == "zeek_smtp":
+        row["dkind"] = "smtp"
+        row["duser"] = event.get("mailfrom")
+        rcpt = event.get("rcptto")
+        if isinstance(rcpt, list):
+            row["dquery"] = ",".join(str(x) for x in rcpt[:5])
+        elif rcpt:
+            row["dquery"] = str(rcpt)
+        row["dcmd"] = event.get("subject")
+        fuids = event.get("fuids")
+        if isinstance(fuids, list) and fuids:
+            row["dfuid"] = str(fuids[0])
+    elif source == "zeek_pe":
+        row["dkind"] = "pe"
+        row["dfile"] = event.get("subsystem") or event.get("os")
+        row["dstatus"] = f"exe={event.get('is_exe')},64={event.get('is_64bit')}"
     return row
 
 
-def _parse_syslog_line(line: str) -> dict[str, Any]:
-    match = SYSLOG_RE.fullmatch(line.rstrip("\r\n"))
-    if not match:
-        return {}
-    stamp, host, app, message = match.groups()
+def _parse_syslog_line(line: str, fallback_host: str = "") -> dict[str, Any]:
+    raw = line.rstrip("\r\n")
+    stamp_str: str | None = None
+    host = fallback_host
+    app = ""
+    message = raw
+
+    m5424 = SYSLOG_RFC5424_RE.fullmatch(raw)
+    if m5424:
+        stamp_str, host, app, message = m5424.groups()
+    else:
+        m3164 = SYSLOG_RFC3164_RE.match(raw)
+        if m3164:
+            stamp_str, host, app, message = m3164.groups()
+
+    h = _host_name(host) or fallback_host
+    dms = _milliseconds(stamp_str)
     if app == "login" and (login := LOGIN_RE.match(message)):
-        return {
-            "dkind": "login",
-            "dms": _milliseconds(stamp),
-            "dhost": _host_name(host),
-            "duser": login[1],
-        }
+        return {"dkind": "login", "dms": dms, "dhost": h, "duser": login[1], "dcmd": message[:300]}
     if app == "systemd-logind" and (session := NEW_SESSION_RE.fullmatch(message)):
+        return {"dkind": "session", "dms": dms, "dhost": h, "duser": session[2], "dsession": session[1], "dcmd": message[:300]}
+    if app == "sshd" and (ssh := SSHD_AUTH_RE.search(message)):
+        action, user, src_ip, sport = ssh.groups()
         return {
-            "dkind": "session",
-            "dms": _milliseconds(stamp),
-            "dhost": _host_name(host),
-            "duser": session[2],
-            "dsession": session[1],
+            "dkind": "login" if action == "Accepted" else "login_fail",
+            "dms": dms,
+            "dhost": h,
+            "duser": user,
+            "dsrcip": src_ip,
+            "dsport": sport,
+            "dcmd": message[:300],
         }
+    if app == "sudo" and (sd := SUDO_RE.match(message)):
+        return {"dkind": "sudo", "dms": dms, "dhost": h, "duser": sd[1], "dcmd": sd[2][:400]}
+    if m5424 or app:
+        return {"dkind": "syslog", "dms": dms, "dhost": h, "dimg": app, "dcmd": message[:300]}
     return {}
 
 
-def _iter_file_normalized(file: Path) -> Iterator[tuple[str, dict[str, Any]]]:
+def _parse_web_access_line(line: str, fallback_host: str = "") -> dict[str, Any]:
+    raw = line.rstrip("\r\n")
+    m = WEB_ACCESS_RE.match(raw)
+    if not m:
+        return {"dkind": "web", "dhost": fallback_host, "dcmd": raw[:300]} if raw.strip() else {}
+    src_ip, user, ts_str, method, uri, status, _size, _referer, ua = m.groups()
+    row: dict[str, Any] = {
+        "dkind": "web",
+        "dhost": fallback_host,
+        "dms": _milliseconds(ts_str),
+        "dsrcip": src_ip,
+        "dmethod": method,
+        "duri": uri[:500],
+        "dstatus": status,
+        "dua": (ua or "")[:240],
+    }
+    if user and user != "-":
+        row["duser"] = user
+    return row
+
+
+def _iter_file_normalized(file: Path, host_hint: str = "") -> Iterator[tuple[str, dict[str, Any]]]:
     if file.suffix == ".xml":
         source = {
             "windows_event_sysmon.xml": "sysmon",
@@ -244,8 +400,11 @@ def _iter_file_normalized(file: Path) -> Iterator[tuple[str, dict[str, Any]]]:
                     if line.strip():
                         records.append((None, line))
             elif pending:
-                records[0] = (records[0][0], "\n".join(pending) + ("\n" + records[0][1] if records[0][1] else ""))
-            host = _host_name(file.parent.parent.name)
+                records[0] = (
+                    records[0][0],
+                    "\n".join(pending) + ("\n" + records[0][1] if records[0][1] else ""),
+                )
+            host = _host_name(file.parent.parent.name) or host_hint
             user = file.stem.casefold()
             for rts, cmd in records:
                 yield "bash_history", {
@@ -264,9 +423,11 @@ def _iter_file_normalized(file: Path) -> Iterator[tuple[str, dict[str, Any]]]:
                 source = f"zeek_{file.stem}"
                 yield source, _parse_zeek_event(json.loads(line), source) if line.strip() else {}
             elif file.name == "syslog.log":
-                yield "syslog", _parse_syslog_line(line)
+                yield "syslog", _parse_syslog_line(line, fallback_host=host_hint)
+            elif file.name == "web_access.log":
+                yield "web", _parse_web_access_line(line, fallback_host=host_hint)
             else:
-                yield "web" if file.name == "web_access.log" else "text", {}
+                yield "text", {"dhost": host_hint, "dcmd": line.rstrip("\r\n")[:300]} if line.strip() else {}
 
 
 @dataclass
@@ -319,7 +480,6 @@ class UnifiedZircoliteEngine:
         return None
 
     def discover_unified_rules(self) -> tuple[list[Path], Path | None]:
-        """Return (unified_ruleset_paths, fields_config_path)."""
         if self.rules_dir is None:
             return [], None
         curated_dir = self.rules_dir / "curated"
@@ -341,7 +501,7 @@ class UnifiedZircoliteEngine:
         return rules, fields_cfg
 
     def prepare_ndjson(self, output: Path) -> int:
-        """Stream all indexed scenario logs into one normalized NDJSON file."""
+        """Stream all 16 indexed log types into one normalized NDJSON file."""
         output.parent.mkdir(parents=True, exist_ok=True)
         temp = output.with_name(output.name + ".tmp")
         count = 0
@@ -351,7 +511,8 @@ class UnifiedZircoliteEngine:
                 rel = Path(info.filepath)
                 if rel.parts[:1] == ("data",):
                     rel = Path(*rel.parts[1:])
-                for position, (source, row) in enumerate(_iter_file_normalized(info.abs_path), 1):
+                host_hint = _host_name(rel.parts[0]) if rel.parts else ""
+                for position, (source, row) in enumerate(_iter_file_normalized(info.abs_path, host_hint=host_hint), 1):
                     pid = line_map.get(position)
                     if pid is None:
                         continue
@@ -359,7 +520,7 @@ class UnifiedZircoliteEngine:
                     for key, value in row.items():
                         if value is None or value == "":
                             continue
-                        if key in {"dpid", "dsport", "ddport", "dsession", "dlogontype", "deid"}:
+                        if key in {"dpid", "dppid", "dsport", "ddport", "dsession", "dlogontype", "deid", "dstatus"}:
                             value = str(value)
                         if isinstance(value, str) and key not in {"duid", "dfuid", "dconnuids"}:
                             value = value.casefold()
@@ -377,6 +538,53 @@ class UnifiedZircoliteEngine:
         temp.replace(output)
         self.ndjson_path = output
         return count
+
+    @staticmethod
+    def _ensure_composite_indexes(db_path: Path) -> None:
+        """Create composite SQLite indexes on existing columns for fast pivoting."""
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=15.0)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(logs)").fetchall()}
+            for idx_name, idx_cols in COMPOSITE_INDEX_SPECS:
+                if all(c in cols for c in idx_cols):
+                    col_sql = ", ".join(f'"{c}"' for c in idx_cols)
+                    conn.execute(f'CREATE INDEX IF NOT EXISTS "{idx_name}" ON logs ({col_sql})')
+            conn.commit()
+            conn.close()
+        except Exception as exc:
+            print(f"[unified] warning creating composite indexes: {exc}", file=sys.stderr)
+
+    def _build_sqlite_fallback(self, ndjson_path: Path, db_path: Path) -> None:
+        """Build unified.db directly in pure Python if Zircolite CLI is unavailable."""
+        rows: list[dict[str, Any]] = []
+        col_set: set[str] = {"did", "dsource"}
+        with ndjson_path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                if isinstance(obj, dict):
+                    rows.append(obj)
+                    col_set.update(obj.keys())
+        cols = sorted(col_set)
+        if db_path.exists():
+            db_path.unlink()
+        conn = sqlite3.connect(str(db_path))
+        col_defs = ", ".join(f'"{c}" INTEGER' if c == "dms" else f'"{c}" TEXT' for c in cols)
+        conn.execute(f"CREATE TABLE logs (row_id INTEGER PRIMARY KEY, {col_defs})")
+        placeholders = ", ".join("?" for _ in cols)
+        col_names = ", ".join(f'"{c}"' for c in cols)
+        conn.executemany(
+            f"INSERT INTO logs ({col_names}) VALUES ({placeholders})",
+            [[r.get(c) for c in cols] for r in rows],
+        )
+        for c in UNIFIED_INDEX_COLUMNS:
+            if c in col_set:
+                conn.execute(f'CREATE INDEX IF NOT EXISTS "idx_{c}" ON logs ("{c}")')
+        conn.commit()
+        conn.close()
+        self._ensure_composite_indexes(db_path)
 
     def run(self, timeout_seconds: int = 180) -> UnifiedScanResult:
         """Normalize scenario, build unified SQLite DB via Zircolite, and run unified rules."""
@@ -398,7 +606,13 @@ class UnifiedZircoliteEngine:
             return res
 
         if not rulesets:
-            res.warnings.append("No unified rulesets found; skipping unified Zircolite scan.")
+            # Still build unified.db in pure Python so pivoting & SQL tools work
+            try:
+                self._build_sqlite_fallback(ndjson_path, db_path)
+                self.db_path = db_path
+                res.db_path = db_path
+            except Exception as exc:
+                res.warnings.append(f"Fallback unified.db build failed: {exc}")
             return res
 
         if fields_cfg is None:
@@ -456,11 +670,23 @@ class UnifiedZircoliteEngine:
             return res
         except Exception as exc:
             res.warnings.append(f"Unified Zircolite error: {exc}")
+            self._build_sqlite_fallback(ndjson_path, db_path)
+            self.db_path = db_path
+            res.db_path = db_path
             return res
 
         if db_path.is_file():
+            self._ensure_composite_indexes(db_path)
             self.db_path = db_path
             res.db_path = db_path
+        elif res.events_count > 0:
+            # Zircolite CLI failed (e.g. non-Docker host without zircolite installed) -> build SQLite directly
+            try:
+                self._build_sqlite_fallback(ndjson_path, db_path)
+                self.db_path = db_path
+                res.db_path = db_path
+            except Exception as exc:
+                res.warnings.append(f"Fallback unified.db build failed: {exc}")
 
         if proc.returncode != 0 and not alerts_path.is_file():
             res.warnings.append(f"Unified Zircolite exited {proc.returncode}: {(proc.stdout + proc.stderr)[:300]}")
@@ -521,12 +747,23 @@ class UnifiedZircoliteEngine:
                 )
         return res
 
-    # -- Agent investigation helpers over unified.db --
+    # -- Read-only SQL & lifecycle helpers over unified.db --
+
+    def get_columns(self) -> set[str]:
+        if self.db_path is None or not self.db_path.is_file():
+            return set()
+        try:
+            conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=5.0)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(logs)").fetchall()}
+            conn.close()
+            return cols
+        except Exception:
+            return set()
 
     def query_sql(self, sql: str, max_rows: int = 60) -> str:
         """Execute a read-only SELECT query on the scenario's unified.db."""
         if self.db_path is None or not self.db_path.is_file():
-            return "Error: unified.db has not been built yet. Call `run_zircolite` first."
+            return "Error: unified.db has not been built yet."
         cleaned = sql.strip().rstrip(";")
         if not re.match(r"^(?:SELECT|WITH)\b", cleaned, re.IGNORECASE):
             return "Error: only read-only SELECT / WITH queries are permitted."
@@ -549,7 +786,6 @@ class UnifiedZircoliteEngine:
 
         truncated = len(rows) > max_rows
         shown = rows[:max_rows]
-        # Drop null values per row to keep output compact for the LLM
         compact = [{k: v for k, v in r.items() if v is not None and v != ""} for r in shown]
         return json.dumps(
             {"row_count": len(compact), "truncated": truncated, "rows": compact},
@@ -560,7 +796,7 @@ class UnifiedZircoliteEngine:
     def expand_lifecycle(self, physical_id: str, window_ms: int = 300_000, max_rows: int = 60) -> str:
         """Pivot from one physical_record_id to correlated cross-source lifecycle records."""
         if self.db_path is None or not self.db_path.is_file():
-            return "Error: unified.db has not been built yet. Call `run_zircolite` first."
+            return "Error: unified.db has not been built yet."
         uri = f"file:{self.db_path}?mode=ro"
         try:
             conn = sqlite3.connect(uri, uri=True, timeout=10.0)
@@ -583,19 +819,14 @@ class UnifiedZircoliteEngine:
                 except sqlite3.OperationalError:
                     pass
 
-            # 1. Same process identity key (dkey)
             if seed_d.get("dkey"):
                 _collect("SELECT * FROM logs WHERE dkey = ? ORDER BY dms", (seed_d["dkey"],))
-
-            # 2. Same host + same image within time window across Sysmon / Security / ECAR
             if seed_d.get("dhost") and seed_d.get("dimg") and seed_d.get("dms") is not None:
                 dms = int(seed_d["dms"])
                 _collect(
                     "SELECT * FROM logs WHERE dhost = ? AND dimg = ? AND dms BETWEEN ? AND ? ORDER BY dms",
                     (seed_d["dhost"], seed_d["dimg"], dms - window_ms, dms + window_ms),
                 )
-
-            # 3. Linked Zeek connection (from ECAR/Sysmon network flow or Zeek uid/fuid)
             if seed_d.get("ddstip") and seed_d.get("dms") is not None:
                 dms = int(seed_d["dms"])
                 _collect(
@@ -609,15 +840,12 @@ class UnifiedZircoliteEngine:
                 )
             if seed_d.get("dfuid"):
                 _collect("SELECT * FROM logs WHERE dfuid = ? ORDER BY dms", (seed_d["dfuid"],))
-
-            # 4. Same host + session (for Linux ECAR + Syslog login correlation)
             if seed_d.get("dhost") and seed_d.get("dsession") and seed_d.get("dms") is not None:
                 dms = int(seed_d["dms"])
                 _collect(
                     "SELECT * FROM logs WHERE dhost = ? AND dsession = ? AND dms BETWEEN ? AND ? ORDER BY dms",
                     (seed_d["dhost"], seed_d["dsession"], dms - window_ms, dms + window_ms),
                 )
-
             conn.close()
         except Exception as exc:
             return f"Error expanding lifecycle: {exc}"
