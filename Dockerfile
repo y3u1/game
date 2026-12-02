@@ -18,20 +18,20 @@ RUN apt-get update && \
 
 COPY requirements.txt /tmp/requirements.txt
 RUN if [ -n "${PIP_INDEX_URL}" ]; then \
-      pip install --no-cache-dir --disable-pip-version-check -i "${PIP_INDEX_URL}" -r /tmp/requirements.txt; \
+      pip install --no-cache-dir --disable-pip-version-check --default-timeout=120 --retries=10 -i "${PIP_INDEX_URL}" -r /tmp/requirements.txt; \
     else \
-      pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt; \
+      pip install --no-cache-dir --disable-pip-version-check --default-timeout=120 --retries=10 -r /tmp/requirements.txt; \
     fi && rm -f /tmp/requirements.txt
 
 COPY third_party/zircolite /tmp/zircolite_src
 RUN if [ -n "${PIP_INDEX_URL}" ]; then \
-      pip install --no-cache-dir --disable-pip-version-check -i "${PIP_INDEX_URL}" /tmp/zircolite_src; \
+      pip install --no-cache-dir --disable-pip-version-check --default-timeout=120 --retries=10 -i "${PIP_INDEX_URL}" /tmp/zircolite_src; \
     else \
-      pip install --no-cache-dir --disable-pip-version-check /tmp/zircolite_src; \
+      pip install --no-cache-dir --disable-pip-version-check --default-timeout=120 --retries=10 /tmp/zircolite_src; \
     fi && rm -rf /tmp/zircolite_src
 
-# Verify native Cython flattening kernel compiled successfully
-RUN python -c "from zircolite.streaming import select_flatten_kernel; select_flatten_kernel('cython'); import openai; print('Builder verification OK')"
+# Verify native Cython flattening kernel, OpenAI SDK, DuckDB, and LangGraph compiled cleanly
+RUN python -c "import importlib.metadata as md; from zircolite.streaming import select_flatten_kernel; select_flatten_kernel('cython'); import openai, duckdb, langgraph; from langgraph.graph import StateGraph; from langgraph.checkpoint.sqlite import SqliteSaver; print('Builder verification OK: langgraph=' + md.version('langgraph'), 'duckdb=' + md.version('duckdb'))"
 
 # ---- runtime: slim image without build toolchain ----
 FROM ${PYTHON_BASE}
@@ -47,6 +47,7 @@ ENV VIRTUAL_ENV="/opt/venv" \
     ZIRCOLITE_HOME="/opt/zircolite" \
     ZIRCOLITE_CACHE_DIR="/opt/zircolite/cache" \
     RULES_DIR="/opt/contest/rules" \
+    DATA_KB_DIR="/opt/contest/data_kb" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONHASHSEED=0
@@ -58,6 +59,7 @@ COPY third_party/zircolite/config /opt/zircolite/config
 COPY third_party/zircolite/templates /opt/zircolite/templates
 COPY submission_agent /opt/contest/submission_agent
 COPY rules /opt/contest/rules
+COPY data_kb /opt/contest/data_kb
 
 # Pre-seed Zircolite rule analysis cache for validated compiled *.json rulesets in /opt/contest/rules
 RUN mkdir -p "${ZIRCOLITE_CACHE_DIR}" && \

@@ -1,0 +1,32 @@
+{
+  "description": "Offline Windows/Kerberos/LSASS security event semantic decoding tables.",
+  "lsass_access_masks": {
+    "0x1010": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION (typical LSASS memory read / credential dump)"},
+    "0x1410": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_QUERY_INFORMATION (classic Mimikatz / procdump LSASS read)"},
+    "0x1438": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION (LSASS dump/inject)"},
+    "0x143a": {"risk": "high", "ta": "TA0006", "meaning": "Mimikatz sekurlsa / MiniDumpWriteDump LSASS access mask"},
+    "0x1fffff": {"risk": "critical", "ta": "TA0006", "meaning": "PROCESS_ALL_ACCESS on LSASS (full credential dump / injection)"},
+    "0x1f0fff": {"risk": "critical", "ta": "TA0006", "meaning": "Legacy PROCESS_ALL_ACCESS on LSASS"},
+    "0x1038": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION"},
+    "0x0010": {"risk": "medium", "ta": "TA0006", "meaning": "PROCESS_VM_READ only on LSASS"}
+  },
+  "kerberos_encryption_types": {
+    "0x17": {"name": "RC4-HMAC-MD5", "risk": "high", "ta": "TA0006", "meaning": "Weak RC4 TGS encryption (strong Kerberoasting / Golden Ticket indicator when targeting service SPNs)"},
+    "0x18": {"name": "RC4-HMAC-EXP", "risk": "high", "ta": "TA0006", "meaning": "Weak export RC4 Kerberos ticket"},
+    "0x1": {"name": "DES-CBC-CRC", "risk": "high", "ta": "TA0006", "meaning": "Deprecated DES Kerberos ticket"},
+    "0x3": {"name": "DES-CBC-MD5", "risk": "high", "ta": "TA0006", "meaning": "Deprecated DES Kerberos ticket"},
+    "0x11": {"name": "AES128-CTS-HMAC-SHA1-96", "risk": "normal", "ta": "", "meaning": "Standard AES128 Kerberos"},
+    "0x12": {"name": "AES256-CTS-HMAC-SHA1-96", "risk": "normal", "ta": "", "meaning": "Standard AES256 Kerberos"}
+  },
+  "windows_logon_types": {
+    "2": "Interactive (local console)",
+    "3": "Network (SMB/WMI/WinRM/PsExec — primary lateral movement logon type)",
+    "4": "Batch (scheduled task)",
+    "5": "Service (Windows service)",
+    "7": "Unlock",
+    "8": "NetworkCleartext (IIS/HTTP Basic)",
+    "9": "NewCredentials (runas /netonly — Pass-the-Hash / Overpass-the-Hash indicator)",
+    "10": "RemoteInteractive (RDP / Terminal Services — lateral movement)",
+    "11": "CachedInteractive"
+  }
+}

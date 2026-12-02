@@ -1,0 +1,860 @@
+"""Single-Core LangGraph Threat-Hunting Agent with Append-Only Cache, On-Demand Skills,
+Three Pure-Local Tool Suites, Incremental Patching, and Programmatic Submission.
+
+Graph topology (exact implementation of Final Design Doc v2.0):
+    START
+      -> stage0_profile_and_tools
+      -> [budget_gate]
+            ├── offline / low-budget -> build_and_validate_prediction
+            └── ok -> cache_preserving_context
+                        -> core_hunter_node
+                              ├── truncated / parse error -> truncation_recover -> [loop_gate]
+                              ├── tool_calls              -> tool_exec_and_cache -> [loop_gate]
+                              └── no tool_calls / finish  -> [critic_on_demand_gate]
+      [loop_gate]
+            ├── continue -> cache_preserving_context
+            └── stop     -> [critic_on_demand_gate]
+      [critic_on_demand_gate]
+            ├── dispute triggered & budget ok -> independent_critic_node -> apply_critic_patch -> build_and_validate_prediction
+            └── skip                          -> build_and_validate_prediction
+      build_and_validate_prediction -> atomic_submit_node -> END
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, TypedDict
+
+from submission_agent.budget_ledger import BudgetLedger
+from submission_agent.context_builder import (
+    build_independent_critic_messages,
+    build_initial_user_message,
+    build_static_system_prompt,
+    maybe_reset_epoch,
+    validate_tool_message_pairing,
+)
+from submission_agent.detectors import scan_linux_logs, scan_web_logs, scan_zeek_logs
+from submission_agent.evidence_store import EvidenceStore, make_op_id
+from submission_agent.incremental_predictor import (
+    atomic_submit_prediction,
+    build_and_validate_prediction,
+)
+from submission_agent.llm_client import BudgetExceededError, CompetitionLLMClient
+from submission_agent.local_tools import (
+    LocalToolExecutor,
+    ProvenanceGraph,
+    get_fixed_tool_schemas,
+    run_peer_group_outliers,
+    run_rita_zeek_hunting,
+    scan_hijack_and_lolbas,
+)
+from submission_agent.log_store import ScenarioLogStore
+from submission_agent.skills import load_skill_delta
+from submission_agent.zircolite_tool import ZircoliteRunner
+
+
+class HuntState(TypedDict, total=False):
+    """Lightweight LangGraph runtime state (NEVER stores raw logs or full tool JSON)."""
+
+    run_id: str
+    scenario_id: str
+    thread_id: str
+    epoch: int
+    turn_idx: int
+    max_turns: int
+    active_skill: str
+    covered_surfaces: dict[str, bool]
+    latest_rev_id: int
+    truncation_retries: int
+    finish_requested: bool
+    done_reason: str
+    # Append-only compact messages for current epoch
+    messages: list[dict[str, Any]]
+    # Pending assistant response / tool calls from last LLM call
+    last_finish_reason: str
+    pending_tool_calls: list[dict[str, Any]]
+    critic_triggered: bool
+    critic_reason: str
+    pending_critic_ops: list[dict[str, Any]]
+    # Final output metadata
+    prediction: dict[str, Any]
+    validation_report: dict[str, Any]
+    submission_receipt: dict[str, Any]
+
+
+def _extract_choice_info(response: Any) -> tuple[str, str, list[dict[str, Any]]]:
+    """Safely parse `(finish_reason, content, serialized_tool_calls)` from OpenAI response."""
+    choices = getattr(response, "choices", None) or []
+    if not choices:
+        return "empty", "", []
+    c0 = choices[0]
+    fr = str(getattr(c0, "finish_reason", "") or "")
+    msg = getattr(c0, "message", None)
+    if msg is None:
+        return fr, "", []
+    content = str(getattr(msg, "content", "") or "")
+    raw_tcs = getattr(msg, "tool_calls", None) or []
+    tcs: list[dict[str, Any]] = []
+    for tc in raw_tcs:
+        tc_id = str(getattr(tc, "id", "") or f"call_{len(tcs)}")
+        fn = getattr(tc, "function", None)
+        name = str(getattr(fn, "name", "") or "") if fn is not None else ""
+        arg_str = str(getattr(fn, "arguments", "") or "{}") if fn is not None else "{}"
+        tcs.append({"id": tc_id, "type": "function", "function": {"name": name, "arguments": arg_str}})
+    return fr, content, tcs
+
+
+def _parse_tool_args(raw_args: str) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        parsed = json.loads(raw_args or "{}")
+        if not isinstance(parsed, dict):
+            return None, "Tool arguments must be a JSON object."
+        return parsed, None
+    except json.JSONDecodeError as exc:
+        return None, f"Truncated or invalid JSON arguments: {exc}"
+
+
+class LangGraphThreatHunter:
+    """Single-Core LangGraph threat-hunting orchestrator for one scenario."""
+
+    def __init__(
+        self,
+        *,
+        log_store: ScenarioLogStore,
+        llm_client: CompetitionLLMClient,
+        workdir: Path,
+        run_id: str,
+        budget_ledger: BudgetLedger | None = None,
+        output_path: Path | None = None,
+        max_turns: int = 6,
+        time_budget_seconds: float = 300.0,
+        enable_critic: bool | None = None,
+        zero_a_rules: bool | None = None,
+        ta_subset_sync: bool | None = None,
+        use_langgraph_checkpointer: bool = True,
+    ) -> None:
+        self.log_store = log_store
+        self.llm_client = llm_client
+        self.workdir = Path(workdir)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        self.run_id = run_id
+        self.scenario_id = log_store.scenario_name
+        self.thread_id = f"{run_id}:{self.scenario_id}"
+        self.budget_ledger = budget_ledger
+        self.output_path = output_path
+        self.max_turns = max(1, int(max_turns))
+        self.time_budget_seconds = max(30.0, float(time_budget_seconds))
+        self.enable_critic = (
+            enable_critic
+            if enable_critic is not None
+            else os.environ.get("AGENT_ENABLE_CRITIC", "1").strip() == "1"
+        )
+        self.zero_a_rules = (
+            zero_a_rules
+            if zero_a_rules is not None
+            else os.environ.get("AGENT_ZERO_A_RULES", "0").strip() == "1"
+        )
+        self.ta_subset_sync = ta_subset_sync
+        self.use_langgraph_checkpointer = use_langgraph_checkpointer
+
+        self._start_mono = time.monotonic()
+        db_ver = hashlib.sha256(
+            f"{self.scenario_id}:{len(self.log_store.id_to_loc)}:{self.zero_a_rules}".encode("utf-8")
+        ).hexdigest()[:12]
+        self.evidence_store = EvidenceStore(
+            self.workdir / "evidence.db",
+            scenario_id=self.scenario_id,
+            run_id=self.run_id,
+            db_version=db_ver,
+        )
+
+        # Runtime handles populated in Stage 0
+        self.db_path: Path | None = None
+        self.available_columns: list[str] = []
+        self.hosts_list: list[str] = []
+        self.sources_count: dict[str, int] = {}
+        self.available_surfaces: dict[str, bool] = {}
+        self.graph: ProvenanceGraph = ProvenanceGraph(None)
+        self.executor: LocalToolExecutor | None = None
+        self.system_prompt: str = ""
+        self.stage0_profile: dict[str, Any] = {}
+        self.fallback_stage0_ids: list[str] = []
+        self.fallback_stage0_tas: dict[str, list[str]] = {}
+        self.fixed_tools = get_fixed_tool_schemas()
+        self._last_isolation_report: dict[str, Any] = {}
+
+    def _time_remaining(self) -> float:
+        return max(0.0, self.time_budget_seconds - (time.monotonic() - self._start_mono))
+
+    def _budget_remaining(self) -> float:
+        if self.budget_ledger is not None:
+            return self.budget_ledger.scenario_remaining_rmb(self.scenario_id)
+        return self.llm_client.budget.remaining_rmb()
+
+    # ========================================================================
+    # Graph Nodes (100% aligned with Final Design Doc v2.0 Mermaid Diagram)
+    # ========================================================================
+
+    def node_stage0(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Normalize 16 log formats -> unified.db + Zircolite + 3 local suites."""
+        t0 = time.monotonic()
+        zr = ZircoliteRunner(self.log_store, self.workdir / "stage0_zircolite")
+
+        # 1. Build unified.db (skip Tier-1 A-board rules in Blind-Sim mode!)
+        if self.zero_a_rules:
+            unified_res = zr.unified_engine.run(timeout_seconds=180, skip_rules=True)
+        else:
+            unified_res = zr.unified_engine.run(timeout_seconds=180)
+        self.db_path = unified_res.db_path
+
+        # 2. Run generic zero-FP Sigma rules (Tier-2 final_rules.json) if available
+        tier2_dets: list[dict[str, Any]] = []
+        try:
+            sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=150)
+            tier2_dets = list(sigma_res.detections)
+        except Exception as exc:
+            print(f"[stage0] sigma scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
+
+        tier1_dets = list(unified_res.detections)
+
+        # 3. Inspect unified.db columns, hosts & source distribution
+        cols_set = zr.unified_engine.get_columns()
+        self.available_columns = sorted(cols_set)
+        if self.db_path is not None and self.db_path.is_file():
+            conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
+            try:
+                if "dhost" in cols_set:
+                    self.hosts_list = sorted(
+                        str(r[0])
+                        for r in conn.execute("SELECT DISTINCT dhost FROM logs WHERE dhost IS NOT NULL AND dhost != ''").fetchall()
+                    )
+                if "dsource" in cols_set:
+                    self.sources_count = {
+                        str(r[0]): int(r[1])
+                        for r in conn.execute("SELECT dsource, COUNT(*) FROM logs GROUP BY dsource").fetchall()
+                        if r[0]
+                    }
+            finally:
+                conn.close()
+
+        self.available_surfaces = {
+            "windows": any(k in self.sources_count for k in ("sysmon", "security", "ecar")),
+            "linux": any(k in self.sources_count for k in ("syslog", "bash_history")),
+            "web": "web" in self.sources_count,
+            "zeek": any(k.startswith("zeek_") for k in self.sources_count),
+            "multi_host": len(self.hosts_list) >= 2,
+        }
+
+        # 4. Build Heterogeneous Provenance Graph + Pre-warm the 3 pure-local suites
+        self.graph = ProvenanceGraph(self.db_path)
+        self.executor = LocalToolExecutor(
+            db_path=self.db_path,
+            log_store=self.log_store,
+            evidence_store=self.evidence_store,
+            provenance_graph=self.graph,
+            available_columns=self.available_columns,
+        )
+
+        hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30)
+        peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=12)
+        rita_res = run_rita_zeek_hunting(self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else {"hits": []}
+        web_hits = scan_web_logs(self.log_store, max_hits=20) if self.available_surfaces["web"] else []
+        linux_hits = scan_linux_logs(self.log_store, max_hits=25) if self.available_surfaces["linux"] else []
+        zeek_hits = scan_zeek_logs(self.log_store, max_hits=20) if self.available_surfaces["zeek"] else []
+
+        # 5. Register high-value Stage 0 seeds into evidence.db with short E00x IDs
+        fb_ids: list[str] = []
+        fb_ids_seen: set[str] = set()
+        fb_tas: dict[str, list[str]] = defaultdict(list)
+
+        def _add_fb(did: str, tas: list[str]) -> None:
+            if did not in self.log_store.id_to_loc:
+                return
+            if did not in fb_ids_seen:
+                fb_ids_seen.add(did)
+                fb_ids.append(did)
+            for ta in tas:
+                if did not in fb_tas[ta] and len(fb_tas[ta]) < 3:
+                    fb_tas[ta].append(did)
+
+        tier1_seeds: list[dict[str, Any]] = []
+        for det in tier1_dets:
+            ta_ids = det.get("ta_ids") or []
+            title = str(det.get("title") or "")[:90]
+            ev_list = []
+            for m in det.get("matches", []):
+                did = str(m.get("physical_record_id") or m.get("did") or "")
+                if not did or did not in self.log_store.id_to_loc:
+                    continue
+                ev = self.evidence_store.register_evidence(
+                    did,
+                    host=str(m.get("dhost") or ""),
+                    ts_ms=m.get("dms") if isinstance(m.get("dms"), int) else None,
+                    source=str(m.get("dsource") or ""),
+                    kind=str(m.get("dkind") or ""),
+                    summary=f"Tier1[{title}]: {m.get('dimg') or m.get('dfile') or m.get('ddstip') or ''}"[:140],
+                    semantic_tags=["tier1_rule", *ta_ids],
+                    status="confirmed" if not self.llm_client.is_configured else "candidate",
+                    provenance_ref="STAGE0_T1",
+                )
+                ev_list.append(ev)
+                _add_fb(did, ta_ids)
+            if ev_list:
+                tier1_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list[:6]})
+
+        tier2_seeds: list[dict[str, Any]] = []
+        for det in tier2_dets[:15]:
+            ta_ids = det.get("ta_ids") or []
+            title = str(det.get("title") or "")[:90]
+            ev_list = []
+            for m in (det.get("matches") or [])[:15]:
+                did = str(m.get("physical_record_id") or "")
+                if not did or did not in self.log_store.id_to_loc:
+                    continue
+                ev = self.evidence_store.register_evidence(
+                    did,
+                    source="sigma_tier2",
+                    summary=f"Sigma[{title}]",
+                    semantic_tags=["tier2_sigma", *ta_ids],
+                    provenance_ref="STAGE0_T2",
+                )
+                ev_list.append(ev)
+                # In Blind-Sim or when Tier-1 has 0 hits, zero-FP generic final_rules.json is strong fallback!
+                if not tier1_dets:
+                    _add_fb(did, ta_ids)
+            if ev_list:
+                tier2_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list[:4]})
+
+        hijack_seeds: list[dict[str, Any]] = []
+        for h in hijack_lol_res.get("hits", [])[:15]:
+            did = str(h.get("did") or "")
+            if did not in self.log_store.id_to_loc:
+                continue
+            ev = self.evidence_store.register_evidence(
+                did,
+                host=str(h.get("host") or ""),
+                ts_ms=h.get("ts_ms"),
+                source=str(h.get("source") or ""),
+                summary=f"{h['category']}: {h.get('dll') or h.get('rule_id')} {(h.get('path') or h.get('cmd') or '')[:80]}",
+                semantic_tags=[h["category"], h.get("technique", ""), *(h.get("tactics") or [])],
+                provenance_ref="STAGE0_HIJACK_LOL",
+            )
+            hijack_seeds.append({"ev_id": ev, "cat": h["category"], "host": h.get("host"), "tas": h.get("tactics"), "detail": (h.get("path") or h.get("cmd") or "")[:80]})
+            # High-precision HijackLibs hits are safe fallback seeds when Tier-1 didn't fire
+            if not tier1_dets and h["category"] == "hijacklibs":
+                _add_fb(did, h.get("tactics") or ["TA0005"])
+
+        peer_seeds: list[dict[str, Any]] = []
+        for o in peer_proc_res.get("outliers", [])[:8]:
+            did = str(o.get("sample_did") or "")
+            if did not in self.log_store.id_to_loc:
+                continue
+            ev = self.evidence_store.register_evidence(
+                did,
+                host=str(o.get("sample_host") or ""),
+                summary=f"PeerOutlier: {o['entity'][:90]} ({o['host_cnt']}/{o['total_hosts']} hosts)",
+                semantic_tags=["peer_group_outlier"],
+                provenance_ref="STAGE0_PEER",
+            )
+            peer_seeds.append({"ev_id": ev, "entity": o["entity"][:80], "hosts": f"{o['host_cnt']}/{o['total_hosts']}", "host": o.get("sample_host")})
+
+        rita_seeds: list[dict[str, Any]] = []
+        for h in rita_res.get("hits", [])[:8]:
+            did = str(h.get("sample_did") or h.get("did") or "")
+            if did not in self.log_store.id_to_loc:
+                continue
+            ev = self.evidence_store.register_evidence(
+                did,
+                source="zeek",
+                kind=str(h.get("category") or ""),
+                summary=f"RITA({h.get('category')}): {h.get('dst_ip') or h.get('apex') or h.get('dquery')}",
+                semantic_tags=[f"rita_{h.get('category')}"],
+                provenance_ref="STAGE0_RITA",
+            )
+            rita_seeds.append({"ev_id": ev, "cat": h.get("category"), "target": h.get("dst_ip") or h.get("apex") or h.get("dquery")})
+
+        linux_web_seeds: list[dict[str, Any]] = []
+        for h in (web_hits + linux_hits + zeek_hits)[:10]:
+            did = str(h.get("physical_record_id") or "")
+            if did not in self.log_store.id_to_loc:
+                continue
+            ta = str(h.get("suggested_ta") or "")
+            ev = self.evidence_store.register_evidence(
+                did,
+                summary=f"{h.get('rule')}: {str(h.get('snippet') or '')[:80]}",
+                semantic_tags=["local_scanner", ta] if ta else ["local_scanner"],
+                provenance_ref="STAGE0_SCAN",
+            )
+            linux_web_seeds.append({"ev_id": ev, "rule": h.get("rule"), "ta": ta, "snippet": str(h.get("snippet") or "")[:70]})
+
+        self.fallback_stage0_ids = fb_ids
+        self.fallback_stage0_tas = dict(fb_tas)
+        self.system_prompt = build_static_system_prompt(self.available_columns)
+        self.stage0_profile = {
+            "scenario": self.scenario_id,
+            "total_indexed_records": len(self.log_store.id_to_loc),
+            "hosts": self.hosts_list[:15],
+            "sources": self.sources_count,
+            "surfaces": self.available_surfaces,
+            "zero_a_rules_mode": self.zero_a_rules,
+            "tier1_seeds": tier1_seeds[:10],
+            "tier2_seeds": tier2_seeds[:8],
+            "hijack_lolbas_seeds": hijack_seeds[:10],
+            "peer_outliers": peer_seeds[:8],
+            "rita_hits": rita_seeds[:8],
+            "linux_web_hits": linux_web_seeds[:8],
+        }
+
+        elapsed = time.monotonic() - t0
+        print(
+            f"[stage0-lg] scenario={self.scenario_id} elapsed={elapsed:.1f}s zero_a={self.zero_a_rules} "
+            f"t1={len(tier1_dets)} t2={len(tier2_dets)} hijack_lol={len(hijack_seeds)} "
+            f"peer={len(peer_seeds)} rita={len(rita_seeds)} graph_edges={len(self.graph.did_edges)}",
+            file=sys.stderr,
+        )
+        return {
+            "epoch": 1,
+            "turn_idx": 0,
+            "active_skill": "host_hunting",
+            "covered_surfaces": self.available_surfaces,
+            "latest_rev_id": self.evidence_store.latest_rev_id(),
+            "truncation_retries": 0,
+            "finish_requested": False,
+            "done_reason": "",
+            "messages": [],
+            "pending_tool_calls": [],
+            "critic_triggered": False,
+        }
+
+    def route_after_stage0(self, state: HuntState) -> str:
+        """[Python] Decide whether to enter LLM hunting or fall back deterministically."""
+        if not self.llm_client.is_configured:
+            return "build_and_validate"
+        if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
+            return "build_and_validate"
+        return "cache_preserving_context"
+
+    def node_context(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Append-only cache-preserving context preparation (+ Epoch Reset only >26k)."""
+        msgs = list(state.get("messages") or [])
+        epoch = int(state.get("epoch") or 1)
+        turn_idx = int(state.get("turn_idx") or 0)
+        max_turns = int(state.get("max_turns") or self.max_turns)
+        active_skill = str(state.get("active_skill") or "host_hunting")
+
+        if not msgs:
+            msgs = [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": build_initial_user_message(self.stage0_profile)},
+            ]
+        else:
+            msgs, epoch, did_reset = maybe_reset_epoch(
+                msgs,
+                system_prompt=self.system_prompt,
+                evidence_store=self.evidence_store,
+                active_skill=active_skill,
+                epoch=epoch,
+            )
+            if did_reset:
+                print(f"[ctx-lg] scenario={self.scenario_id} deterministic Epoch->{epoch} reset", file=sys.stderr)
+            # Last-turn soft convergence nudge (appended ONLY, never mutates prior messages!)
+            if turn_idx == max_turns - 1:
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "FINAL TURN: Call `update_prediction_patch` now to confirm your highest-precision E00x "
+                            "evidence, retract any false positives, set top-3 E00x per verified TAxxxx, and set `finish=true`."
+                        ),
+                    }
+                )
+
+        return {"messages": msgs, "epoch": epoch}
+
+    def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
+        """[LLM] Core autonomous hunting turn (glm-5.3-flash, eff=low, max_tokens=4096)."""
+        msgs = list(state.get("messages") or [])
+        turn_idx = int(state.get("turn_idx") or 0)
+
+        try:
+            resp = self.llm_client.chat_completion(
+                messages=msgs,
+                tools=self.fixed_tools,
+                max_tokens=4096,
+                temperature=0.0,
+                role="core_hunter",
+                reasoning_effort="low",
+                scenario_id=self.scenario_id,
+            )
+        except BudgetExceededError as exc:
+            print(f"[lg-hunter] budget ceiling reached ({self.scenario_id}): {exc}", file=sys.stderr)
+            return {"finish_requested": True, "done_reason": "budget_exhausted", "pending_tool_calls": [], "last_finish_reason": "budget"}
+        except Exception as exc:
+            print(f"[lg-hunter] LLM error ({self.scenario_id}): {exc}", file=sys.stderr)
+            return {"finish_requested": True, "done_reason": f"llm_error:{type(exc).__name__}", "pending_tool_calls": [], "last_finish_reason": "error"}
+
+        fr, content, tcs = _extract_choice_info(resp)
+        if fr == "length":
+            return {"last_finish_reason": "length", "pending_tool_calls": tcs, "turn_idx": turn_idx + 1}
+
+        if tcs:
+            # Verify all tool call arguments parse cleanly before appending
+            for tc in tcs:
+                _, err = _parse_tool_args(tc["function"]["arguments"])
+                if err:
+                    return {"last_finish_reason": "parse_error", "pending_tool_calls": [], "turn_idx": turn_idx + 1}
+            assistant_msg: dict[str, Any] = {"role": "assistant", "content": content or "", "tool_calls": tcs}
+            msgs.append(assistant_msg)
+            return {
+                "messages": msgs,
+                "last_finish_reason": fr or "tool_calls",
+                "pending_tool_calls": tcs,
+                "turn_idx": turn_idx + 1,
+            }
+
+        # No tool calls -> model wants to stop
+        if content:
+            msgs.append({"role": "assistant", "content": content})
+        return {
+            "messages": msgs,
+            "last_finish_reason": fr or "stop",
+            "pending_tool_calls": [],
+            "finish_requested": True,
+            "done_reason": "model_stop",
+            "turn_idx": turn_idx + 1,
+        }
+
+    def route_after_hunter(self, state: HuntState) -> str:
+        fr = str(state.get("last_finish_reason") or "")
+        if fr in ("length", "parse_error"):
+            return "truncation_recover"
+        if state.get("pending_tool_calls"):
+            return "tool_exec_and_cache"
+        return "critic_on_demand_gate"
+
+    def node_truncation_recover(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Recover safely from `finish_reason=length` or JSON truncation without losing prior revisions."""
+        retries = int(state.get("truncation_retries") or 0)
+        msgs = list(state.get("messages") or [])
+        if retries >= 1:
+            return {"finish_requested": True, "done_reason": "truncation_fallback", "truncation_retries": retries + 1}
+        msgs.append(
+            {
+                "role": "user",
+                "content": (
+                    "Your previous response was truncated or had invalid JSON arguments. Prior confirmed revisions in "
+                    "evidence.db are intact. Keep your next call concise: use ONLY short E00x refs (<=10 per op) in a "
+                    "small `update_prediction_patch` call."
+                ),
+            }
+        )
+        return {
+            "messages": msgs,
+            "truncation_retries": retries + 1,
+            "pending_tool_calls": [],
+            "last_finish_reason": "recovered",
+        }
+
+    def node_tool_exec(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Execute pending tool calls with query cache, Compact-on-Insert & op_id idempotency."""
+        assert self.executor is not None
+        msgs = list(state.get("messages") or [])
+        tcs = list(state.get("pending_tool_calls") or [])
+        epoch = int(state.get("epoch") or 1)
+        turn_idx = int(state.get("turn_idx") or 0)
+        active_skill = str(state.get("active_skill") or "host_hunting")
+        finish_req = bool(state.get("finish_requested"))
+
+        for tc in tcs:
+            tc_id = str(tc["id"])
+            name = str(tc["function"]["name"])
+            parsed_args, err = _parse_tool_args(tc["function"]["arguments"])
+            if err or parsed_args is None:
+                tool_out = json.dumps({"error": err or "Invalid arguments"})
+                effects: dict[str, Any] = {}
+            else:
+                op_id = make_op_id(self.thread_id, turn_idx, tc_id)
+                tool_out, effects = self.executor.execute(
+                    name,
+                    parsed_args,
+                    epoch=epoch,
+                    op_id=op_id,
+                    actor="core_hunter",
+                    skill_loader=lambda tgt, rsn: load_skill_delta(tgt, rsn, available_surfaces=self.available_surfaces),
+                )
+            if effects.get("switched_skill"):
+                active_skill = str(effects["switched_skill"])
+            if effects.get("finish_requested"):
+                finish_req = True
+            msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+
+        return {
+            "messages": validate_tool_message_pairing(msgs),
+            "pending_tool_calls": [],
+            "active_skill": active_skill,
+            "latest_rev_id": self.evidence_store.latest_rev_id(),
+            "finish_requested": finish_req,
+            "done_reason": "finish_requested" if finish_req else state.get("done_reason", ""),
+        }
+
+    def route_loop_gate(self, state: HuntState) -> str:
+        """[Python] Decide whether to loop back for another turn or move to Critic gate."""
+        if state.get("finish_requested"):
+            return "critic_on_demand_gate"
+        if int(state.get("turn_idx") or 0) >= int(state.get("max_turns") or self.max_turns):
+            return "critic_on_demand_gate"
+        if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
+            return "critic_on_demand_gate"
+        return "cache_preserving_context"
+
+    def node_critic_gate(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Evaluate the 4 dispute triggers for On-Demand Independent Low-Cost Critic."""
+        confirmed = self.evidence_store.list_evidence(status="confirmed", limit=300)
+        ta_claims = self.evidence_store.get_ta_claims()
+        if not self.enable_critic or not self.llm_client.is_configured or not confirmed:
+            return {"critic_triggered": False, "critic_reason": "disabled_or_empty"}
+        if self._budget_remaining() < 0.030 or self._time_remaining() < 25.0:
+            return {"critic_triggered": False, "critic_reason": "budget_or_time_low"}
+
+        dids = [e["did"] for e in confirmed]
+        iso_rep = self.graph.audit_isolation(dids)
+        # Map isolated dids to ev_ids
+        iso_rep["isolated_ev_ids"] = [
+            self.evidence_store.resolve_did_to_ev_id(d) or d for d in iso_rep.get("isolated_dids", [])
+        ]
+        for comp in iso_rep.get("components", []):
+            comp["ev_ids"] = [self.evidence_store.resolve_did_to_ev_id(d) or d for d in comp.get("dids", [])]
+        self._last_isolation_report = iso_rep
+
+        reasons: list[str] = []
+        if iso_rep.get("isolated_ratio", 0.0) >= 0.20 and len(confirmed) >= 4:
+            reasons.append(f"isolated_ratio={iso_rep['isolated_ratio']:.2f}")
+        if len(confirmed) > 40:
+            reasons.append(f"high_confirmed_count={len(confirmed)}")
+        if len(ta_claims) >= 5:
+            reasons.append(f"many_tas={len(ta_claims)}")
+        confirmed_hosts = {e["host"] for e in confirmed if e.get("host")}
+        if len(self.hosts_list) >= 3 and len(confirmed_hosts) == 1:
+            reasons.append("single_host_in_multihost_scenario")
+
+        triggered = bool(reasons)
+        return {"critic_triggered": triggered, "critic_reason": "; ".join(reasons)}
+
+    def route_after_critic_gate(self, state: HuntState) -> str:
+        return "independent_critic" if state.get("critic_triggered") else "build_and_validate"
+
+    def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
+        """[LLM] Zero-history independent low-cost Critic (`deepseek-v4.1-flash`, eff=low)."""
+        msgs = build_independent_critic_messages(
+            scenario_id=self.scenario_id,
+            evidence_store=self.evidence_store,
+            isolation_report=self._last_isolation_report,
+            hosts_profile=self.hosts_list,
+            sources_profile=self.sources_count,
+        )
+        patch_tool = [t for t in self.fixed_tools if t["function"]["name"] == "update_prediction_patch"]
+        try:
+            resp = self.llm_client.chat_completion(
+                messages=msgs,
+                tools=patch_tool,
+                max_tokens=4096,
+                temperature=0.0,
+                role="critic",
+                reasoning_effort="low",
+                scenario_id=self.scenario_id,
+            )
+        except Exception as exc:
+            print(f"[lg-critic] skipped due to error ({self.scenario_id}): {exc}", file=sys.stderr)
+            return {"pending_critic_ops": []}
+
+        fr, _content, tcs = _extract_choice_info(resp)
+        if fr == "length" or not tcs:
+            return {"pending_critic_ops": []}
+        ops: list[dict[str, Any]] = []
+        for tc in tcs:
+            if tc["function"]["name"] == "update_prediction_patch":
+                parsed, err = _parse_tool_args(tc["function"]["arguments"])
+                if not err and parsed and isinstance(parsed.get("ops"), list):
+                    ops.extend(parsed["ops"])
+        return {"pending_critic_ops": ops}
+
+    def node_apply_critic_patch(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Apply Critic revision patch idempotently."""
+        ops = list(state.get("pending_critic_ops") or [])
+        if ops:
+            op_id = make_op_id(self.thread_id, 999, "critic_patch")
+            self.evidence_store.apply_patch_ops(
+                op_id=op_id,
+                actor="independent_critic",
+                ops=ops,
+                valid_did_checker=lambda did: did in self.log_store.id_to_loc,
+            )
+        return {"pending_critic_ops": [], "latest_rev_id": self.evidence_store.latest_rev_id()}
+
+    def node_build_and_validate(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Deterministic assembly & strict contract validation."""
+        pred, report = build_and_validate_prediction(
+            evidence_store=self.evidence_store,
+            log_store=self.log_store,
+            fallback_stage0_tas=self.fallback_stage0_tas,
+            fallback_stage0_ids=self.fallback_stage0_ids,
+            ta_subset_sync=self.ta_subset_sync,
+        )
+        return {"prediction": pred, "validation_report": report}
+
+    def node_atomic_submit(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Deterministic atomic `predict.json` write + receipt persistence."""
+        receipt = atomic_submit_prediction(
+            prediction=state["prediction"],
+            validation_report=state["validation_report"],
+            evidence_store=self.evidence_store,
+            output_path=self.output_path,
+        )
+        return {"submission_receipt": receipt}
+
+    # ========================================================================
+    # Graph Compilation & Execution (Official LangGraph + Safe Fallback)
+    # ========================================================================
+
+    def _run_with_langgraph(self, initial_state: HuntState) -> HuntState:
+        from langgraph.graph import END, START, StateGraph  # type: ignore
+
+        builder = StateGraph(HuntState)
+        builder.add_node("stage0_profile_and_tools", self.node_stage0)
+        builder.add_node("cache_preserving_context", self.node_context)
+        builder.add_node("core_hunter", self.node_core_hunter)
+        builder.add_node("truncation_recover", self.node_truncation_recover)
+        builder.add_node("tool_exec_and_cache", self.node_tool_exec)
+        builder.add_node("critic_on_demand_gate", self.node_critic_gate)
+        builder.add_node("independent_critic", self.node_independent_critic)
+        builder.add_node("apply_critic_patch", self.node_apply_critic_patch)
+        builder.add_node("build_and_validate", self.node_build_and_validate)
+        builder.add_node("atomic_submit", self.node_atomic_submit)
+
+        builder.add_edge(START, "stage0_profile_and_tools")
+        builder.add_conditional_edges(
+            "stage0_profile_and_tools",
+            self.route_after_stage0,
+            {
+                "cache_preserving_context": "cache_preserving_context",
+                "build_and_validate": "build_and_validate",
+            },
+        )
+        builder.add_edge("cache_preserving_context", "core_hunter")
+        builder.add_conditional_edges(
+            "core_hunter",
+            self.route_after_hunter,
+            {
+                "truncation_recover": "truncation_recover",
+                "tool_exec_and_cache": "tool_exec_and_cache",
+                "critic_on_demand_gate": "critic_on_demand_gate",
+            },
+        )
+        builder.add_conditional_edges(
+            "truncation_recover",
+            self.route_loop_gate,
+            {
+                "cache_preserving_context": "cache_preserving_context",
+                "critic_on_demand_gate": "critic_on_demand_gate",
+            },
+        )
+        builder.add_conditional_edges(
+            "tool_exec_and_cache",
+            self.route_loop_gate,
+            {
+                "cache_preserving_context": "cache_preserving_context",
+                "critic_on_demand_gate": "critic_on_demand_gate",
+            },
+        )
+        builder.add_conditional_edges(
+            "critic_on_demand_gate",
+            self.route_after_critic_gate,
+            {
+                "independent_critic": "independent_critic",
+                "build_and_validate": "build_and_validate",
+            },
+        )
+        builder.add_edge("independent_critic", "apply_critic_patch")
+        builder.add_edge("apply_critic_patch", "build_and_validate")
+        builder.add_edge("build_and_validate", "atomic_submit")
+        builder.add_edge("atomic_submit", END)
+
+        checkpointer = None
+        ckpt_conn = None
+        if self.use_langgraph_checkpointer:
+            try:
+                from langgraph.checkpoint.sqlite import SqliteSaver  # type: ignore
+
+                ckpt_conn = sqlite3.connect(str(self.workdir / "checkpoints.db"), check_same_thread=False)
+                checkpointer = SqliteSaver(ckpt_conn)
+            except Exception:
+                from langgraph.checkpoint.memory import MemorySaver  # type: ignore
+
+                checkpointer = MemorySaver()
+
+        try:
+            app = builder.compile(checkpointer=checkpointer)
+            config = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 40}
+            return app.invoke(initial_state, config=config)
+        finally:
+            if ckpt_conn is not None:
+                ckpt_conn.close()
+
+    def _run_fallback_state_machine(self, initial_state: HuntState) -> HuntState:
+        """Exact-semantics deterministic executor when `langgraph` package is absent on host."""
+        state: HuntState = dict(initial_state)  # type: ignore[assignment]
+        state.update(self.node_stage0(state))
+        nxt = self.route_after_stage0(state)
+        guard = 0
+        while nxt != "END" and guard < 40:
+            guard += 1
+            if nxt == "cache_preserving_context":
+                state.update(self.node_context(state))
+                state.update(self.node_core_hunter(state))
+                nxt = self.route_after_hunter(state)
+            elif nxt == "truncation_recover":
+                state.update(self.node_truncation_recover(state))
+                nxt = self.route_loop_gate(state)
+            elif nxt == "tool_exec_and_cache":
+                state.update(self.node_tool_exec(state))
+                nxt = self.route_loop_gate(state)
+            elif nxt == "critic_on_demand_gate":
+                state.update(self.node_critic_gate(state))
+                nxt = self.route_after_critic_gate(state)
+            elif nxt == "independent_critic":
+                state.update(self.node_independent_critic(state))
+                state.update(self.node_apply_critic_patch(state))
+                nxt = "build_and_validate"
+            elif nxt == "build_and_validate":
+                state.update(self.node_build_and_validate(state))
+                state.update(self.node_atomic_submit(state))
+                nxt = "END"
+            else:
+                break
+        return state
+
+    def run(self) -> dict[str, Any]:
+        """Run end-to-end hunting graph and return validated `predict.json` dict."""
+        initial_state: HuntState = {
+            "run_id": self.run_id,
+            "scenario_id": self.scenario_id,
+            "thread_id": self.thread_id,
+            "max_turns": self.max_turns,
+        }
+        try:
+            try:
+                import langgraph  # type: ignore  # noqa: F401
+
+                final_state = self._run_with_langgraph(initial_state)
+            except ImportError:
+                final_state = self._run_fallback_state_machine(initial_state)
+            return final_state["prediction"]
+        finally:
+            self.evidence_store.close()

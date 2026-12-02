@@ -134,6 +134,9 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
             ddport=fields.get("DestinationPort"),
             dprotocol=fields.get("Protocol"),
             dquery=fields.get("QueryName"),
+            dgrantedaccess=fields.get("GrantedAccess"),
+            dsigned=fields.get("Signed"),
+            dsignature=fields.get("Signature"),
         )
     elif source == "security" and channel == "Security":
         row.update(
@@ -165,6 +168,9 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
             dlogontype=fields.get("LogonType"),
             dsrcip=fields.get("IpAddress"),
             ddstip=fields.get("TargetServerName"),
+            dticketenc=fields.get("TicketEncryptionType"),
+            dauthpkg=fields.get("AuthenticationPackageName"),
+            dservice=fields.get("ServiceName"),
         )
     return row
 
@@ -247,6 +253,9 @@ def _parse_zeek_event(event: dict[str, Any], source: str) -> dict[str, Any]:
     if source == "zeek_conn":
         row["dkind"] = "conn"
         row["dstatus"] = event.get("conn_state")
+        row["dorigbytes"] = event.get("orig_bytes")
+        row["drespbytes"] = event.get("resp_bytes")
+        row["dduration"] = event.get("duration")
     elif source == "zeek_dns":
         row["dkind"] = "dns"
         row["dquery"] = event.get("query")
@@ -586,10 +595,10 @@ class UnifiedZircoliteEngine:
         conn.close()
         self._ensure_composite_indexes(db_path)
 
-    def run(self, timeout_seconds: int = 180) -> UnifiedScanResult:
+    def run(self, timeout_seconds: int = 180, skip_rules: bool = False) -> UnifiedScanResult:
         """Normalize scenario, build unified SQLite DB via Zircolite, and run unified rules."""
         res = UnifiedScanResult()
-        rulesets, fields_cfg = self.discover_unified_rules()
+        rulesets, fields_cfg = ([], None) if skip_rules else self.discover_unified_rules()
         run_dir = self.workdir / "unified"
         run_dir.mkdir(parents=True, exist_ok=True)
 
