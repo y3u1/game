@@ -253,7 +253,7 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
     seen_dns_apex: set[str] = set()
     dns_hits_count = 0
 
-    priority = {"x509.json": 0, "pe.json": 1, "smtp.json": 2, "http.json": 3, "dns.json": 4}
+    priority = {"x509.json": 0, "smtp.json": 1, "http.json": 2, "dns.json": 3}
     ordered_files = sorted(
         (info for info in log_store.files if info.abs_path.name in priority),
         key=lambda info: (priority[info.abs_path.name], info.filepath),
@@ -300,6 +300,10 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                 uri = str(ev.get("uri") or "")
                 ua = str(ev.get("user_agent") or "")
                 host = str(ev.get("host") or ev.get("id.resp_h") or "")
+                # Skip benign internal healthcheck/dashboard fetches by wget/curl without exploit markers
+                if not SUSPICIOUS_HTTP_URI_RE.search(uri) and SUSPICIOUS_UA_RE.search(ua):
+                    if host.lower().endswith(".example.local") and uri in ("/", "/dashboard", "/health", "/status", "/index.html"):
+                        continue
                 if SUSPICIOUS_HTTP_URI_RE.search(uri) or SUSPICIOUS_UA_RE.search(ua):
                     sig = f"http:{host}:{uri[:60]}"
                     if sig in seen_fingerprints:
@@ -316,39 +320,24 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                         }
                     )
 
-            elif name == "pe.json":
-                # Suppress routine Windows Update PE transfer noise when >10 PEs exist; cap to 3 unique
-                if len(line_map) > 10 or sum(1 for h in hits if "PE Binary" in h.get("rule", "")) >= 3:
+            elif name == "smtp.json":
+                subj = str(ev.get("subject") or "")
+                mailfrom = str(ev.get("mailfrom") or "").lower()
+                fuids = ev.get("fuids") or []
+                if not fuids:
                     continue
-                fuid = str(ev.get("id") or pid)
-                if fuid in seen_fingerprints:
+                if any(b in mailfrom for b in ("@partnerrelay.io", "@customermailhub.com")) and not re.search(r"(?:invoice|urgent|password|macro|document|payment|reset|payroll|update)", subj, re.I):
                     continue
-                seen_fingerprints.add(fuid)
                 hits.append(
                     {
                         "physical_record_id": pid,
                         "filepath": info.filepath,
                         "linenumber": ln,
-                        "rule": "Zeek PE Binary Observed in Network Traffic",
-                        "suggested_ta": "TA0011",
-                        "snippet": f"fuid={ev.get('id')} os={ev.get('os')} subsys={ev.get('subsystem')} exe={ev.get('is_exe')}",
+                        "rule": "Zeek Suspicious SMTP Email / Attachment",
+                        "suggested_ta": "TA0001",
+                        "snippet": f"uid={ev.get('uid')} from={ev.get('mailfrom')} to={ev.get('rcptto')} subj={subj[:100]} fuids={fuids}",
                     }
                 )
-
-            elif name == "smtp.json":
-                subj = str(ev.get("subject") or "")
-                fuids = ev.get("fuids") or []
-                if fuids or re.search(r"(?:invoice|urgent|password|macro|document|payment|reset)", subj, re.I):
-                    hits.append(
-                        {
-                            "physical_record_id": pid,
-                            "filepath": info.filepath,
-                            "linenumber": ln,
-                            "rule": "Zeek Suspicious SMTP Email / Attachment",
-                            "suggested_ta": "TA0001",
-                            "snippet": f"uid={ev.get('uid')} from={ev.get('mailfrom')} to={ev.get('rcptto')} subj={subj[:100]} fuids={fuids}",
-                        }
-                    )
 
             elif name == "dns.json":
                 if dns_hits_count >= 5:

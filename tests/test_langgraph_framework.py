@@ -429,7 +429,10 @@ class TestLangGraphFramework(unittest.TestCase):
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
         self.assertEqual(c.resolve_for_role("core_hunter"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("critic"), ("hy4", "low"))
+        self.assertEqual(c.resolve_for_role("critic"), ("glm-5.3", "low"))
+        from submission_agent.local_tools import get_adjudicator_tool_schemas
+        adj_names = {t["function"]["name"] for t in get_adjudicator_tool_schemas()}
+        self.assertEqual(adj_names, {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"})
         c_glm53 = calculate_call_cost_rmb("glm-5.3", prompt_tokens=2382, cached_tokens=512, completion_tokens=369)
         self.assertAlmostEqual(c_glm53, 0.026316, places=6)
 
@@ -507,6 +510,43 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertNotIn("error", parsed)
             self.assertGreater(parsed.get("total_rows", 0), 0)
             self.assertIn("ev_id", parsed["rows"][0])
+
+            # 4. Verify sweep_hypothesis_rules + build_initial_user_message preserves all sections + ProvenanceGraph stop link
+            out_hyp, _ = exe.execute("sweep_hypothesis_rules", {"rules": [{"name": "updater_test", "contains_any": ["updater.exe"]}]})
+            hyp_parsed = json.loads(out_hyp)
+            self.assertEqual(hyp_parsed["results"][0]["status"], "OK")
+            self.assertGreater(len(hyp_parsed["results"][0]["samples"]), 0)
+
+            from submission_agent.context_builder import build_initial_user_message
+            big_dossier = {"non_standard_execs": [{"host": f"h{i}", "img": f"c:\\temp\\x{i}.exe", "cnt": 1} for i in range(12)]}
+            u_msg = build_initial_user_message({
+                "scenario": "blind_test",
+                "pre_confirmed_count": 0,
+                "hijack_lolbas_seeds": [{"ev_id": "E001"}],
+                "peer_outliers": [{"ev_id": "E002"}],
+                "rita_hits": [{"ev_id": "E003"}],
+                "winsec_high_signal": [{"ev_id": "E004"}],
+                "web_linux_zeek_hits": [{"ev_id": "E005"}],
+                "soc_hunting_dossier": big_dossier,
+            })
+            for k in ("hijack_lolbas_seeds", "peer_outliers", "rita_hits", "winsec_high_signal", "web_linux_zeek_hits", "soc_hunting_dossier"):
+                self.assertIn(k, u_msg)
+
+            # 5. Verify strict TA <-> confirmed physical_id_set consistency (retracted orphan TA dropped)
+            from submission_agent.incremental_predictor import build_and_validate_prediction
+            ev_store.apply_patch_ops(
+                op_id="op_ta_orphan",
+                actor="test",
+                ops=[
+                    {"op": "confirm_ev", "ev_ids": ["pr-0001"], "reason": "valid"},
+                    {"op": "set_ta", "ta": "TA0002", "top_ev_ids": ["pr-0001"], "reason": "valid"},
+                    {"op": "set_ta", "ta": "TA0003", "top_ev_ids": ["pr-0004"], "reason": "unconfirmed orphan"},
+                ],
+                valid_did_checker=lambda d: d in ls2.id_to_loc,
+            )
+            pred_chk, _ = build_and_validate_prediction(evidence_store=ev_store, log_store=ls2)
+            self.assertIn("TA0002", pred_chk["ta_physical_ids"])
+            self.assertNotIn("TA0003", pred_chk["ta_physical_ids"])
             ev_store.close()
 
 

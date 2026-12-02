@@ -73,12 +73,18 @@ def build_and_validate_prediction(
         resolved: list[str] = []
         for ref in top_refs:
             did = evidence_store.resolve_ref_to_did(str(ref))
-            if did and did in valid_index and did not in resolved:
-                resolved.append(did)
+            if not did or did not in valid_index or did in resolved:
+                continue
+            # When confirmed physical_id_set is non-empty, forbid unconfirmed/retracted orphan IDs in TA claims
+            if seen_ids and did not in seen_ids:
+                continue
+            resolved.append(did)
             if len(resolved) >= 3:
                 break
         if resolved:
             ta_physical_ids[ta_norm] = resolved
+        else:
+            warnings.append(f"Dropped TA {ta_norm}: no confirmed top_ev_ids remained")
 
     # Graceful deterministic Stage 0 fallback when LLM confirmed nothing (offline/budget exhausted)
     if not physical_ids_ordered and fallback_stage0_ids:

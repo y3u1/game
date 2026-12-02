@@ -193,6 +193,8 @@ class LangGraphThreatHunter:
         self.fallback_stage0_tas: dict[str, list[str]] = {}
         self.fixed_tools = get_fixed_tool_schemas()
         self._last_isolation_report: dict[str, Any] = {}
+        self._tier1_ev_ids: list[str] = []
+        self._tier1_tas: list[str] = []
 
     def _time_remaining(self) -> float:
         return max(0.0, self.time_budget_seconds - (time.monotonic() - self._start_mono))
@@ -268,7 +270,7 @@ class LangGraphThreatHunter:
 
         hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30, log_store=self.log_store)
         winsec_res = scan_windows_security_high_signal(self.db_path, max_hits=20) if self.available_surfaces["windows"] else {"hits": []}
-        dossier_raw = build_soc_hunting_dossier(self.db_path, max_per_table=8)
+        dossier_raw = build_soc_hunting_dossier(self.db_path, max_per_table=5)
         peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=10)
         peer_pc_res = run_peer_group_outliers(self.db_path, entity_type="parent_child", top_k=10)
         peer_mod_res = run_peer_group_outliers(self.db_path, entity_type="module", top_k=10)
@@ -361,17 +363,12 @@ class LangGraphThreatHunter:
                     source="sigma_tier2",
                     summary=f"Sigma[{title}]",
                     semantic_tags=["tier2_sigma", *ta_ids],
-                    status="confirmed" if not tier1_dets else "candidate",
+                    status="candidate",
                     provenance_ref="STAGE0_T2",
                     rationale=f"Zero-FP generalizable Sigma rule: {title}",
                 )
                 ev_list.append(ev)
                 if not tier1_dets:
-                    if ev not in preconfirm_evs:
-                        preconfirm_evs.append(ev)
-                    for ta in ta_ids:
-                        if ev not in preconfirm_ta_evs[ta] and len(preconfirm_ta_evs[ta]) < 3:
-                            preconfirm_ta_evs[ta].append(ev)
                     _add_fb(did, ta_ids)
             if ev_list:
                 tier2_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list})
@@ -507,6 +504,8 @@ class LangGraphThreatHunter:
 
         self.fallback_stage0_ids = fb_ids
         self.fallback_stage0_tas = dict(fb_tas)
+        self._tier1_ev_ids = list(preconfirm_evs)
+        self._tier1_tas = sorted(preconfirm_ta_evs.keys())
         self.system_prompt = build_static_system_prompt(self.available_columns)
         self.stage0_profile = {
             "scenario": self.scenario_id,
@@ -516,15 +515,15 @@ class LangGraphThreatHunter:
             "surfaces": self.available_surfaces,
             "zero_a_rules_mode": self.zero_a_rules,
             "pre_confirmed_count": len(preconfirm_evs),
-            "pre_confirmed_tas": sorted(preconfirm_ta_evs.keys()),
+            "pre_confirmed_tas": self._tier1_tas,
             "tier1_pre_confirmed": tier1_seeds[:12],
             "tier2_sigma_seeds": tier2_seeds[:8] if not tier1_dets else [],
+            "hijack_lolbas_seeds": hijack_seeds[:8],
+            "peer_outliers": peer_seeds[:10],
+            "rita_hits": rita_seeds[:6],
+            "winsec_high_signal": winsec_seeds[:8],
+            "web_linux_zeek_hits": linux_web_seeds[:8],
             "soc_hunting_dossier": soc_dossier,
-            "hijack_lolbas_seeds": hijack_seeds[:10],
-            "winsec_high_signal": winsec_seeds[:10],
-            "peer_outliers": peer_seeds[:12],
-            "rita_hits": rita_seeds[:8],
-            "web_linux_zeek_hits": linux_web_seeds[:10],
         }
 
         elapsed = time.monotonic() - t0
@@ -716,7 +715,7 @@ class LangGraphThreatHunter:
             msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
 
         # SQL Loop-Breaker: prevent repetitive SQL-only pagination loops
-        pivoted = any(n in ("extract_attack_subgraph", "expand_exact_corroboration", "update_prediction_patch") for n in turn_tool_names)
+        pivoted = any(n in ("extract_attack_subgraph", "expand_exact_corroboration", "sweep_hypothesis_rules", "update_prediction_patch") for n in turn_tool_names)
         if pivoted:
             consec_sql = 0
         elif any(n in ("query_unified_sql", "read_tool_result") for n in turn_tool_names):
@@ -767,16 +766,19 @@ class LangGraphThreatHunter:
         self._last_isolation_report = iso_rep
 
         is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
-        if is_blind or confirmed:
+        confirmed_evs = [e["ev_id"] for e in confirmed]
+        claimed_tas = sorted(self.evidence_store.get_ta_claims().keys())
+        drifted_from_tier1 = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (set(claimed_tas) != set(self._tier1_tas))
+        if is_blind or (confirmed and drifted_from_tier1):
             reason = "blind_scenario_adjudication" if is_blind else "precision_and_ta_adjudication"
             return {"critic_triggered": True, "critic_reason": reason}
-        return {"critic_triggered": False, "critic_reason": "no_confirmed_and_not_blind"}
+        return {"critic_triggered": False, "critic_reason": "tier1_baseline_intact" if confirmed else "no_confirmed_and_not_blind"}
 
     def route_after_critic_gate(self, state: HuntState) -> str:
         return "independent_critic" if state.get("critic_triggered") else "build_and_validate"
 
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Multi-turn (up to 3 turns) Tool-Enabled Flagship Adjudicator (`hy4` low / `glm-5.3` low)."""
+        """[LLM] Fast 2-turn Tool-Enabled Flagship Adjudicator (`glm-5.3` low)."""
         assert self.executor is not None
         msgs = build_independent_critic_messages(
             scenario_id=self.scenario_id,
@@ -785,18 +787,29 @@ class LangGraphThreatHunter:
             hosts_profile=self.hosts_list,
             sources_profile=self.sources_count,
             dossier=self.stage0_profile.get("soc_hunting_dossier") or {},
+            tier1_ev_ids=self._tier1_ev_ids,
         )
         adj_tools = get_adjudicator_tool_schemas()
         collected_ops: list[dict[str, Any]] = []
 
-        for adj_turn in range(3):
+        for adj_turn in range(2):
             if self._budget_remaining() < 0.04 or self._time_remaining() < 15.0:
                 break
+            if adj_turn == 1:
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "FINAL ADJUDICATION TURN: Call `update_prediction_patch(..., finish=true)` NOW with your final "
+                            "retractions/confirmations/TA fixes (or `ops=[]` if the draft is already optimal)."
+                        ),
+                    }
+                )
             try:
                 resp = self.llm_client.chat_completion(
                     messages=msgs,
                     tools=adj_tools,
-                    max_tokens=6144,
+                    max_tokens=3072,
                     temperature=0.0,
                     role="critic",
                     reasoning_effort=None,

@@ -58,7 +58,7 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
         "none",
     ),
     "critic": (
-        ("hy4", "glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash"),
+        ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
         "low",
     ),
     "core_hunter": (

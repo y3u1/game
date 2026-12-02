@@ -49,9 +49,10 @@ MAX_TOOL_RETURN_CHARS = 3600
 
 # Well-known major cloud/CDN IP prefixes (de-prioritized in routine RITA/Peer-Group noise)
 _BENIGN_CDN_IP_PREFIXES = (
-    "52.114.", "13.107.", "40.107.", "52.216.", "52.84.", "52.96.",
+    "52.114.", "13.107.", "40.107.", "52.216.", "52.84.", "52.96.", "52.97.",
     "104.16.", "104.18.", "140.82.", "172.217.", "142.250.", "23.45.",
     "23.205.", "31.13.", "3.21.", "20.190.", "20.42.", "151.101.",
+    "74.125.", "108.177.", "209.85.", "91.189.", "185.125.", "199.232.",
 )
 
 _BENIGN_DNS_APEX = frozenset(
@@ -87,12 +88,13 @@ _BENIGN_PEER_PATTERNS = (
 _PS_BENIGN_READONLY_RE = re.compile(
     r"^\s*(?:Get-Process|Get-Service|Get-EventLog|Get-WinEvent|Get-ScheduledTask|Get-WmiObject|"
     r"Get-CimInstance|Get-Counter|Get-ItemProperty|Get-HotFix|Get-NetTCPConnection|"
-    r"Test-Connection|Get-ChildItem|Get-Date|Get-ComputerInfo|Get-Disk|Get-Volume)\b",
+    r"Test-NetConnection|Test-Connection|Get-ChildItem|Get-Date|Get-ComputerInfo|Get-Disk|Get-Volume)\b",
     re.IGNORECASE,
 )
 _PS_MALICIOUS_INDICATORS_RE = re.compile(
     r"(?:invoke-expression|\biex\b|downloadstring|downloadfile|webclient|frombase64|net\.sockets|"
-    r"add-mppreference|set-mppreference|disable|bypass|mimikatz|lsass|rundll32|comsvcs|minidump|"
+    r"add-mppreference|set-mppreference|disable(?:realtimemonitoring|ioavprotection|behaviormonitoring|scriptscanning|antivirus|defender|firewall)|"
+    r"bypass|mimikatz|lsass|rundll32|comsvcs|minidump|"
     r"procdump|reflective|https?://|start-process|new-object|set-itemproperty|schtasks|certutil|"
     r"reg\s+add|cmd\.exe|cmd\s+/c|powershell|encodedcommand|whoami|nltest|net\s+group|net\s+user)",
     re.IGNORECASE,
@@ -719,6 +721,56 @@ def scan_hijack_and_lolbas(
                     if decoded_preview:
                         hit_obj["decoded_cmd"] = decoded_preview[:200]
                     hits.append(hit_obj)
+
+        # 3. Universal zero-FP APT parent-child spawn triggers (webshell_spawn & office_spawn)
+        if sc in ("all", "lolbas") and {"did", "dimg", "dparent", "dkind"}.issubset(cols) and len(hits) < max_hits:
+            _WEB_PARENTS = {"w3wp", "httpd", "nginx", "apache2", "tomcat", "java", "php-fpm", "php", "node"}
+            _SHELL_CHILDREN = {"cmd", "powershell", "pwsh", "sh", "bash", "dash", "python", "python3", "curl", "wget", "nc", "ncat", "perl", "ruby", "whoami", "id"}
+            _OFFICE_PARENTS = {"winword", "excel", "powerpnt", "msaccess", "outlook"}
+            _OFFICE_CHILDREN = {"cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin"}
+            sel_sp = [c for c in ("did", "dhost", "dms", "dsource", "dimg", "dparent", "dcmd") if c in cols]
+            rows = conn.execute(
+                f"SELECT {', '.join(sel_sp)} FROM logs WHERE dkind = 'start' AND dparent IS NOT NULL AND dparent != '' LIMIT 50000"
+            ).fetchall()
+            seen_sp: set[tuple[str, str, str]] = set()
+            for r in rows:
+                if len(hits) >= max_hits:
+                    break
+                rd = dict(r)
+                did = str(rd["did"])
+                if did in seen_dids:
+                    continue
+                p_base = re.split(r"[/\\]", str(rd.get("dparent") or "").lower())[-1].removesuffix(".exe")
+                c_base = re.split(r"[/\\]", str(rd.get("dimg") or "").lower())[-1].removesuffix(".exe")
+                cat_sp = None
+                tas_sp: list[str] = []
+                tech_sp = ""
+                if p_base in _WEB_PARENTS and c_base in _SHELL_CHILDREN and not (p_base == "java" and c_base == "java"):
+                    cat_sp, tas_sp, tech_sp = "webshell_spawn", ["TA0002", "TA0003"], "T1505.003"
+                elif p_base in _OFFICE_PARENTS and c_base in _OFFICE_CHILDREN:
+                    cat_sp, tas_sp, tech_sp = "office_spawn", ["TA0001", "TA0002"], "T1566.001"
+                if cat_sp is None:
+                    continue
+                sig_sp = (str(rd.get("dhost") or "").lower(), p_base, c_base)
+                if sig_sp in seen_sp:
+                    continue
+                seen_sp.add(sig_sp)
+                seen_dids.add(did)
+                hits.append(
+                    {
+                        "category": cat_sp,
+                        "rule_id": cat_sp.upper(),
+                        "did": did,
+                        "host": rd.get("dhost") or "",
+                        "ts_ms": rd.get("dms"),
+                        "source": rd.get("dsource") or "",
+                        "image": str(rd.get("dimg") or "")[:120],
+                        "cmd": f"{p_base} -> {c_base}: {str(rd.get('dcmd') or '')[:140]}",
+                        "tactics": tas_sp,
+                        "technique": tech_sp,
+                        "reason": f"High-signal parent-child anomaly ({p_base} -> {c_base})",
+                    }
+                )
     finally:
         conn.close()
 
@@ -781,15 +833,31 @@ def scan_windows_security_high_signal(
                     )
 
         # 2. Sysmon EID 8 CreateRemoteThread (process injection)
-        if {"did", "dkind"}.issubset(cols):
+        if {"did", "dkind", "dfile"}.issubset(cols):
             sel = [c for c in ("did", "dhost", "dms", "dsource", "dimg", "dfile") if c in cols]
             rows = conn.execute(
-                f"SELECT {', '.join(sel)} FROM logs WHERE dkind = 'inject' LIMIT 40"
+                f"SELECT {', '.join(sel)} FROM logs WHERE dkind = 'inject' AND dfile IS NOT NULL AND dfile != '' LIMIT 40"
             ).fetchall()
             for r in rows:
                 rd = dict(r)
                 img_low = str(rd.get("dimg") or "").lower()
-                if any(ok in img_low for ok in ("\\windows defender\\", "\\csrss.exe", "\\wininit.exe", "\\svchost.exe", "\\services.exe")):
+                if any(
+                    ok in img_low
+                    for ok in (
+                        "\\windows defender\\",
+                        "\\csrss.exe",
+                        "\\wininit.exe",
+                        "\\svchost.exe",
+                        "\\services.exe",
+                        "\\taskhostw.exe",
+                        "\\wmiprvse.exe",
+                        "\\searchindexer.exe",
+                        "\\lsass.exe",
+                        "\\msmpeng.exe",
+                        "\\trustedinstaller.exe",
+                        "\\dllhost.exe",
+                    )
+                ):
                     continue
                 did = str(rd["did"])
                 if did not in seen and len(hits) < max_hits:
@@ -846,12 +914,12 @@ def scan_windows_security_high_signal(
     return {"total_hits": len(hits), "hits": hits}
 
 
-def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -> dict[str, Any]:
-    """Build a deterministic 5-table SOC Attack Surface Dossier across all 16 log sources.
+def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 5) -> dict[str, Any]:
+    """Build a deterministic fleet-aware 5-table SOC Attack Surface Dossier across all 16 log sources.
 
     Designed specifically to eliminate blind spots on zero-rule B-board scenarios by
-    surfacing aggregated non-standard executions, non-system DLL loads, external non-CDN
-    flows, cross-host lateral edges, and persistence/web anomalies in Stage 0 (0 tokens).
+    surfacing rare non-standard executions, non-system DLL loads, external non-CDN
+    flows, rare suspicious file writes, and persistence/web anomalies in Stage 0 (0 tokens).
     """
     conn, cols = _open_sqlite_ro(db_path)
     if conn is None or not cols:
@@ -868,19 +936,36 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
     )
 
     try:
-        # 1. Non-standard / user-writable path executions
+        total_hosts = 1
+        if "dhost" in cols:
+            total_hosts = max(
+                1,
+                int(
+                    conn.execute(
+                        "SELECT COUNT(DISTINCT dhost) FROM logs WHERE dhost IS NOT NULL AND dhost != ''"
+                    ).fetchone()[0]
+                    or 1
+                ),
+            )
+        max_rare_hosts = max(1, min(2, total_hosts // 4)) if total_hosts >= 4 else 1
+
+        # 1. Rare non-standard / user-writable path executions (filtered by fleet rarity)
         if {"did", "dhost", "dimg", "dkind"}.issubset(cols):
             pcol = "dparent" if "dparent" in cols else "''"
             ccol = "dcmd" if "dcmd" in cols else "''"
             rows = conn.execute(
                 f"""
-                SELECT dhost, {pcol} AS parent, dimg, COUNT(*) AS cnt, MIN({ccol}) AS sample_cmd, MIN(did) AS sample_did
+                SELECT MIN(dhost) AS dhost, MIN({pcol}) AS parent, dimg,
+                       COUNT(DISTINCT dhost) AS host_cnt, COUNT(*) AS cnt,
+                       MIN({ccol}) AS sample_cmd, MIN(did) AS sample_did
                 FROM logs
                 WHERE dkind IN ('start', 'bash', 'sudo') AND dimg IS NOT NULL AND dimg != ''
-                GROUP BY dhost, {pcol}, dimg
-                ORDER BY cnt ASC
+                GROUP BY LOWER(dimg)
+                HAVING COUNT(DISTINCT dhost) <= ?
+                ORDER BY host_cnt ASC, cnt ASC
                 LIMIT 400
-                """
+                """,
+                (max_rare_hosts,),
             ).fetchall()
             execs = []
             for r in rows:
@@ -892,10 +977,11 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                 execs.append(
                     {
                         "host": r["dhost"],
-                        "parent": str(r["parent"] or "")[-45:],
+                        "hosts": int(r["host_cnt"]),
+                        "parent": str(r["parent"] or "")[-40:],
                         "img": str(r["dimg"] or "")[-75:],
                         "cnt": int(r["cnt"]),
-                        "cmd": str(r["sample_cmd"] or "")[:80],
+                        "cmd": str(r["sample_cmd"] or "")[:75],
                         "sample_did": r["sample_did"],
                     }
                 )
@@ -903,29 +989,36 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                     break
             dossier["non_standard_execs"] = execs
 
-        # 2. Non-system DLL / module loads
+        # 2. Rare non-system DLL / module loads (exclude safe dirs IN SQL before LIMIT!)
         if {"did", "dhost", "dimg", "dfile", "dkind"}.issubset(cols):
             rows = conn.execute(
                 """
-                SELECT dhost, dimg, dfile, COUNT(*) AS cnt, MIN(did) AS sample_did
+                SELECT MIN(dhost) AS dhost, MIN(dimg) AS dimg, dfile,
+                       COUNT(DISTINCT dhost) AS host_cnt, COUNT(*) AS cnt, MIN(did) AS sample_did
                 FROM logs
                 WHERE dkind = 'load' AND dfile IS NOT NULL AND dfile != ''
-                GROUP BY dhost, dimg, dfile
-                ORDER BY cnt ASC
-                LIMIT 500
-                """
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\system32\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\syswow64\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\winsxs\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\assembly\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\microsoft.net\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\windows\\systemapps\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\program files\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\program files (x86)\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%windows defender\\platform\\%'
+                  AND LOWER(dfile) NOT LIKE '/usr/lib/%'
+                  AND LOWER(dfile) NOT LIKE '/lib/%'
+                  AND LOWER(dfile) NOT LIKE '/lib64/%'
+                GROUP BY LOWER(dfile)
+                HAVING COUNT(DISTINCT dhost) <= ?
+                ORDER BY host_cnt ASC, cnt ASC
+                LIMIT 200
+                """,
+                (max_rare_hosts,),
             ).fetchall()
-            _safe_dll_dirs = (
-                "\\windows\\system32\\", "\\windows\\syswow64\\", "\\windows\\winsxs\\",
-                "\\windows\\assembly\\", "\\windows\\microsoft.net\\", "\\windows\\systemapps\\",
-                "\\program files\\", "\\program files (x86)\\", "windows defender\\platform\\",
-                "/usr/lib/", "/lib/", "/lib64/",
-            )
             dlls = []
             for r in rows:
                 f_low = str(r["dfile"] or "").lower().replace("/", "\\")
-                if any(sd in f_low for sd in _safe_dll_dirs):
-                    continue
                 if any(b in f_low for b in _benign_exec_markers):
                     continue
                 dlls.append(
@@ -941,7 +1034,7 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                     break
             dossier["non_system_dll_loads"] = dlls
 
-        # 3. External non-CDN network flows
+        # 3. External non-CDN, non-SMTP network flows
         if {"did", "ddstip", "ddport", "dkind"}.issubset(cols):
             ob_col = "dorigbytes" if "dorigbytes" in cols else "0"
             q_col = "dquery" if "dquery" in cols else "''"
@@ -952,9 +1045,11 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                 SELECT {h_col} AS dhost, {img_col} AS dimg, ddstip, ddport, {q_col} AS dquery,
                        COUNT(*) AS cnt, SUM(COALESCE(CAST({ob_col} AS INTEGER), 0)) AS ob, MIN(did) AS sample_did
                 FROM logs
-                WHERE dkind IN ('connect', 'conn', 'ssl', 'http') AND ddstip IS NOT NULL AND ddstip != ''
+                WHERE dkind IN ('connect', 'conn', 'ssl', 'http')
+                  AND ddstip IS NOT NULL AND ddstip != ''
+                  AND CAST(COALESCE(ddport, '0') AS TEXT) NOT IN ('25', '587', '465')
                 GROUP BY {h_col}, {img_col}, ddstip, ddport, {q_col}
-                ORDER BY ob DESC, cnt ASC
+                ORDER BY cnt ASC, ob DESC
                 LIMIT 400
                 """
             ).fetchall()
@@ -981,57 +1076,64 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                     break
             dossier["external_non_cdn_flows"] = flows
 
-        # 4. Cross-host lateral movement edges (4624 type 3/10, 4648, SSH/sudo)
-        if {"did", "dhost", "dkind"}.issubset(cols):
-            lt_col = "dlogontype" if "dlogontype" in cols else "''"
-            eid_col = "deid" if "deid" in cols else "''"
-            u_col = "duser" if "duser" in cols else "''"
-            sip_col = "dsrcip" if "dsrcip" in cols else "''"
+        # 4. Rare suspicious file writes (drops/staging/webshells/scripts)
+        if {"did", "dhost", "dfile", "dkind"}.issubset(cols):
+            img_col = "dimg" if "dimg" in cols else "''"
             rows = conn.execute(
                 f"""
-                SELECT {sip_col} AS dsrcip, dhost, {u_col} AS duser, dkind, {lt_col} AS lt,
-                       COUNT(*) AS cnt, MIN(did) AS sample_did
+                SELECT MIN(dhost) AS dhost, MIN({img_col}) AS dimg, dfile,
+                       COUNT(DISTINCT dhost) AS host_cnt, COUNT(*) AS cnt, MIN(did) AS sample_did
                 FROM logs
-                WHERE (dkind IN ('login', 'explicit_login') AND ({lt_col} IN ('3', '10') OR {eid_col} = '4648' OR dsource = 'syslog'))
-                   OR (dsource = 'syslog' AND dkind = 'sudo')
-                GROUP BY {sip_col}, dhost, {u_col}, dkind, {lt_col}
-                ORDER BY cnt ASC
-                LIMIT 200
-                """
+                WHERE dkind = 'write' AND dfile IS NOT NULL AND dfile != ''
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%softwaredistribution\\download\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%windows defender%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\appdata\\local\\microsoft\\%'
+                  AND LOWER(REPLACE(dfile, '/', '\\')) NOT LIKE '%\\appdata\\local\\google\\%'
+                GROUP BY LOWER(dfile)
+                HAVING COUNT(DISTINCT dhost) <= ?
+                ORDER BY host_cnt ASC, cnt ASC
+                LIMIT 400
+                """,
+                (max_rare_hosts,),
             ).fetchall()
-            lat = []
+            _susp_write_exts = (".exe", ".dll", ".ps1", ".bat", ".vbs", ".js", ".hta", ".sh", ".py", ".jar", ".elf", ".jsp", ".php", ".aspx")
+            writes = []
             for r in rows:
-                usr = str(r["duser"] or "")
-                sip = str(r["dsrcip"] or "")
-                if not usr or usr.endswith("$") or usr.lower() in ("system", "local service", "network service", "anonymous logon"):
+                f_low = str(r["dfile"] or "").lower()
+                if not (f_low.endswith(_susp_write_exts) or any(m in f_low for m in _susp_exec_markers)):
                     continue
-                if sip in ("127.0.0.1", "::1", "-"):
+                if any(b in f_low for b in _benign_exec_markers):
                     continue
-                lat.append(
+                writes.append(
                     {
-                        "src_ip": sip,
                         "host": r["dhost"],
-                        "user": usr,
-                        "kind": f"{r['dkind']}({r['lt']})" if r["lt"] else r["dkind"],
+                        "img": str(r["dimg"] or "")[-35:],
+                        "file": str(r["dfile"] or "")[-75:],
                         "cnt": int(r["cnt"]),
                         "sample_did": r["sample_did"],
                     }
                 )
-                if len(lat) >= max_per_table:
+                if len(writes) >= max_per_table:
                     break
-            dossier["lateral_movement_edges"] = lat
+            dossier["rare_file_writes"] = writes
 
-        # 5. Persistence registry / web anomalies
+        # 5. Persistence registry (excluding dllhost GPO noise) / suspicious web anomalies
         pweb: list[dict[str, Any]] = []
         if {"did", "dhost", "dkind", "dfile"}.issubset(cols):
+            img_col = "dimg" if "dimg" in cols else "''"
             rows = conn.execute(
-                """
-                SELECT dhost, dimg, dfile, COUNT(*) AS cnt, MIN(did) AS sample_did
+                f"""
+                SELECT dhost, {img_col} AS dimg, dfile, COUNT(*) AS cnt, MIN(did) AS sample_did
                 FROM logs
                 WHERE dkind = 'regset'
+                  AND LOWER(COALESCE({img_col}, '')) NOT LIKE '%\\dllhost.exe'
+                  AND LOWER(dfile) NOT LIKE '%securityhealthsystray%'
+                  AND LOWER(dfile) NOT LIKE '%enablefirewall%'
+                  AND LOWER(dfile) NOT LIKE '%enablesecuritysignature%'
+                  AND LOWER(dfile) NOT LIKE '%eventlog\\application\\maxsize%'
                   AND (LOWER(dfile) LIKE '%\\run%' OR LOWER(dfile) LIKE '%\\services\\%'
                        OR LOWER(dfile) LIKE '%image file execution%' OR LOWER(dfile) LIKE '%winlogon%')
-                GROUP BY dhost, dimg, dfile
+                GROUP BY dhost, {img_col}, dfile
                 LIMIT 20
                 """
             ).fetchall()
@@ -1050,7 +1152,14 @@ def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -
                 """
                 SELECT dhost, dsrcip, dmethod, duri, dstatus, COUNT(*) AS cnt, MIN(did) AS sample_did
                 FROM logs
-                WHERE dkind = 'web' AND (dmethod = 'POST' OR CAST(COALESCE(dstatus, '200') AS INTEGER) >= 400)
+                WHERE dkind = 'web'
+                  AND (
+                    CAST(COALESCE(dstatus, '200') AS INTEGER) >= 400
+                    OR LOWER(duri) LIKE '%.php%' OR LOWER(duri) LIKE '%.jsp%'
+                    OR LOWER(duri) LIKE '%.asp%' OR LOWER(duri) LIKE '%upload%'
+                    OR LOWER(duri) LIKE '%shell%' OR LOWER(duri) LIKE '%cmd%'
+                    OR LOWER(duri) LIKE '%..%' OR LOWER(duri) LIKE '%eval%'
+                  )
                 GROUP BY dhost, dsrcip, dmethod, duri, dstatus
                 ORDER BY cnt ASC
                 LIMIT 20
@@ -1281,7 +1390,7 @@ class ProvenanceGraph:
             cur = conn.execute(
                 f"""
                 SELECT {", ".join(want)} FROM logs
-                WHERE dkind IN ('start', 'load', 'write', 'delete', 'regset', 'inject', 'open',
+                WHERE dkind IN ('start', 'stop', 'load', 'write', 'delete', 'regset', 'inject', 'open',
                                 'connect', 'conn', 'login', 'explicit_login', 'sudo', 'bash',
                                 'web', 'http', 'ssl', 'x509', 'file_transfer', 'pe', 'dns', 'smtp',
                                 'service_install', 'sched_task', 'kerberos_tgs')
@@ -1599,6 +1708,36 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "sweep_hypothesis_rules",
+                "description": "Ephemeral scenario-local rule sweeper with built-in anti-FP baseline checks. Test 1-5 hypotheses in one call; broad/fleet-wide rules are auto-flagged and high-SNR hits are registered as E00x.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "rules": {
+                            "type": "array",
+                            "description": "Up to 5 hypothesis rules: {name, dsource?, dkind?, host?, contains_any?: [str], exclude_contains?: [str], max_samples?: int}",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "dsource": {"type": "string"},
+                                    "dkind": {"type": "string"},
+                                    "host": {"type": "string"},
+                                    "contains_any": {"type": "array", "items": {"type": "string"}},
+                                    "exclude_contains": {"type": "array", "items": {"type": "string"}},
+                                    "max_samples": {"type": "integer", "default": 5},
+                                },
+                                "required": ["name"],
+                            },
+                        }
+                    },
+                    "required": ["rules"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "decode_security_semantics",
                 "description": "Decode LSASS GrantedAccess hex masks, Kerberos 4769 RC4, 4624 LogonType, and Cmd/PowerShell Base64/caret obfuscation.",
                 "parameters": {
@@ -1706,8 +1845,8 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
 
 
 def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 4-tool subset for Stage 2 Tool-Enabled Flagship Adjudicator."""
-    keep = {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "update_prediction_patch"}
+    """Focused 5-tool subset for Stage 2 Tool-Enabled Flagship Adjudicator."""
+    keep = {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"}
     return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
 
 
@@ -2005,6 +2144,8 @@ class LocalToolExecutor:
             }
         elif tool_name == "expand_exact_corroboration":
             full_payload, summary, total_rows = self._exec_exact_corroboration(args)
+        elif tool_name == "sweep_hypothesis_rules":
+            full_payload, summary, total_rows = self._exec_sweep_hypothesis_rules(args)
         elif tool_name == "lookup_tactic_guidance":
             full_payload = lookup_tactic_guidance(str(args.get("query") or ""))
             total_rows = len(full_payload)
@@ -2272,3 +2413,117 @@ class LocalToolExecutor:
         full = {"records": full_records}
         summ = {"count": len(records), "records": records}
         return full, summ, len(records)
+
+    def _exec_sweep_hypothesis_rules(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
+        """Run up to 5 ephemeral scenario-local hypothesis rules with automatic anti-FP gating."""
+        rules = list(args.get("rules") or [])[:5]
+        if not rules:
+            err = {"error": "No rules provided"}
+            return err, err, 0
+        conn, cols = _open_sqlite_ro(self.db_path)
+        if conn is None or not cols:
+            err = {"error": "unified.db not available"}
+            return err, err, 0
+
+        text_cols = [c for c in ("dimg", "dparent", "dcmd", "dfile", "duri", "dquery", "ddstip", "duser") if c in cols]
+        total_hosts = 1
+        if "dhost" in cols:
+            total_hosts = max(
+                1,
+                int(conn.execute("SELECT COUNT(DISTINCT dhost) FROM logs WHERE dhost IS NOT NULL AND dhost != ''").fetchone()[0] or 1),
+            )
+
+        results: list[dict[str, Any]] = []
+        total_registered = 0
+        try:
+            for idx, r in enumerate(rules):
+                if not isinstance(r, dict):
+                    continue
+                rname = str(r.get("name") or f"hyp_{idx+1}")[:48]
+                clauses: list[str] = ["1=1"]
+                params: list[Any] = []
+                if r.get("dsource") and "dsource" in cols:
+                    clauses.append("dsource = ?")
+                    params.append(str(r["dsource"]).strip())
+                if r.get("dkind") and "dkind" in cols:
+                    clauses.append("dkind = ?")
+                    params.append(str(r["dkind"]).strip())
+                if r.get("host") and "dhost" in cols:
+                    clauses.append("LOWER(dhost) = LOWER(?)")
+                    params.append(str(r["host"]).strip())
+
+                contains_any = [str(x).strip() for x in (r.get("contains_any") or []) if str(x).strip()][:8]
+                if contains_any and text_cols:
+                    any_parts = []
+                    for pat in contains_any:
+                        col_ors = [f"LOWER(COALESCE({tc}, '')) LIKE ?" for tc in text_cols]
+                        any_parts.append("(" + " OR ".join(col_ors) + ")")
+                        params.extend([f"%{pat.lower()}%"] * len(text_cols))
+                    clauses.append("(" + " OR ".join(any_parts) + ")")
+
+                excludes = [str(x).strip() for x in (r.get("exclude_contains") or []) if str(x).strip()][:6]
+                if excludes and text_cols:
+                    for pat in excludes:
+                        col_ands = [f"LOWER(COALESCE({tc}, '')) NOT LIKE ?" for tc in text_cols]
+                        clauses.append("(" + " AND ".join(col_ands) + ")")
+                        params.extend([f"%{pat.lower()}%"] * len(text_cols))
+
+                where_sql = " AND ".join(clauses)
+                h_expr = "COUNT(DISTINCT dhost)" if "dhost" in cols else "1"
+                cnt_row = conn.execute(f"SELECT COUNT(*) AS cnt, {h_expr} AS hcnt FROM logs WHERE {where_sql}", params).fetchone()
+                total_hits = int(cnt_row["cnt"] or 0)
+                distinct_hosts = int(cnt_row["hcnt"] or 0)
+
+                if total_hits == 0:
+                    results.append({"name": rname, "status": "NO_MATCH", "total_hits": 0, "distinct_hosts": 0, "samples": []})
+                    continue
+                if total_hits > 150:
+                    results.append({"name": rname, "status": "TOO_BROAD_FP_RISK", "total_hits": total_hits, "distinct_hosts": distinct_hosts, "samples": []})
+                    continue
+
+                max_samp = max(1, min(8, int(r.get("max_samples") or 5)))
+                sel_cols = [c for c in ("did", "dhost", "dms", "dsource", "dkind", "dimg", "dcmd", "dfile", "duri", "ddstip") if c in cols]
+                sample_rows = conn.execute(
+                    f"SELECT {', '.join(sel_cols)} FROM logs WHERE {where_sql} LIMIT ?",
+                    [*params, max_samp],
+                ).fetchall()
+                samples: list[dict[str, Any]] = []
+                sources_seen: set[str] = set()
+                for sr in sample_rows:
+                    sd = dict(sr)
+                    did = str(sd.get("did") or "")
+                    if not did:
+                        continue
+                    src = str(sd.get("dsource") or "")
+                    if src:
+                        sources_seen.add(src)
+                    snip = " ".join(str(sd.get(k) or "") for k in ("dimg", "dcmd", "dfile", "duri", "ddstip") if sd.get(k))[:120]
+                    ev_id = self._register_and_tag(
+                        did,
+                        host=str(sd.get("dhost") or ""),
+                        ts_ms=sd.get("dms") if isinstance(sd.get("dms"), int) else None,
+                        source=src,
+                        kind=str(sd.get("dkind") or ""),
+                        summary=f"Hyp[{rname}]: {snip}",
+                        tags=["hypothesis_sweep", rname],
+                        provenance_ref=f"HYP_{rname}",
+                    )
+                    samples.append({"ev_id": ev_id, "host": sd.get("dhost"), "src": src, "kind": sd.get("dkind"), "snippet": snip[:90]})
+                    total_registered += 1
+
+                entry: dict[str, Any] = {
+                    "name": rname,
+                    "status": "OK",
+                    "total_hits": total_hits,
+                    "distinct_hosts": distinct_hosts,
+                    "sources": sorted(sources_seen),
+                    "samples": samples,
+                }
+                if total_hosts >= 5 and distinct_hosts >= 3:
+                    entry["warning"] = "FLEET_WIDE_NOISE_RISK"
+                results.append(entry)
+        finally:
+            conn.close()
+
+        full = {"rules_tested": len(results), "results": results}
+        return full, full, total_registered

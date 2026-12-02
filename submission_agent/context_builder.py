@@ -49,11 +49,14 @@ def build_static_system_prompt(available_columns: list[str]) -> str:
         "2. PHYSICAL PRECISION = 70% WEIGHT: Confirm ONLY verified malicious records directly part of the intrusion chain. "
         "NEVER confirm routine admin telemetry (benign PowerShell Get-*, routine employee SSH, Kerberos 4769, Defender updates, or normal cloud/CDN).\n"
         "3. PRE-CONFIRMED BASELINE VS BLIND SCENARIO:\n"
-        "   - If `pre_confirmed_count > 0`, those Tier-1 E00x items & TAs are ALREADY confirmed in evidence.db. Keep them unless proven benign, "
-        "and check `soc_hunting_dossier` for any unlinked compromised hosts/steps.\n"
-        "   - If `pre_confirmed_count == 0` (novel unseen attack!), inspect the 5-table `soc_hunting_dossier` (non_standard_execs, non_system_dll_loads, "
-        "external_non_cdn_flows, lateral_movement_edges, persistence_and_web) + `hijack_lolbas_seeds` + `winsec_high_signal` + `web_linux_zeek_hits`, "
-        "verify with `get_records_by_ids`, expand chains with `extract_attack_subgraph` + `expand_exact_corroboration`.\n"
+        "   - If `pre_confirmed_count > 0`, those Tier-1 E00x items & TAs are ALREADY confirmed in evidence.db. NEVER retract Tier-1 "
+        "`process_stop`/lifecycle records and NEVER overwrite verified Tier-1 `TAxxxx` claims without direct contradicting evidence; "
+        "NEVER add multi-host routine updates (`kb*_update.exe`), GPO `dllhost.exe`, or routine employee logins/API 200 calls unless "
+        "causally connected to the intrusion chain.\n"
+        "   - If `pre_confirmed_count == 0` (novel unseen attack!), inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, "
+        "`rita_hits`, `winsec_high_signal`, `web_linux_zeek_hits`, and `soc_hunting_dossier`. Use `sweep_hypothesis_rules` to rapidly test "
+        "1-5 ephemeral hypotheses (with automatic fleet-noise FP checking) before expanding verified anchors via `extract_attack_subgraph` + "
+        "`expand_exact_corroboration`.\n"
         "4. STRICT TA PRECISION (30% WEIGHT): Every extra WRONG TA heavily penalizes TA_F1! Never guess TA0004/TA0006/TA0003/TA0001/TA0008 without "
         "direct distinct artifacts. Valid tactics match ^TA\\d{4}$ (Enterprise TA0001-TA0043 + ICS e.g. TA0112 when directly evidenced).\n"
         "5. SHORT-REF & INCREMENTAL PATCHING: Always use 4-char E00x refs in `update_prediction_patch`. Run `audit_graph_isolation` before setting `finish=true`.\n"
@@ -62,19 +65,54 @@ def build_static_system_prompt(available_columns: list[str]) -> str:
 
 
 def build_initial_user_message(stage0_profile: dict[str, Any]) -> str:
-    """Build compact (<= 6.4 KB) Turn-1 briefing from Stage 0 5-Table Dossier & seeds."""
-    rendered = json.dumps(stage0_profile, ensure_ascii=False, indent=1, default=str)
-    if len(rendered) > 6400:
-        trimmed = dict(stage0_profile)
-        for key in ("peer_outliers", "rita_hits", "web_linux_zeek_hits", "winsec_high_signal", "hijack_lolbas_seeds"):
-            if isinstance(trimmed.get(key), list) and len(trimmed[key]) > 5:
-                trimmed[key] = trimmed[key][:5]
-        rendered = json.dumps(trimmed, ensure_ascii=False, indent=1, default=str)[:6400]
+    """Build per-section budgeted compact Turn-1 briefing (NEVER slices JSON mid-object)."""
+    caps: dict[str, int] = {
+        "tier1_pre_confirmed": 12,
+        "tier2_sigma_seeds": 8,
+        "hijack_lolbas_seeds": 8,
+        "peer_outliers": 10,
+        "rita_hits": 6,
+        "winsec_high_signal": 8,
+        "web_linux_zeek_hits": 8,
+    }
+    profile = dict(stage0_profile)
+    for k, lim in caps.items():
+        if isinstance(profile.get(k), list) and len(profile[k]) > lim:
+            profile[k] = profile[k][:lim]
+
+    if isinstance(profile.get("soc_hunting_dossier"), dict):
+        dossier_trimmed = {
+            tbl: (rows[:4] if isinstance(rows, list) else rows)
+            for tbl, rows in profile["soc_hunting_dossier"].items()
+        }
+        # Cap dossier serialized size <= 2200 chars by reducing rows/table if needed
+        for row_cap in (4, 3, 2, 1):
+            d_str = json.dumps(dossier_trimmed, ensure_ascii=False, separators=(",", ":"), default=str)
+            if len(d_str) <= 2200:
+                break
+            dossier_trimmed = {
+                tbl: (rows[:row_cap] if isinstance(rows, list) else rows)
+                for tbl, rows in dossier_trimmed.items()
+            }
+        profile["soc_hunting_dossier"] = dossier_trimmed
+
+    rendered = json.dumps(profile, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(rendered) > 9200:
+        for k in ("soc_hunting_dossier", "winsec_high_signal", "web_linux_zeek_hits", "peer_outliers", "rita_hits", "hijack_lolbas_seeds", "tier2_sigma_seeds"):
+            if len(rendered) <= 9200:
+                break
+            val = profile.get(k)
+            if isinstance(val, list) and len(val) > 3:
+                profile[k] = val[:3]
+            elif isinstance(val, dict):
+                profile[k] = {tk: (tv[:2] if isinstance(tv, list) else tv) for tk, tv in val.items()}
+            rendered = json.dumps(profile, ensure_ascii=False, separators=(",", ":"), default=str)
+
     return (
-        "Stage 0 5-Table SOC Hunting Dossier & pre-registered E00x seeds (pre-confirmed baseline already saved in evidence.db if pre_confirmed_count > 0):\n"
+        "Stage 0 SOC Hunting Profile & pre-registered E00x seeds (pre-confirmed baseline already saved in evidence.db if pre_confirmed_count > 0):\n"
         f"{rendered}\n\n"
-        "Investigate systematically: verify top E00x anchors via `get_records_by_ids`, expand attack chains via `extract_attack_subgraph` "
-        "and `expand_exact_corroboration`, patch confirmed E00x & justified TAxxxx via `update_prediction_patch`, and set `finish=true`."
+        "Investigate systematically: verify top E00x anchors via `get_records_by_ids`, test hypotheses via `sweep_hypothesis_rules`, "
+        "expand attack chains via `extract_attack_subgraph` and `expand_exact_corroboration`, patch confirmed E00x & justified TAxxxx via `update_prediction_patch`, and set `finish=true`."
     )
 
 
@@ -140,7 +178,7 @@ def maybe_reset_epoch(
     evidence_store: EvidenceStore,
     active_skill: str,
     epoch: int,
-    epoch_reset_tokens: int = 26_000,
+    epoch_reset_tokens: int = 20_000,
 ) -> tuple[list[dict[str, Any]], int, bool]:
     """Append-only normally; ONLY reset deterministically via Python if > `epoch_reset_tokens`."""
     est = estimate_messages_tokens(messages)
@@ -174,13 +212,15 @@ def build_independent_critic_messages(
     hosts_profile: list[str],
     sources_profile: dict[str, int],
     dossier: dict[str, Any] | None = None,
+    tier1_ev_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Zero-history-baggage prompt for Stage 2 Tool-Enabled Flagship Adjudicator."""
-    draft = evidence_store.compact_draft_view(max_items=40)
+    draft = evidence_store.compact_draft_view(max_items=45)
     payload = {
         "scenario": scenario_id,
         "active_hosts": hosts_profile[:15],
         "active_sources": sources_profile,
+        "tier1_protected_ev_ids": list(tier1_ev_ids or [])[:40],
         "draft": draft,
         "graph_isolation": {
             "component_count": isolation_report.get("component_count", 0),
@@ -191,21 +231,27 @@ def build_independent_critic_messages(
                 for c in isolation_report.get("components", [])[:6]
             ],
         },
-        "soc_dossier_highlights": dossier or {},
+        "soc_dossier_highlights": {
+            tbl: (rows[:3] if isinstance(rows, list) else rows)
+            for tbl, rows in (dossier or {}).items()
+        },
     }
     sys_msg = (
-        "You are an independent Stage 2 Tool-Enabled Flagship Adjudicator (zero prior bias).\n"
+        "You are an independent Stage 2 Tool-Enabled Flagship Adjudicator (zero prior bias). Finish in <= 2 turns.\n"
         "Scoring: 50% HarmonicMean(StepRecall, PhysicalPrecision) + 20% ID_F1 + 30% TA_F1 (top-3/TA).\n"
-        "You have 4 verification tools (`get_records_by_ids`, `expand_exact_corroboration`, `audit_graph_isolation`, `update_prediction_patch`).\n"
-        "1. VERIFY & PRUNE FPs: Inspect any suspicious, isolated, or non-Tier1 confirmed E00x via `get_records_by_ids`. "
-        "RETRACT (`retract_ev`) benign admin telemetry (read-only PowerShell Get-*, routine employee SSH, Kerberos 4769, normal cloud/CDN).\n"
-        "2. RECOVER BLIND SPOTS: Check `soc_dossier_highlights` for any completely missed compromised host/external C2/DLL sideloading; "
-        "verify with `get_records_by_ids` and expand verified anchors via `expand_exact_corroboration` to recover missing twins.\n"
-        "3. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!). "
-        "Ensure every valid evidenced ^TA\\d{4}$ (including TA0112 when evidenced) has 1-3 best E00x IDs.\n"
-        "4. Finish with `update_prediction_patch(..., finish=true)`."
+        "You have 5 tools (`get_records_by_ids`, `expand_exact_corroboration`, `audit_graph_isolation`, `read_tool_result`, `update_prediction_patch`).\n"
+        "1. PROTECT TIER-1 BASELINE: Keep `tier1_protected_ev_ids` unless direct log proof shows a benign FP.\n"
+        "2. VERIFY & PRUNE FPs: Inspect suspicious, isolated, or non-Tier1 confirmed E00x via `get_records_by_ids`. "
+        "RETRACT (`retract_ev`) benign admin telemetry (read-only PowerShell Get-*, multi-host updates, GPO dllhost, routine logins/API 200).\n"
+        "3. RECOVER BLIND SPOTS: Check `soc_dossier_highlights` for missed compromised hosts/DLL sideloading/C2; expand verified anchors via `expand_exact_corroboration`.\n"
+        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!).\n"
+        "5. ALWAYS finish with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
     )
+    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(user_json) > 9200:
+        payload["soc_dossier_highlights"] = {}
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     return [
         {"role": "system", "content": sys_msg},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False, indent=1, default=str)[:6500]},
+        {"role": "user", "content": user_json},
     ]
