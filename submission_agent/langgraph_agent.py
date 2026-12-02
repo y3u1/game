@@ -54,6 +54,7 @@ from submission_agent.local_tools import (
     run_peer_group_outliers,
     run_rita_zeek_hunting,
     scan_hijack_and_lolbas,
+    scan_windows_security_high_signal,
 )
 from submission_agent.log_store import ScenarioLogStore
 from submission_agent.skills import load_skill_delta
@@ -133,7 +134,7 @@ class LangGraphThreatHunter:
         run_id: str,
         budget_ledger: BudgetLedger | None = None,
         output_path: Path | None = None,
-        max_turns: int = 6,
+        max_turns: int = 10,
         time_budget_seconds: float = 300.0,
         enable_critic: bool | None = None,
         zero_a_rules: bool | None = None,
@@ -262,17 +263,23 @@ class LangGraphThreatHunter:
             available_columns=self.available_columns,
         )
 
-        hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30)
-        peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=12)
+        hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30, log_store=self.log_store)
+        winsec_res = scan_windows_security_high_signal(self.db_path, max_hits=20) if self.available_surfaces["windows"] else {"hits": []}
+        peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=10)
+        peer_pc_res = run_peer_group_outliers(self.db_path, entity_type="parent_child", top_k=10)
+        peer_mod_res = run_peer_group_outliers(self.db_path, entity_type="module", top_k=10)
         rita_res = run_rita_zeek_hunting(self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else {"hits": []}
         web_hits = scan_web_logs(self.log_store, max_hits=20) if self.available_surfaces["web"] else []
-        linux_hits = scan_linux_logs(self.log_store, max_hits=25) if self.available_surfaces["linux"] else []
+        linux_hits = scan_linux_logs(self.log_store, max_hits=20) if self.available_surfaces["linux"] else []
         zeek_hits = scan_zeek_logs(self.log_store, max_hits=20) if self.available_surfaces["zeek"] else []
 
-        # 5. Register high-value Stage 0 seeds into evidence.db with short E00x IDs
+        # 5. Register Stage 0 seeds into evidence.db with short E00x IDs AND pre-confirm
+        #    high-precision Tier-1 + zero-FP Tier-2 detections as the initial baseline draft!
         fb_ids: list[str] = []
         fb_ids_seen: set[str] = set()
         fb_tas: dict[str, list[str]] = defaultdict(list)
+        preconfirm_evs: list[str] = []
+        preconfirm_ta_evs: dict[str, list[str]] = defaultdict(list)
 
         def _add_fb(did: str, tas: list[str]) -> None:
             if did not in self.log_store.id_to_loc:
@@ -301,13 +308,20 @@ class LangGraphThreatHunter:
                     kind=str(m.get("dkind") or ""),
                     summary=f"Tier1[{title}]: {m.get('dimg') or m.get('dfile') or m.get('ddstip') or ''}"[:140],
                     semantic_tags=["tier1_rule", *ta_ids],
-                    status="confirmed" if not self.llm_client.is_configured else "candidate",
+                    status="confirmed",
                     provenance_ref="STAGE0_T1",
+                    rationale=f"High-precision Tier-1 cross-source correlation: {title}",
                 )
                 ev_list.append(ev)
+                if ev not in preconfirm_evs:
+                    preconfirm_evs.append(ev)
+                for ta in ta_ids:
+                    if ev not in preconfirm_ta_evs[ta] and len(preconfirm_ta_evs[ta]) < 3:
+                        preconfirm_ta_evs[ta].append(ev)
                 _add_fb(did, ta_ids)
             if ev_list:
-                tier1_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list[:6]})
+                # Show ALL ev_ids (no [:6] truncation!) so Agent sees every pre-confirmed anchor
+                tier1_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list})
 
         tier2_seeds: list[dict[str, Any]] = []
         for det in tier2_dets[:15]:
@@ -323,17 +337,77 @@ class LangGraphThreatHunter:
                     source="sigma_tier2",
                     summary=f"Sigma[{title}]",
                     semantic_tags=["tier2_sigma", *ta_ids],
+                    status="confirmed" if not tier1_dets else "candidate",
                     provenance_ref="STAGE0_T2",
+                    rationale=f"Zero-FP generalizable Sigma rule: {title}",
                 )
                 ev_list.append(ev)
-                # In Blind-Sim or when Tier-1 has 0 hits, zero-FP generic final_rules.json is strong fallback!
                 if not tier1_dets:
+                    if ev not in preconfirm_evs:
+                        preconfirm_evs.append(ev)
+                    for ta in ta_ids:
+                        if ev not in preconfirm_ta_evs[ta] and len(preconfirm_ta_evs[ta]) < 3:
+                            preconfirm_ta_evs[ta].append(ev)
                     _add_fb(did, ta_ids)
             if ev_list:
-                tier2_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list[:4]})
+                tier2_seeds.append({"rule": title, "tas": ta_ids, "count": len(ev_list), "ev_ids": ev_list})
+
+        # Commit pre-confirmed Tier-1 / zero-FP Tier-2 baseline into evidence.db (idempotent op_id)
+        if preconfirm_evs or preconfirm_ta_evs:
+            baseline_ops: list[dict[str, Any]] = []
+            if preconfirm_evs:
+                baseline_ops.append(
+                    {
+                        "op": "confirm_ev",
+                        "ev_ids": preconfirm_evs,
+                        "reason": "Stage 0 high-precision verified rule baseline",
+                    }
+                )
+            for ta_id, evs in sorted(preconfirm_ta_evs.items()):
+                baseline_ops.append(
+                    {
+                        "op": "set_ta",
+                        "ta": ta_id,
+                        "top_ev_ids": evs[:3],
+                        "reason": "Stage 0 high-precision rule tactic mapping",
+                    }
+                )
+            self.evidence_store.apply_patch_ops(
+                op_id=make_op_id(self.thread_id, 0, "stage0_baseline"),
+                actor="stage0_baseline",
+                ops=baseline_ops,
+                valid_did_checker=lambda did: did in self.log_store.id_to_loc,
+            )
 
         hijack_seeds: list[dict[str, Any]] = []
         for h in hijack_lol_res.get("hits", [])[:15]:
+            did = str(h.get("did") or "")
+            if did not in self.log_store.id_to_loc:
+                continue
+            detail_txt = h.get("decoded_cmd") or h.get("path") or h.get("cmd") or ""
+            ev = self.evidence_store.register_evidence(
+                did,
+                host=str(h.get("host") or ""),
+                ts_ms=h.get("ts_ms"),
+                source=str(h.get("source") or ""),
+                summary=f"{h['category']}: {h.get('dll') or h.get('rule_id')} {detail_txt[:90]}",
+                semantic_tags=[h["category"], h.get("technique", ""), *(h.get("tactics") or [])],
+                provenance_ref="STAGE0_HIJACK_LOL",
+            )
+            hijack_seeds.append(
+                {
+                    "ev_id": ev,
+                    "cat": h["category"],
+                    "host": h.get("host"),
+                    "tas": h.get("tactics"),
+                    "detail": detail_txt[:90],
+                }
+            )
+            if not tier1_dets and h["category"] == "hijacklibs":
+                _add_fb(did, h.get("tactics") or ["TA0005"])
+
+        winsec_seeds: list[dict[str, Any]] = []
+        for h in winsec_res.get("hits", [])[:12]:
             did = str(h.get("did") or "")
             if did not in self.log_store.id_to_loc:
                 continue
@@ -342,28 +416,41 @@ class LangGraphThreatHunter:
                 host=str(h.get("host") or ""),
                 ts_ms=h.get("ts_ms"),
                 source=str(h.get("source") or ""),
-                summary=f"{h['category']}: {h.get('dll') or h.get('rule_id')} {(h.get('path') or h.get('cmd') or '')[:80]}",
-                semantic_tags=[h["category"], h.get("technique", ""), *(h.get("tactics") or [])],
-                provenance_ref="STAGE0_HIJACK_LOL",
+                summary=f"WinSec({h['category']}): {h.get('detail', '')[:100]}",
+                semantic_tags=["winsec_high_signal", h["category"], *(h.get("tactics") or [])],
+                provenance_ref="STAGE0_WINSEC",
             )
-            hijack_seeds.append({"ev_id": ev, "cat": h["category"], "host": h.get("host"), "tas": h.get("tactics"), "detail": (h.get("path") or h.get("cmd") or "")[:80]})
-            # High-precision HijackLibs hits are safe fallback seeds when Tier-1 didn't fire
-            if not tier1_dets and h["category"] == "hijacklibs":
-                _add_fb(did, h.get("tactics") or ["TA0005"])
+            winsec_seeds.append({"ev_id": ev, "cat": h["category"], "host": h.get("host"), "tas": h.get("tactics"), "detail": h.get("detail", "")[:90]})
 
         peer_seeds: list[dict[str, Any]] = []
-        for o in peer_proc_res.get("outliers", [])[:8]:
-            did = str(o.get("sample_did") or "")
-            if did not in self.log_store.id_to_loc:
-                continue
-            ev = self.evidence_store.register_evidence(
-                did,
-                host=str(o.get("sample_host") or ""),
-                summary=f"PeerOutlier: {o['entity'][:90]} ({o['host_cnt']}/{o['total_hosts']} hosts)",
-                semantic_tags=["peer_group_outlier"],
-                provenance_ref="STAGE0_PEER",
-            )
-            peer_seeds.append({"ev_id": ev, "entity": o["entity"][:80], "hosts": f"{o['host_cnt']}/{o['total_hosts']}", "host": o.get("sample_host")})
+        seen_peer_ev: set[str] = set()
+        for ptype, pres, cap in (
+            ("module", peer_mod_res, 5),
+            ("parent_child", peer_pc_res, 5),
+            ("process", peer_proc_res, 5),
+        ):
+            for o in pres.get("outliers", [])[:cap]:
+                did = str(o.get("sample_did") or "")
+                if did not in self.log_store.id_to_loc:
+                    continue
+                ev = self.evidence_store.register_evidence(
+                    did,
+                    host=str(o.get("sample_host") or ""),
+                    summary=f"Peer({ptype}): {o['entity'][:90]} ({o['host_cnt']}/{o['total_hosts']} hosts)",
+                    semantic_tags=["peer_group_outlier", f"peer_{ptype}"],
+                    provenance_ref="STAGE0_PEER",
+                )
+                if ev not in seen_peer_ev:
+                    seen_peer_ev.add(ev)
+                    peer_seeds.append(
+                        {
+                            "ev_id": ev,
+                            "type": ptype,
+                            "entity": o["entity"][:80],
+                            "hosts": f"{o['host_cnt']}/{o['total_hosts']}",
+                            "host": o.get("sample_host"),
+                        }
+                    )
 
         rita_seeds: list[dict[str, Any]] = []
         for h in rita_res.get("hits", [])[:8]:
@@ -392,7 +479,7 @@ class LangGraphThreatHunter:
                 semantic_tags=["local_scanner", ta] if ta else ["local_scanner"],
                 provenance_ref="STAGE0_SCAN",
             )
-            linux_web_seeds.append({"ev_id": ev, "rule": h.get("rule"), "ta": ta, "snippet": str(h.get("snippet") or "")[:70]})
+            linux_web_seeds.append({"ev_id": ev, "rule": h.get("rule"), "ta": ta, "snippet": str(h.get("snippet") or "")[:75]})
 
         self.fallback_stage0_ids = fb_ids
         self.fallback_stage0_tas = dict(fb_tas)
@@ -404,19 +491,23 @@ class LangGraphThreatHunter:
             "sources": self.sources_count,
             "surfaces": self.available_surfaces,
             "zero_a_rules_mode": self.zero_a_rules,
-            "tier1_seeds": tier1_seeds[:10],
-            "tier2_seeds": tier2_seeds[:8],
+            "pre_confirmed_count": len(preconfirm_evs),
+            "pre_confirmed_tas": sorted(preconfirm_ta_evs.keys()),
+            "tier1_pre_confirmed": tier1_seeds[:12],
+            "tier2_sigma_seeds": tier2_seeds[:8],
             "hijack_lolbas_seeds": hijack_seeds[:10],
-            "peer_outliers": peer_seeds[:8],
+            "winsec_high_signal": winsec_seeds[:10],
+            "peer_outliers": peer_seeds[:12],
             "rita_hits": rita_seeds[:8],
-            "linux_web_hits": linux_web_seeds[:8],
+            "web_linux_zeek_hits": linux_web_seeds[:10],
         }
 
         elapsed = time.monotonic() - t0
         print(
             f"[stage0-lg] scenario={self.scenario_id} elapsed={elapsed:.1f}s zero_a={self.zero_a_rules} "
-            f"t1={len(tier1_dets)} t2={len(tier2_dets)} hijack_lol={len(hijack_seeds)} "
-            f"peer={len(peer_seeds)} rita={len(rita_seeds)} graph_edges={len(self.graph.did_edges)}",
+            f"preconf={len(preconfirm_evs)} t1={len(tier1_dets)} t2={len(tier2_dets)} "
+            f"hijack_lol={len(hijack_seeds)} winsec={len(winsec_seeds)} peer={len(peer_seeds)} "
+            f"rita={len(rita_seeds)} wlz={len(linux_web_seeds)} graph_edges={len(self.graph.did_edges)}",
             file=sys.stderr,
         )
         return {
@@ -490,7 +581,7 @@ class LangGraphThreatHunter:
                 max_tokens=4096,
                 temperature=0.0,
                 role="core_hunter",
-                reasoning_effort="low",
+                reasoning_effort=None,
                 scenario_id=self.scenario_id,
             )
         except BudgetExceededError as exc:
@@ -615,17 +706,16 @@ class LangGraphThreatHunter:
         return "cache_preserving_context"
 
     def node_critic_gate(self, state: HuntState) -> dict[str, Any]:
-        """[Python] Evaluate the 4 dispute triggers for On-Demand Independent Low-Cost Critic."""
+        """[Python] Trigger Flagship Independent Critic on blind scenarios or whenever draft changed/disputed."""
         confirmed = self.evidence_store.list_evidence(status="confirmed", limit=300)
         ta_claims = self.evidence_store.get_ta_claims()
         if not self.enable_critic or not self.llm_client.is_configured or not confirmed:
             return {"critic_triggered": False, "critic_reason": "disabled_or_empty"}
-        if self._budget_remaining() < 0.030 or self._time_remaining() < 25.0:
+        if self._budget_remaining() < 0.080 or self._time_remaining() < 25.0:
             return {"critic_triggered": False, "critic_reason": "budget_or_time_low"}
 
         dids = [e["did"] for e in confirmed]
         iso_rep = self.graph.audit_isolation(dids)
-        # Map isolated dids to ev_ids
         iso_rep["isolated_ev_ids"] = [
             self.evidence_store.resolve_did_to_ev_id(d) or d for d in iso_rep.get("isolated_dids", [])
         ]
@@ -634,15 +724,21 @@ class LangGraphThreatHunter:
         self._last_isolation_report = iso_rep
 
         reasons: list[str] = []
-        if iso_rep.get("isolated_ratio", 0.0) >= 0.20 and len(confirmed) >= 4:
+        # On blind scenarios (no Tier-1 pre-confirmed baseline) ALWAYS run Flagship Precision Critic!
+        if not self.stage0_profile.get("tier1_pre_confirmed"):
+            reasons.append("blind_scenario_precision_audit")
+        if iso_rep.get("isolated_ratio", 0.0) >= 0.15 and len(confirmed) >= 3:
             reasons.append(f"isolated_ratio={iso_rep['isolated_ratio']:.2f}")
-        if len(confirmed) > 40:
+        if len(confirmed) > 35:
             reasons.append(f"high_confirmed_count={len(confirmed)}")
-        if len(ta_claims) >= 5:
+        if len(ta_claims) >= 4:
             reasons.append(f"many_tas={len(ta_claims)}")
         confirmed_hosts = {e["host"] for e in confirmed if e.get("host")}
         if len(self.hosts_list) >= 3 and len(confirmed_hosts) == 1:
             reasons.append("single_host_in_multihost_scenario")
+        # Also trigger if agent added non-Tier1 items on top of Tier-1 baseline
+        if any("tier1_rule" not in (e.get("semantic_tags") or []) for e in confirmed):
+            reasons.append("non_tier1_additions_audit")
 
         triggered = bool(reasons)
         return {"critic_triggered": triggered, "critic_reason": "; ".join(reasons)}
@@ -651,7 +747,7 @@ class LangGraphThreatHunter:
         return "independent_critic" if state.get("critic_triggered") else "build_and_validate"
 
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Zero-history independent low-cost Critic (`deepseek-v4.1-flash`, eff=low)."""
+        """[LLM] Zero-history Flagship Precision Critic (`glm-5.3` low / `hy4` low / `deepseek` none)."""
         msgs = build_independent_critic_messages(
             scenario_id=self.scenario_id,
             evidence_store=self.evidence_store,
@@ -664,10 +760,10 @@ class LangGraphThreatHunter:
             resp = self.llm_client.chat_completion(
                 messages=msgs,
                 tools=patch_tool,
-                max_tokens=4096,
+                max_tokens=6144,
                 temperature=0.0,
                 role="critic",
-                reasoning_effort="low",
+                reasoning_effort=None,
                 scenario_id=self.scenario_id,
             )
         except Exception as exc:

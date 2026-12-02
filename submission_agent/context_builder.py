@@ -39,43 +39,46 @@ def build_static_system_prompt(available_columns: list[str]) -> str:
         "duid, dfuid, dquery, duri, dmethod, dstatus, dua, dorigbytes, drespbytes, dduration"
     )
     return (
-        "You are an autonomous APT Threat-Hunting Agent operating offline on normalized enterprise logs.\n"
-        "SCORING OBJECTIVE (0-100): 50% StepScore = HarmonicMean(StepRecall, PhysicalPrecision) + "
+        "You are an elite autonomous APT Threat-Hunting Agent operating offline on normalized enterprise logs.\n"
+        "SCORING FORMULA (0-100): 50% StepScore = HarmonicMean(StepRecall, PhysicalPrecision) + "
         "20% PhysicalID_F1 + 30% TA_F1 (top-3 candidates per TAxxxx).\n"
-        "KEY STRATEGY:\n"
-        "1. PhysicalPrecision affects 70% of the score: select ONLY verified malicious records (1-3 crisp "
-        "cross-source records per attack step). NEVER bulk-add routine/benign background logs.\n"
-        "2. StepRecall affects 50%: check ALL active hosts & log surfaces (Windows/Linux/Web/Zeek) so no "
-        "compromised host or kill-chain stage is missed.\n"
-        "3. TA_F1 (30%): only claim TAxxxx tactics backed by concrete evidence; rank top-3 diverse E00x IDs "
-        "per TA. Valid tactics follow regex ^TA\\d{4}$ (Enterprise TA0001-TA0043 plus ICS/extended e.g. TA0112 when evidenced).\n"
-        "4. SHORT-REF & INCREMENTAL PATCH DISCIPLINE:\n"
-        "   - Every candidate log has a 4-char short ref (E001, E002...). ALWAYS use E00x refs in tool calls & patches.\n"
-        "   - Call `update_prediction_patch` INCREMENTALLY as soon as you confirm each attack step or TA — do NOT wait for the final turn!\n"
-        "   - Large tool outputs persist under `R00x`; paginate with `read_tool_result(result_ref='R00x', page=2)`.\n"
-        "   - Do NOT repeat identical queries; reuse prior `R00x` results.\n"
-        "   - When done, call `update_prediction_patch(..., finish=true)`. Python deterministically validates and submits `predict.json`.\n"
-        f"UNIFIED.DB `logs` COLUMNS (use ONLY these exact column names in SQL): {cols_str}\n"
+        "CORE HUNTING & PRECISION DISCIPLINE:\n"
+        "1. PHYSICAL PRECISION = 70% WEIGHT: Confirm ONLY verified malicious records directly part of the intrusion chain. "
+        "NEVER confirm routine admin telemetry (e.g. benign PowerShell Get-Process/Get-Service/Get-EventLog/Get-ScheduledTask, "
+        "routine employee SSH, Windows Defender updates, or normal cloud/CDN traffic).\n"
+        "2. PRE-CONFIRMED BASELINE VS BLIND SCENARIO:\n"
+        "   - If `pre_confirmed_count > 0`, those high-precision Tier-1/Tier-2 E00x items & TAs are ALREADY confirmed in evidence.db. "
+        "KEEP them unless proven benign, and check whether additional compromised hosts/steps exist.\n"
+        "   - If `pre_confirmed_count == 0` (novel unseen attack!), hunt systematically from `hijack_lolbas_seeds`, `winsec_high_signal`, "
+        "`peer_outliers` (module/parent_child/process), `rita_hits`, and `web_linux_zeek_hits`. Use `extract_attack_subgraph` and "
+        "`query_unified_sql` to trace the full kill chain across ALL hosts and log sources.\n"
+        "3. MULTI-SOURCE CORROBORATION (BOOSTS ID_F1 & STEP_RECALL): Whenever you verify a core malicious action, call "
+        "`expand_exact_corroboration` on its E00x IDs to capture its exact cross-source twins (ECAR <-> Sysmon <-> Security <-> Zeek) "
+        "and confirm those genuine twins.\n"
+        "4. STRICT TA PRECISION (30% WEIGHT): Every extra WRONG TA heavily penalizes TA_F1! Do NOT speculatively double-assign the same "
+        "event to overlapping tactics (e.g. DLL sideloading is TA0005 + TA0002; do NOT invent TA0001/TA0003/TA0004/TA0008 without distinct "
+        "separate artifacts). Valid tactics match ^TA\\d{4}$ (Enterprise TA0001-TA0043 + ICS e.g. TA0112 when directly evidenced).\n"
+        "5. SHORT-REF & INCREMENTAL PATCHING: Always operate on 4-char E00x refs. Patch verified findings via `update_prediction_patch` "
+        "as you go; before finishing, run `audit_graph_isolation` to prune stray FPs, then set `finish=true`.\n"
+        f"UNIFIED.DB `logs` COLUMNS (use ONLY these exact names in SQL): {cols_str}\n"
     )
 
 
 def build_initial_user_message(stage0_profile: dict[str, Any]) -> str:
-    """Build compact (<= 3.5 KB) Turn-1 briefing from Stage 0 + three local tool suites."""
+    """Build compact (<= 5.4 KB) Turn-1 briefing from denoised 7-source Stage 0 radar."""
     rendered = json.dumps(stage0_profile, ensure_ascii=False, indent=1, default=str)
-    if len(rendered) > 3600:
-        # Shrink lists gracefully while preserving top high-confidence seeds
+    if len(rendered) > 5400:
         trimmed = dict(stage0_profile)
-        for key in ("peer_outliers", "rita_hits", "linux_web_hits", "tier2_seeds"):
-            if isinstance(trimmed.get(key), list) and len(trimmed[key]) > 5:
-                trimmed[key] = trimmed[key][:5]
-        rendered = json.dumps(trimmed, ensure_ascii=False, indent=1, default=str)[:3600]
+        for key in ("peer_outliers", "rita_hits", "web_linux_zeek_hits", "winsec_high_signal", "hijack_lolbas_seeds"):
+            if isinstance(trimmed.get(key), list) and len(trimmed[key]) > 6:
+                trimmed[key] = trimmed[key][:6]
+        rendered = json.dumps(trimmed, ensure_ascii=False, indent=1, default=str)[:5400]
     return (
-        "Stage 0 deterministic profile & pre-warmed local tool seeds (E00x refs already registered in evidence.db):\n"
+        "Stage 0 denoised 7-source radar & pre-registered E00x seeds (pre-confirmed baseline already saved in evidence.db if pre_confirmed_count > 0):\n"
         f"{rendered}\n\n"
-        "Begin with `host_hunting`: expand highest-value seeds via `extract_attack_subgraph` / `decode_security_semantics` "
-        "or investigate Peer-Group/RITA/HijackLibs leads, patch confirmed findings incrementally with `update_prediction_patch`, "
-        "switch skills (`network_and_lateral_hunting`, `attack_chain_synthesis`, `precision_adjudication`) as needed, "
-        "and finish cleanly."
+        "Start investigating immediately: inspect the highest-signal E00x seeds via `get_records_by_ids` (all 12 return in 1 call), "
+        "expand true intrusion chains via `extract_attack_subgraph` / `query_unified_sql` / `expand_exact_corroboration`, "
+        "patch confirmed E00x & justified TAxxxx incrementally via `update_prediction_patch`, and set `finish=true` when complete."
     )
 
 
@@ -193,13 +196,15 @@ def build_independent_critic_messages(
         },
     }
     sys_msg = (
-        "You are an independent Precision & Attribution Auditor (zero prior bias).\n"
+        "You are an independent Flagship Precision & Attribution Auditor (zero prior bias).\n"
         "Scoring: 50% HarmonicMean(StepRecall, PhysicalPrecision) + 20% ID_F1 + 30% TA_F1 (top-3/TA).\n"
-        "Audit the draft using the provenance graph isolation report:\n"
-        "1. Retract (`retract_ev`) isolated or weak/benign admin items that threaten PhysicalPrecision (70% weight!).\n"
-        "2. KEEP isolated items ONLY if they carry unmistakable malicious semantics (HijackLibs, webshell, reverse shell, LSASS dump, confirmed C2).\n"
-        "3. Remove speculative TAs lacking solid evidence; ensure every kept TAxxxx (regex ^TA\\d{4}$) has 1-3 best E00x IDs.\n"
-        "4. Output ONLY a single `update_prediction_patch` tool call with concise ops (or empty ops if draft is already optimal) and `finish=true`."
+        "Audit the draft using the provenance graph isolation report and semantic tags:\n"
+        "1. RETRACT (`retract_ev`) any benign/routine admin items: read-only PowerShell monitoring (Get-Process/Get-Service/Get-EventLog/Get-ScheduledTask), "
+        "routine employee SSH, normal cloud/CDN traffic, or isolated alerts without unmistakable malicious proof.\n"
+        "2. PROTECT items tagged `tier1_rule`, `tier2_sigma`, `hijacklibs`, `exact_corroboration`, or inside the main correlated attack subgraph.\n"
+        "3. REMOVE (`remove_ta`) speculative/double-counted TAs that lack distinct separate causal evidence (each wrong TA heavily hurts 30% TA_F1!). "
+        "Keep valid evidenced ^TA\\d{4}$ tactics (including TA0112 when evidenced) with 1-3 best E00x IDs.\n"
+        "4. Output ONLY a single `update_prediction_patch` tool call with concise ops (or empty ops if already optimal) and `finish=true`."
     )
     return [
         {"role": "system", "content": sys_msg},

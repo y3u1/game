@@ -17,14 +17,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-# Pricing in RMB per 1M tokens: (input_price, output_price)
+# Pricing in RMB per 1M tokens: (input_price, output_price) — official 5-model roster
 MODEL_PRICING_RMB: dict[str, tuple[float, float]] = {
     "hy4-flash": (0.5, 2.0),
     "glm-5.3-flash": (0.8, 2.8),
     "deepseek-v4.1-flash": (2.0, 8.0),
     "hy4": (6.0, 18.0),
     "glm-5.3": (8.0, 28.0),
-    "deepseek-v4-pro": (9.0, 27.0),
 }
 
 # Supported reasoning_effort values per model (README.md §10)
@@ -34,7 +33,6 @@ MODEL_REASONING_VALUES: dict[str, tuple[str, ...]] = {
     "glm-5.3": ("low", "medium", "high", "max"),
     "hy4": ("none", "low", "medium", "high", "max"),
     "hy4-flash": ("low", "medium", "high", "max"),
-    "deepseek-v4-pro": ("low", "high", "max"),
 }
 
 DEFAULT_MODEL_PREFERENCE: tuple[str, ...] = (
@@ -43,37 +41,36 @@ DEFAULT_MODEL_PREFERENCE: tuple[str, ...] = (
     "hy4-flash",
     "hy4",
     "glm-5.3",
-    "deepseek-v4-pro",
 )
 
 # Role-based model routing preferences: (preferred_models_tuple, desired_reasoning_effort)
 ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
     "host_hunter": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
-        "low",
-    ),
-    "net_hunter": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
-        "low",
-    ),
-    "synthesizer": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
-        "low",
-    ),
-    "critic": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3"),
-        "low",
-    ),
-    "core_hunter": (
         ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
+    "net_hunter": (
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
+        "low",
+    ),
+    "synthesizer": (
+        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3"),
+        "none",
+    ),
+    "critic": (
+        ("glm-5.3", "hy4", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash"),
+        "low",
+    ),
+    "core_hunter": (
+        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3"),
+        "none",
+    ),
     "compact_judge": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
     "compactor": (
-        ("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
 }
@@ -223,7 +220,7 @@ class CompetitionLLMClient:
             reasoning_effort if reasoning_effort is not None else env_effort,
         )
         self.budget = budget or BudgetTracker(
-            max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "3.0"))
+            max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "18.5"))
         )
         self.budget_ledger = budget_ledger
         self.timeout_seconds = timeout_seconds
@@ -244,15 +241,6 @@ class CompetitionLLMClient:
             preferred=self.env_override_model,
             preference_order=pref_order,
         )
-        # Allow optional pro critic only when explicitly enabled & budget is comfortable
-        if (
-            role == "critic"
-            and os.environ.get("AGENT_USE_PRO_CRITIC", "0") == "1"
-            and "deepseek-v4-pro" in self.available_models
-            and self.budget.remaining_rmb() > 1.5
-        ):
-            chosen_model = "deepseek-v4-pro"
-            desired_effort = "low"
         effort = resolve_reasoning_effort(chosen_model, desired_effort)
         return chosen_model, effort
 

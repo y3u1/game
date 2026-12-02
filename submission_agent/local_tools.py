@@ -45,7 +45,65 @@ from submission_agent.pivoting import correlate_host_zeek, trace_lateral_movemen
 
 
 KB_DIR = Path(os.environ.get("DATA_KB_DIR", str(Path(__file__).resolve().parent.parent / "data_kb")))
-MAX_TOOL_RETURN_CHARS = 2200
+MAX_TOOL_RETURN_CHARS = 3600
+
+# Well-known major cloud/CDN IP prefixes (de-prioritized in routine RITA/Peer-Group noise)
+_BENIGN_CDN_IP_PREFIXES = (
+    "52.114.", "13.107.", "40.107.", "52.216.", "52.84.", "52.96.",
+    "104.16.", "104.18.", "140.82.", "172.217.", "142.250.", "23.45.",
+    "23.205.", "31.13.", "3.21.", "20.190.", "20.42.", "151.101.",
+)
+
+_BENIGN_DNS_APEX = frozenset(
+    {
+        "amazonaws.com", "microsoft.com", "office.com", "office365.com",
+        "windowsupdate.com", "windows.net", "azure.com", "live.com",
+        "msedge.net", "google.com", "googleapis.com", "gstatic.com",
+        "cloudflare.com", "cloudfront.net", "akadns.net", "akamaiedge.net",
+        "akamai.net", "github.com", "githubusercontent.com", "docker.io",
+        "docker.com", "example.local", "in-addr.arpa", "ip6.arpa",
+    }
+)
+
+_BENIGN_PEER_PATTERNS = (
+    "windows defender\\platform\\",
+    "/tmp/go-build-cache/",
+    "\\zoom\\bin\\zoom.exe",
+    "\\slack\\slack.exe",
+    "\\postman\\",
+    "\\.cargo\\bin\\cargo.exe",
+    "\\temp\\msi_update.exe",
+    "\\temp\\vs_installer",
+    "\\temp\\dotnet-sdk-",
+    "\\appdata\\local\\programs\\microsoft vs code\\",
+    "\\system32\\rasapi32.dll",
+    "\\system32\\winbrand.dll",
+    "\\system32\\msv1_0.dll",
+    "\\system32\\ntdll.dll",
+    "\\system32\\kernel32.dll",
+)
+
+# Read-only PowerShell admin telemetry cmdlets vs high-risk malicious verbs
+_PS_BENIGN_READONLY_RE = re.compile(
+    r"^\s*(?:Get-Process|Get-Service|Get-EventLog|Get-WinEvent|Get-ScheduledTask|Get-WmiObject|"
+    r"Get-CimInstance|Get-Counter|Get-ItemProperty|Get-HotFix|Get-NetTCPConnection|"
+    r"Test-Connection|Get-ChildItem|Get-Date|Get-ComputerInfo|Get-Disk|Get-Volume)\b",
+    re.IGNORECASE,
+)
+_PS_MALICIOUS_INDICATORS_RE = re.compile(
+    r"(?:invoke-expression|\biex\b|downloadstring|downloadfile|webclient|frombase64|net\.sockets|"
+    r"add-mppreference|set-mppreference|disable|bypass|mimikatz|lsass|rundll32|comsvcs|minidump|"
+    r"procdump|reflective|https?://|start-process|new-object|set-itemproperty|schtasks|certutil|"
+    r"reg\s+add|cmd\.exe|cmd\s+/c|powershell|encodedcommand|whoami|nltest|net\s+group|net\s+user)",
+    re.IGNORECASE,
+)
+
+
+def _is_benign_cdn_ip(ip_str: str | None) -> bool:
+    if not ip_str:
+        return True
+    s = ip_str.strip()
+    return any(s.startswith(pfx) for pfx in _BENIGN_CDN_IP_PREFIXES)
 
 _PRIVATE_NETS = (
     ipaddress.ip_network("10.0.0.0/8"),
@@ -222,7 +280,7 @@ def run_peer_group_outliers(
     """
     rows = _query_duckdb_or_sqlite(db_path, sql, tuple(params))
 
-    # Filter out obvious high-prevalence baseline noise when multiple hosts exist,
+    # Filter out obvious high-prevalence baseline & common benign dev/defender noise,
     # and rank suspicious user-writable / external / rare paths higher.
     suspicious_markers = ("\\users\\", "\\downloads\\", "\\temp\\", "\\appdata\\", "\\programdata\\", "/tmp/", "/dev/shm/", "/usr/local/", "adfs")
     scored: list[dict[str, Any]] = []
@@ -230,14 +288,21 @@ def run_peer_group_outliers(
         ent = str(r.get("entity") or "")
         if not ent:
             continue
-        if et == "dst_ip" and _is_rfc1918_internal(ent):
+        ent_low = ent.lower()
+        if any(bp in ent_low for bp in _BENIGN_PEER_PATTERNS):
+            continue
+        if et == "module" and ("\\windows\\system32\\" in ent_low or "\\windows\\syswow64\\" in ent_low or "\\windows\\winsxs\\" in ent_low):
+            continue
+        if et == "dst_ip" and (_is_rfc1918_internal(ent) or _is_benign_cdn_ip(ent)):
+            continue
+        if et == "domain" and _apex_domain(ent) in _BENIGN_DNS_APEX:
             continue
         hcnt = int(r.get("host_cnt") or 1)
         ecnt = int(r.get("event_cnt") or 1)
         prevalence = round(hcnt / max(1, total_hosts), 3)
-        if total_hosts >= 3 and prevalence > 0.5 and not any(m in ent for m in suspicious_markers):
+        if total_hosts >= 3 and prevalence > 0.5 and not any(m in ent_low for m in suspicious_markers):
             continue
-        susp_boost = 2.0 if any(m in ent for m in suspicious_markers) else 0.0
+        susp_boost = 2.0 if any(m in ent_low for m in suspicious_markers) else 0.0
         rarity_score = round((1.0 - prevalence) + (1.0 / (1.0 + math.log1p(ecnt))) + susp_boost, 3)
         scored.append(
             {
@@ -364,7 +429,9 @@ def run_rita_zeek_hunting(
                 "sample_did": r["sample_did"],
             }
             for r in rows
-            if not _is_rfc1918_internal(r.get("ddstip")) and float(r.get("total_dur_s") or 0) >= 60.0
+            if not _is_rfc1918_internal(r.get("ddstip"))
+            and not _is_benign_cdn_ip(r.get("ddstip"))
+            and float(r.get("total_dur_s") or 0) >= 60.0
         ]
         results["long_conn"] = longs[:top_k]
 
@@ -387,7 +454,7 @@ def run_rita_zeek_hunting(
         )
         exfils = []
         for r in rows:
-            if _is_rfc1918_internal(r.get("ddstip")):
+            if _is_rfc1918_internal(r.get("ddstip")) or _is_benign_cdn_ip(r.get("ddstip")):
                 continue
             ob = float(r.get("orig_b") or 0)
             rb = float(r.get("resp_b") or 0)
@@ -430,6 +497,8 @@ def run_rita_zeek_hunting(
             if not q or q.endswith(".arpa") or q.endswith(".local"):
                 continue
             ap = _apex_domain(q)
+            if ap in _BENIGN_DNS_APEX:
+                continue
             apex_subs[ap].add(q)
             apex_cnt[ap] += int(r["cnt"] or 1)
             apex_did.setdefault(ap, str(r["sample_did"]))
@@ -461,7 +530,22 @@ def run_rita_zeek_hunting(
         )
         tls_hits = []
         seen_sig: set[tuple[str, str, str]] = set()
+        _trusted_ca_markers = (
+            "root ca",
+            "root certificate authority",
+            "root r1",
+            "root g2",
+            "certification authority",
+            "digicert",
+            "microsoft rsa root",
+            "google trust services",
+            "amazon root ca",
+            "usertrust",
+        )
         for r in rows:
+            subj_low = str(r.get("dquery") or "").lower()
+            if str(r.get("dsource") or "") == "zeek_x509" and any(m in subj_low for m in _trusted_ca_markers):
+                continue
             sig = (str(r.get("dsource") or ""), str(r.get("ddstip") or ""), str(r.get("dquery") or ""))
             if sig in seen_sig:
                 continue
@@ -489,6 +573,7 @@ def scan_hijack_and_lolbas(
     *,
     scope: str = "all",
     max_hits: int = 40,
+    log_store: ScenarioLogStore | None = None,
 ) -> dict[str, Any]:
     """Low-FP offline scan for DLL sideloading (HijackLibs), LOLBAS, and GTFOBins."""
     conn, cols = _open_sqlite_ro(db_path)
@@ -568,6 +653,7 @@ def scan_hijack_and_lolbas(
                 LIMIT 50000
                 """
             ).fetchall()
+            seen_lol_sig: set[tuple[str, str, str]] = set()
             for r in rows:
                 if len(hits) >= max_hits:
                     break
@@ -594,26 +680,205 @@ def scan_hijack_and_lolbas(
 
                 if matched_entry is not None:
                     cat, item = matched_entry
+                    decoded_preview = ""
+                    # CRITICAL FP FILTER: auto-decode PowerShell -EncodedCommand and suppress pure read-only admin telemetry!
+                    if item["id"] == "LOL-06" and re.search(r"-(?:e|en|enc|encodedcommand)\s+", cmd, re.I):
+                        deob_src = cmd
+                        deob = _deobfuscate_command(deob_src)
+                        b64_steps = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
+                        # If unified.db lowercased dcmd (breaking Base64) or decode failed, fetch original-case command via log_store
+                        if (not b64_steps or cmd == cmd.lower()) and log_store is not None and did in log_store.id_to_loc:
+                            rec_obj = (log_store.get_record(did) or {}).get("record")
+                            raw_txt = json.dumps(rec_obj, ensure_ascii=False, default=str) if isinstance(rec_obj, (dict, list)) else str(rec_obj or "")
+                            m_orig = re.search(r"-(?:e|en|enc|encodedcommand)\s+([A-Za-z0-9+/=]{16,})", raw_txt, re.I)
+                            if m_orig:
+                                deob = _deobfuscate_command(m_orig.group(1))
+                                b64_steps = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
+                        if b64_steps:
+                            decoded_preview = b64_steps[-1]
+                            if _PS_BENIGN_READONLY_RE.search(decoded_preview) and not _PS_MALICIOUS_INDICATORS_RE.search(decoded_preview):
+                                continue
+                    sig = (str(rd.get("dhost") or "").lower(), item["id"], (decoded_preview or cmd)[:100].lower())
+                    if sig in seen_lol_sig:
+                        continue
+                    seen_lol_sig.add(sig)
                     seen_dids.add(did)
+                    hit_obj: dict[str, Any] = {
+                        "category": cat,
+                        "rule_id": item["id"],
+                        "did": did,
+                        "host": rd.get("dhost") or "",
+                        "ts_ms": rd.get("dms"),
+                        "source": rd.get("dsource") or "",
+                        "image": str(rd.get("dimg") or "")[:120],
+                        "cmd": cmd[:200],
+                        "tactics": [item["ta"]],
+                        "technique": item["technique"],
+                        "reason": item["desc"],
+                    }
+                    if decoded_preview:
+                        hit_obj["decoded_cmd"] = decoded_preview[:200]
+                    hits.append(hit_obj)
+    finally:
+        conn.close()
+
+    return {"scope": sc, "total_hits": len(hits), "hits": hits}
+
+
+def scan_windows_security_high_signal(
+    db_path: Path | None,
+    *,
+    max_hits: int = 25,
+) -> dict[str, Any]:
+    """Deterministic high-signal Windows Security / Sysmon scanner for B-board novel attacks.
+
+    Detects:
+    - Sysmon EID 10 LSASS high-risk GrantedAccess masks (TA0006)
+    - Kerberos 4769 weak RC4 (0x17) TGS requests excluding machine accounts (TA0006)
+    - Security 4697 Service Install / 4698 Scheduled Task / 4720 User Create / 1102 Audit Clear
+    - Suspicious cross-host 4624 (LogonType 3/10) or 4648 explicit credential logons
+    """
+    conn, cols = _open_sqlite_ro(db_path)
+    if conn is None or not cols:
+        return {"total_hits": 0, "hits": []}
+
+    sem_kb = _load_kb_json("security_semantics.json")
+    lsass_masks = {k.lower(): v for k, v in sem_kb.get("lsass_access_masks", {}).items() if v.get("risk") in ("high", "critical")}
+    hits: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    try:
+        # 1. Sysmon EID 10 LSASS high-risk memory access
+        if {"did", "deid", "dfile", "dgrantedaccess"}.issubset(cols):
+            rows = conn.execute(
+                """
+                SELECT did, dhost, dms, dsource, dimg, dfile, dgrantedaccess
+                FROM logs
+                WHERE deid = '10' AND LOWER(dfile) LIKE '%lsass.exe' AND dgrantedaccess IS NOT NULL
+                LIMIT 200
+                """
+            ).fetchall()
+            for r in rows:
+                ga = str(r["dgrantedaccess"] or "").lower()
+                if ga not in lsass_masks:
+                    continue
+                img_low = str(r["dimg"] or "").lower()
+                if any(ok in img_low for ok in ("\\windows defender\\", "\\csrss.exe", "\\wininit.exe", "\\svchost.exe", "\\services.exe", "\\wmiprvse.exe", "\\taskmgr.exe", "\\sysmon")):
+                    continue
+                did = str(r["did"])
+                if did not in seen and len(hits) < max_hits:
+                    seen.add(did)
                     hits.append(
                         {
-                            "category": cat,
-                            "rule_id": item["id"],
+                            "category": "lsass_access",
+                            "did": did,
+                            "host": r["dhost"] or "",
+                            "ts_ms": r["dms"],
+                            "source": r["dsource"] or "sysmon",
+                            "tactics": ["TA0006"],
+                            "detail": f"{r['dimg']} -> lsass.exe ({ga}: {lsass_masks[ga]['meaning'][:80]})",
+                        }
+                    )
+
+        # 2. Kerberos 4769 weak encryption (RC4 0x17 Kerberoasting)
+        if {"did", "deid", "dticketenc"}.issubset(cols):
+            sel_svc = "dservice" if "dservice" in cols else "dfile"
+            rows = conn.execute(
+                f"""
+                SELECT did, dhost, dms, duser, {sel_svc} AS svc, dticketenc, dsrcip
+                FROM logs
+                WHERE deid = '4769' AND LOWER(dticketenc) IN ('0x17', '0x18', '0x1', '0x3')
+                LIMIT 200
+                """
+            ).fetchall()
+            _routine_spn_prefixes = ("cifs/", "host/", "ldap/", "http/")
+            user_routine_spns: dict[str, set[str]] = defaultdict(set)
+            routine_rows: list[tuple[str, str, str, dict[str, Any]]] = []
+            seen_krb: set[tuple[str, str]] = set()
+            for r in rows:
+                svc = str(r["svc"] or "")
+                user = str(r["duser"] or "")
+                svc_low = svc.lower()
+                if svc.endswith("$") or svc_low == "krbtgt" or user.endswith("$"):
+                    continue
+                sig = (user.lower(), svc_low)
+                did = str(r["did"])
+                if svc_low.startswith(_routine_spn_prefixes):
+                    user_routine_spns[user.lower()].add(svc_low)
+                    routine_rows.append((user.lower(), svc_low, did, dict(r)))
+                    continue
+                if sig not in seen_krb and did not in seen and len(hits) < max_hits:
+                    seen_krb.add(sig)
+                    seen.add(did)
+                    hits.append(
+                        {
+                            "category": "kerberoasting_rc4",
+                            "did": did,
+                            "host": r["dhost"] or "",
+                            "ts_ms": r["dms"],
+                            "source": "security",
+                            "tactics": ["TA0006"],
+                            "detail": f"4769 RC4({r['dticketenc']}) user={user} svc={svc} src={r['dsrcip']}",
+                        }
+                    )
+            # Only flag routine SPN prefixes if a single user sprays >= 5 distinct SPNs
+            for u_low, svc_low, did, rd in routine_rows:
+                if len(user_routine_spns[u_low]) < 5:
+                    continue
+                sig = (u_low, svc_low)
+                if sig not in seen_krb and did not in seen and len(hits) < max_hits:
+                    seen_krb.add(sig)
+                    seen.add(did)
+                    hits.append(
+                        {
+                            "category": "kerberoasting_rc4_spray",
                             "did": did,
                             "host": rd.get("dhost") or "",
                             "ts_ms": rd.get("dms"),
-                            "source": rd.get("dsource") or "",
-                            "image": str(rd.get("dimg") or "")[:120],
-                            "cmd": cmd[:200],
-                            "tactics": [item["ta"]],
-                            "technique": item["technique"],
-                            "reason": item["desc"],
+                            "source": "security",
+                            "tactics": ["TA0006"],
+                            "detail": f"4769 RC4({rd.get('dticketenc')}) spray user={rd.get('duser')} svc={rd.get('svc')} ({len(user_routine_spns[u_low])} SPNs)",
+                        }
+                    )
+
+        # 3. Persistence & Anti-Forensics Security Event IDs (4697, 4698, 4720, 1102)
+        if {"did", "deid"}.issubset(cols):
+            sel = [c for c in ("did", "dhost", "dms", "deid", "duser", "dimg", "dfile", "dcmd") if c in cols]
+            rows = conn.execute(
+                f"SELECT {', '.join(sel)} FROM logs WHERE deid IN ('4697', '4698', '4720', '1102') LIMIT 60"
+            ).fetchall()
+            eid_meta = {
+                "4697": ("service_install", ["TA0003"]),
+                "4698": ("sched_task_create", ["TA0003"]),
+                "4720": ("user_account_create", ["TA0003"]),
+                "1102": ("audit_log_cleared", ["TA0005"]),
+            }
+            seen_sec_sig: set[tuple[str, str, str]] = set()
+            for r in rows:
+                rd = dict(r)
+                eid = str(rd.get("deid") or "")
+                cat, tas = eid_meta[eid]
+                detail = f"EID {eid} user={rd.get('duser')} target={rd.get('dfile') or rd.get('dimg') or ''} {str(rd.get('dcmd') or '')[:80]}".strip()
+                sig = (str(rd.get("dhost") or ""), eid, str(rd.get("dfile") or rd.get("dimg") or "")[:60])
+                did = str(rd["did"])
+                if sig not in seen_sec_sig and did not in seen and len(hits) < max_hits:
+                    seen_sec_sig.add(sig)
+                    seen.add(did)
+                    hits.append(
+                        {
+                            "category": cat,
+                            "did": did,
+                            "host": rd.get("dhost") or "",
+                            "ts_ms": rd.get("dms"),
+                            "source": "security",
+                            "tactics": tas,
+                            "detail": detail[:150],
                         }
                     )
     finally:
         conn.close()
 
-    return {"scope": sc, "total_hits": len(hits), "hits": hits}
+    return {"total_hits": len(hits), "hits": hits}
 
 
 def _deobfuscate_command(text: str) -> dict[str, Any]:
@@ -939,13 +1204,18 @@ class ProvenanceGraph:
             collected_dids[s] = {"did": s, "hop": 0, "host": host, "dms": dms, "source": src, "kind": kind, "summary": summ}
 
         # Avoid exploding through ultra-high-degree hub nodes (e.g. generic svchost / SYSTEM)
-        MAX_HUB_DEGREE = 150
+        # AND avoid jumping across broad `user:` nodes that pull unrelated routine SSH/admin sessions!
+        MAX_HUB_DEGREE = 120
 
         while q and len(collected_dids) < max_edges:
             node, hop = q.popleft()
             if hop >= max_hops:
                 continue
             neighbors = self.adj.get(node, [])
+            if node.startswith("user:") and (hop > 0 or len(neighbors) > 12):
+                continue
+            if node.startswith("host:") and hop > 0:
+                continue
             if len(neighbors) > MAX_HUB_DEGREE and hop > 0:
                 continue
             for nxt, did, dms, src, kind in neighbors:
@@ -1242,6 +1512,20 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "expand_exact_corroboration",
+                "description": "For verified malicious E00x IDs, pull exact cross-source twins (same process key or same host+image/file within +-3s across ECAR/Sysmon/Security, or exact 5-tuple/UID/FUID in Zeek within +-5s) to maximize ID_F1 & StepRecall with minimal FP risk.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "ids": {"type": "array", "items": {"type": "string"}, "description": "Verified malicious E00x IDs (<=12)."},
+                    },
+                    "required": ["ids"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "switch_skill",
                 "description": "Load on-demand analytical guidance for a specific hunting phase without resetting context cache.",
                 "parameters": {
@@ -1475,7 +1759,11 @@ class LocalToolExecutor:
             total_rows = len(hits)
             summary = {"mode": full_payload.get("mode"), "total_hits": total_rows, "hits": hits[:10]}
         elif tool_name == "scan_hijack_and_lolbas":
-            full_payload = scan_hijack_and_lolbas(self.db_path, scope=str(args.get("scope") or "all"))
+            full_payload = scan_hijack_and_lolbas(
+                self.db_path,
+                scope=str(args.get("scope") or "all"),
+                log_store=self.log_store,
+            )
             hits = full_payload.get("hits", [])
             for h in hits:
                 h["ev_id"] = self._register_and_tag(
@@ -1578,6 +1866,8 @@ class LocalToolExecutor:
                     for c in full_payload.get("components", [])[:6]
                 ],
             }
+        elif tool_name == "expand_exact_corroboration":
+            full_payload, summary, total_rows = self._exec_exact_corroboration(args)
         elif tool_name == "lookup_tactic_guidance":
             full_payload = lookup_tactic_guidance(str(args.get("query") or ""))
             total_rows = len(full_payload)
@@ -1674,23 +1964,166 @@ class LocalToolExecutor:
         }
         return full, summ, len(rows)
 
+    def _exec_exact_corroboration(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
+        """Pull exact cross-source twins for verified malicious IDs (high precision, zero user-hub leakage)."""
+        dids = self._resolve_ids([str(x) for x in (args.get("ids") or [])[:12]])
+        conn, cols = _open_sqlite_ro(self.db_path)
+        if conn is None or not dids:
+            empty = {"twins": [], "count": 0}
+            return empty, empty, 0
+
+        sel = [c for c in ("did", "dhost", "dms", "dsource", "dkind", "dkey", "dproc", "dimg", "dfile", "dcmd", "dsrcip", "ddstip", "ddport", "duid", "dfuid", "dquery") if c in cols]
+        twins: dict[str, dict[str, Any]] = {}
+        try:
+            ph = ",".join("?" for _ in dids)
+            seeds = [dict(r) for r in conn.execute(f"SELECT {', '.join(sel)} FROM logs WHERE did IN ({ph})", dids).fetchall()]
+            for sd in seeds:
+                sd_did = str(sd["did"])
+                host = sd.get("dhost")
+                dms = sd.get("dms")
+                dkey = sd.get("dkey")
+                dimg = sd.get("dimg")
+                dfile = sd.get("dfile")
+                ddstip = sd.get("ddstip")
+                ddport = sd.get("ddport")
+                duid = sd.get("duid")
+                dfuid = sd.get("dfuid")
+
+                def _add(rows: list[sqlite3.Row], match_type: str) -> None:
+                    for rr in rows:
+                        rd = {k: v for k, v in dict(rr).items() if v is not None and v != ""}
+                        tdid = str(rd.get("did") or "")
+                        if not tdid or tdid == sd_did or tdid in twins or len(twins) >= 60:
+                            continue
+                        ev_id = self._register_and_tag(
+                            tdid,
+                            host=str(rd.get("dhost") or ""),
+                            ts_ms=rd.get("dms") if isinstance(rd.get("dms"), int) else None,
+                            source=str(rd.get("dsource") or ""),
+                            kind=str(rd.get("dkind") or ""),
+                            summary=f"{rd.get('dsource')}/{rd.get('dkind')} {rd.get('dimg') or rd.get('dfile') or rd.get('ddstip') or ''}"[:110],
+                            tags=["exact_corroboration", match_type],
+                        )
+                        twins[tdid] = {
+                            "ev_id": ev_id,
+                            "match": match_type,
+                            "host": rd.get("dhost", ""),
+                            "src": rd.get("dsource", ""),
+                            "kind": rd.get("dkind", ""),
+                            "detail": (rd.get("dfile") or rd.get("dcmd") or rd.get("dimg") or rd.get("dquery") or f"{rd.get('ddstip')}:{rd.get('ddport')}")[:90],
+                        }
+
+                # 1. Same process key (dkey) — exact Sysmon/Security/ECAR lifecycle twin
+                if dkey and "dkey" in cols:
+                    _add(
+                        conn.execute(
+                            f"SELECT {', '.join(sel)} FROM logs WHERE dkey = ? AND dkind != 'stop' ORDER BY dms LIMIT 15",
+                            (dkey,),
+                        ).fetchall(),
+                        "same_dkey",
+                    )
+                # 2. Same host + exact file/module path within +-3s across sources
+                if host and dfile and isinstance(dms, int) and {"dhost", "dfile", "dms"}.issubset(cols):
+                    _add(
+                        conn.execute(
+                            f"SELECT {', '.join(sel)} FROM logs WHERE dhost = ? AND LOWER(dfile) = LOWER(?) AND dms BETWEEN ? AND ? LIMIT 12",
+                            (host, dfile, dms - 3000, dms + 3000),
+                        ).fetchall(),
+                        "same_file_3s",
+                    )
+                # 3. Same host + exact image within +-3s across sources (e.g. ECAR <-> Sysmon <-> Security 4688)
+                if host and dimg and isinstance(dms, int) and {"dhost", "dimg", "dms"}.issubset(cols):
+                    _add(
+                        conn.execute(
+                            f"SELECT {', '.join(sel)} FROM logs WHERE dhost = ? AND LOWER(dimg) = LOWER(?) AND dms BETWEEN ? AND ? AND dkind IN ('start', 'load', 'write', 'connect', 'regset') LIMIT 12",
+                            (host, dimg, dms - 3000, dms + 3000),
+                        ).fetchall(),
+                        "same_img_3s",
+                    )
+                # 4. Exact network 3-tuple (ddstip, ddport) within +-5s bridging Host <-> Zeek!
+                if ddstip and ddport and isinstance(dms, int) and {"ddstip", "ddport", "dms"}.issubset(cols):
+                    _add(
+                        conn.execute(
+                            f"SELECT {', '.join(sel)} FROM logs WHERE ddstip = ? AND ddport = ? AND dms BETWEEN ? AND ? LIMIT 15",
+                            (ddstip, ddport, dms - 5000, dms + 5000),
+                        ).fetchall(),
+                        "same_flow_5s",
+                    )
+                # 5. Exact Zeek UID / FUID links (conn <-> ssl <-> x509 <-> files <-> pe)
+                if duid and "duid" in cols:
+                    q_uid = f"SELECT {', '.join(sel)} FROM logs WHERE duid = ?" + (" OR instr(COALESCE(dconnuids,''), ?) > 0" if "dconnuids" in cols else "") + " LIMIT 15"
+                    p_uid = (duid, f"|{duid}|") if "dconnuids" in cols else (duid,)
+                    _add(conn.execute(q_uid, p_uid).fetchall(), "zeek_uid")
+                if dfuid and "dfuid" in cols:
+                    _add(conn.execute(f"SELECT {', '.join(sel)} FROM logs WHERE dfuid = ? LIMIT 15", (dfuid,)).fetchall(), "zeek_fuid")
+        finally:
+            conn.close()
+
+        twin_list = list(twins.values())
+        full = {"twins": twin_list, "count": len(twin_list)}
+        summ = {"count": len(twin_list), "twins": twin_list[:18]}
+        return full, summ, len(twin_list)
+
     def _exec_get_records(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
+        """Return compact structured digests for ALL <=12 requested IDs in ONE response (no paging waste!)."""
         refs = (args.get("ids") or [])[:12]
         dids = self._resolve_ids([str(x) for x in refs])
+
+        # First pull normalized fields from unified.db (compact & information-dense!)
+        norm_by_did: dict[str, dict[str, Any]] = {}
+        conn, cols = _open_sqlite_ro(self.db_path)
+        if conn is not None and dids:
+            sel = [
+                c
+                for c in (
+                    "did", "dhost", "dms", "dsource", "dkind", "deid", "dimg", "dparent",
+                    "dcmd", "dfile", "duser", "dlogontype", "dsrcip", "ddstip", "ddport",
+                    "dquery", "duri", "dstatus", "dgrantedaccess", "dticketenc", "dorigbytes", "drespbytes",
+                )
+                if c in cols
+            ]
+            try:
+                ph = ",".join("?" for _ in dids)
+                for r in conn.execute(f"SELECT {', '.join(sel)} FROM logs WHERE did IN ({ph})", dids).fetchall():
+                    rd = {k: v for k, v in dict(r).items() if v is not None and v != ""}
+                    if rd.get("did"):
+                        norm_by_did[str(rd["did"])] = rd
+            finally:
+                conn.close()
+
         records: list[dict[str, Any]] = []
+        full_records: list[dict[str, Any]] = []
         for did in dids:
             rec = self.log_store.get_record(did) or {}
             ev_id = self.evidence_store.resolve_did_to_ev_id(did) or self._register_and_tag(did)
             raw_obj = rec.get("record") if rec.get("record") is not None else rec.get("content", "")
             raw_txt = json.dumps(raw_obj, ensure_ascii=False, default=str) if isinstance(raw_obj, (dict, list)) else str(raw_obj)
-            records.append(
+            full_records.append(
                 {
                     "ev_id": ev_id,
                     "filepath": rec.get("filepath"),
                     "linenumber": rec.get("linenumber"),
-                    "content": raw_txt[:600],
+                    "content": raw_txt[:900],
                 }
             )
-        full = {"records": records}
-        summ = {"count": len(records), "records": records[:6]}
+            nd = norm_by_did.get(did)
+            if nd:
+                digest: dict[str, Any] = {"ev_id": ev_id}
+                for k, v in nd.items():
+                    if k == "did":
+                        continue
+                    digest[k] = str(v)[:140] if isinstance(v, str) else v
+                # Auto-attach decoded Base64 command if present
+                cmd_val = str(nd.get("dcmd") or "")
+                if re.search(r"-(?:e|en|enc|encodedcommand)\s+", cmd_val, re.I):
+                    deob = _deobfuscate_command(cmd_val)
+                    b64s = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
+                    if b64s:
+                        digest["decoded_cmd"] = b64s[-1][:140]
+                records.append(digest)
+            else:
+                records.append({"ev_id": ev_id, "filepath": rec.get("filepath"), "content": raw_txt[:220]})
+
+        full = {"records": full_records}
+        summ = {"count": len(records), "records": records}
         return full, summ, len(records)
