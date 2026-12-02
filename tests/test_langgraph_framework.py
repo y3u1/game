@@ -335,6 +335,19 @@ class TestLangGraphFramework(unittest.TestCase):
             # Turn 3: finish_requested=True -> triggers Critic-on-Demand (because pr-0004 is isolated >=20%!)
             # Turn 4 (Critic): retracts isolated FP pr-0004!
             scripted = [
+                # Role 1 (triage_scout): submits triage brief locking anchors
+                _make_mock_response(
+                    finish_reason="tool_calls",
+                    tool_calls=[
+                        ("t1", "submit_triage_brief", {
+                            "anchor_ev_ids": ["pr-0001", "pr-0002"],
+                            "suspected_hosts": ["WKS-01"],
+                            "attack_hypothesis": "DLL sideloading followed by C2",
+                            "tier1_clean_only": False,
+                        })
+                    ],
+                ),
+                # Role 2 (chain_investigator): Turn 1 confirms + Turn 2 length truncation + Turn 3 finish
                 _make_mock_response(
                     finish_reason="tool_calls",
                     tool_calls=[
@@ -342,8 +355,6 @@ class TestLangGraphFramework(unittest.TestCase):
                         ("c2", "update_prediction_patch", {
                             "ops": [
                                 {"op": "confirm_ev", "ev_ids": ["pr-0001", "pr-0002", "pr-0003", "pr-0006", "pr-0004"], "step": "S1", "reason": "initial"},
-                                {"op": "set_ta", "ta": "TA0005", "top_ev_ids": ["pr-0002"], "reason": "DLL sideload"},
-                                {"op": "set_ta", "ta": "TA0011", "top_ev_ids": ["pr-0003", "pr-0006"], "reason": "C2"},
                             ]
                         }),
                     ],
@@ -358,7 +369,7 @@ class TestLangGraphFramework(unittest.TestCase):
                     finish_reason="tool_calls",
                     tool_calls=[("c4", "get_records_by_ids", {"ids": ["pr-0004"]})],
                 ),
-                # Independent Tool-Enabled Adjudicator Turn 2: retracts isolated benign svchost pr-0004
+                # Role 3 (precision_auditor) Turn 2: retracts isolated benign svchost pr-0004
                 _make_mock_response(
                     finish_reason="tool_calls",
                     tool_calls=[
@@ -368,8 +379,23 @@ class TestLangGraphFramework(unittest.TestCase):
                         })
                     ],
                 ),
+                # Role 4 (tactic_mapper): sets TA0005 & TA0011, and tries a disallowed confirm_ev(pr-0004) which MUST be blocked!
+                _make_mock_response(
+                    finish_reason="tool_calls",
+                    tool_calls=[
+                        ("tm1", "update_prediction_patch", {
+                            "ops": [
+                                {"op": "confirm_ev", "ev_ids": ["pr-0004"], "reason": "disallowed mutation"},
+                                {"op": "set_ta", "ta": "TA0005", "top_ev_ids": ["pr-0002"], "reason": "DLL sideload"},
+                                {"op": "set_ta", "ta": "TA0011", "top_ev_ids": ["pr-0003", "pr-0006"], "reason": "C2"},
+                            ],
+                            "finish": True,
+                        })
+                    ],
+                ),
             ]
             seen_prefixes: list[list[dict[str, Any]]] = []
+            seen_roles: list[str] = []
 
             class MockLLM(CompetitionLLMClient):
                 @property
@@ -377,7 +403,9 @@ class TestLangGraphFramework(unittest.TestCase):
                     return True
 
                 def chat_completion(self, **kwargs: Any) -> Any:
-                    if kwargs.get("role") == "core_hunter":
+                    role = str(kwargs.get("role") or "")
+                    seen_roles.append(role)
+                    if role == "chain_investigator":
                         seen_prefixes.append(list(kwargs["messages"]))
                     resp = scripted.pop(0)
                     # Record into real ledger via reserve+settle
@@ -409,7 +437,8 @@ class TestLangGraphFramework(unittest.TestCase):
             )
             pred = hunter.run()
 
-            # 1. Verify Append-Only Prefix Cache immutability across core_hunter turns!
+            # 1. Verify all 4 specialist roles executed & Prefix Cache stayed immutable across chain_investigator turns!
+            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator", "chain_investigator", "chain_investigator", "precision_auditor", "precision_auditor", "tactic_mapper"])
             self.assertGreaterEqual(len(seen_prefixes), 2)
             self.assertEqual(seen_prefixes[0][0], seen_prefixes[1][0])
             self.assertEqual(seen_prefixes[0][1], seen_prefixes[1][1])
@@ -428,9 +457,19 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("core_hunter"), ("glm-5.3-flash", "low"))
-        self.assertEqual(c.resolve_for_role("critic"), ("glm-5.3-flash", "low"))
-        from submission_agent.local_tools import get_adjudicator_tool_schemas
+        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "low"))
+        from submission_agent.local_tools import (
+            get_adjudicator_tool_schemas,
+            get_chain_investigator_tool_schemas,
+            get_tactic_mapper_tool_schemas,
+            get_triage_scout_tool_schemas,
+        )
+        self.assertEqual({t["function"]["name"] for t in get_triage_scout_tool_schemas()}, {"get_records_by_ids", "sweep_hypothesis_rules", "submit_triage_brief"})
+        self.assertEqual(len(get_chain_investigator_tool_schemas()), 9)
+        self.assertEqual({t["function"]["name"] for t in get_tactic_mapper_tool_schemas()}, {"get_records_by_ids", "lookup_tactic_guidance", "update_prediction_patch"})
         adj_names = {t["function"]["name"] for t in get_adjudicator_tool_schemas()}
         self.assertEqual(adj_names, {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"})
         c_glm53 = calculate_call_cost_rmb("glm-5.3", prompt_tokens=2382, cached_tokens=512, completion_tokens=369)

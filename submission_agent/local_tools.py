@@ -1845,9 +1845,103 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
 
 
 def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 5-tool subset for Stage 2 Tool-Enabled Flagship Adjudicator."""
+    """Focused 5-tool subset for Stage 3 Precision Auditor."""
     keep = {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"}
     return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
+
+
+def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
+    """Focused 3-tool subset for Stage 1 Triage Scout."""
+    keep = {"get_records_by_ids", "sweep_hypothesis_rules"}
+    tools = [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
+    tools.append(
+        {
+            "type": "function",
+            "function": {
+                "name": "submit_triage_brief",
+                "description": "Lock verified anchor E00x IDs, suspected hosts, and attack hypothesis to hand off to Chain Investigator (or set tier1_clean_only=true if Tier-1 baseline is already complete).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "anchor_ev_ids": {"type": "array", "items": {"type": "string"}, "description": "Top verified malicious E00x anchor IDs (1-8)."},
+                        "suspected_hosts": {"type": "array", "items": {"type": "string"}},
+                        "attack_hypothesis": {"type": "string", "description": "1-2 sentence attack chain hypothesis."},
+                        "tier1_clean_only": {"type": "boolean", "default": False, "description": "True ONLY if pre_confirmed_count > 0 and no unlinked compromise exists."},
+                        "background_noise_notes": {"type": "string"},
+                    },
+                    "required": ["anchor_ev_ids", "attack_hypothesis"],
+                },
+            },
+        }
+    )
+    return tools
+
+
+def get_chain_investigator_tool_schemas() -> list[dict[str, Any]]:
+    """Focused 9-tool subset for Stage 2 Chain Investigator (excludes audit_graph_isolation)."""
+    keep = {
+        "extract_attack_subgraph",
+        "expand_exact_corroboration",
+        "get_records_by_ids",
+        "sweep_hypothesis_rules",
+        "decode_security_semantics",
+        "shortest_path_between_iocs",
+        "query_unified_sql",
+        "read_tool_result",
+        "update_prediction_patch",
+    }
+    return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
+
+
+def get_tactic_mapper_tool_schemas() -> list[dict[str, Any]]:
+    """Focused 3-tool subset for Stage 4 ATT&CK Tactic Mapper (strictly TA-scoped)."""
+    base = [t for t in get_fixed_tool_schemas() if t["function"]["name"] == "get_records_by_ids"]
+    base.append(
+        {
+            "type": "function",
+            "function": {
+                "name": "lookup_tactic_guidance",
+                "description": "Look up ATT&CK TAxxxx definitions and disambiguation rules.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "Tactic ID (e.g. TA0005) or behavior keyword."},
+                    },
+                    "required": ["query"],
+                },
+            },
+        }
+    )
+    base.append(
+        {
+            "type": "function",
+            "function": {
+                "name": "update_prediction_patch",
+                "description": "Set or remove ATT&CK TAxxxx top-3 E00x mappings ONLY (set_ta / remove_ta). Set finish=true when done.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "ops": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "op": {"type": "string", "enum": ["set_ta", "remove_ta"]},
+                                    "ta": {"type": "string"},
+                                    "top_ev_ids": {"type": "array", "items": {"type": "string"}},
+                                    "reason": {"type": "string"},
+                                },
+                                "required": ["op", "ta"],
+                            },
+                        },
+                        "finish": {"type": "boolean", "default": False},
+                    },
+                    "required": ["ops"],
+                },
+            },
+        }
+    )
+    return base
 
 
 class LocalToolExecutor:

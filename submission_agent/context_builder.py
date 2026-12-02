@@ -255,3 +255,123 @@ def build_independent_critic_messages(
         {"role": "system", "content": sys_msg},
         {"role": "user", "content": user_json},
     ]
+
+
+def build_triage_scout_messages(stage0_profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """Role 1: Triage Scout (<= 2 turns, 3 tools) — filter Stage 0 noise and lock true anchors."""
+    sys_msg = (
+        "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (finish in <= 2 turns).\n"
+        "Your ONLY job is to triage Stage 0 signals, ignore fleet-wide background noise, verify 1-8 true malicious anchor E00x IDs "
+        "via `get_records_by_ids` or `sweep_hypothesis_rules`, and call `submit_triage_brief`.\n"
+        "RULES:\n"
+        "- If `pre_confirmed_count > 0` and all suspicious leads are already covered by `tier1_pre_confirmed` (no unlinked compromised host/C2/DLL sideloading), "
+        "set `tier1_clean_only=true` and pass the Tier-1 E00x anchors.\n"
+        "- If `pre_confirmed_count == 0` (unseen blind attack!), inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
+        "`web_linux_zeek_hits`, and `soc_hunting_dossier`, verify the strongest leads, and hand off `anchor_ev_ids`, `suspected_hosts`, and `attack_hypothesis`.\n"
+        "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors."
+    )
+    return [
+        {"role": "system", "content": sys_msg},
+        {"role": "user", "content": build_initial_user_message(stage0_profile)},
+    ]
+
+
+def build_chain_investigator_system_prompt(available_columns: list[str]) -> str:
+    """Role 2: Chain Investigator — maximize StepRecall & ID Recall around Triage anchors."""
+    cols_str = ", ".join(sorted(available_columns)) if available_columns else (
+        "did, dsource, dkind, dhost, dms, dkey, dproc, dparentproc, dimg, dparent, dcmd, "
+        "dfile, duser, dlogon, dlogontype, dsrcip, ddstip, dsport, ddport, dprotocol, "
+        "duid, dfuid, dquery, duri, dmethod, dstatus, dua, dorigbytes, drespbytes, dduration"
+    )
+    return (
+        "You are Stage-2 Chain Investigator in a 4-role APT Threat-Hunting pipeline.\n"
+        "Your ONLY job is to expand full causal intrusion chains & cross-source twins around the Triage Scout anchors "
+        "and record confirmed malicious E00x IDs + chronological attack steps via `update_prediction_patch`.\n"
+        "(Precision Auditor & Tactic Mapper will run after you, so focus on accurate causal chaining and cross-source corroboration!)\n"
+        "DISCIPLINE:\n"
+        "1. GRAPH & CORROBORATION FIRST: Call `extract_attack_subgraph` on `anchor_ev_ids` and `expand_exact_corroboration` on verified malicious E00x IDs "
+        "to pull exact cross-source twins (ECAR <-> Sysmon <-> Security <-> Zeek). Never loop raw SQL OFFSET pages.\n"
+        "2. PROTECT TIER-1 LIFECYCLE: If `pre_confirmed_count > 0`, NEVER retract Tier-1 `process_stop`/lifecycle records.\n"
+        "3. INCREMENTAL PATCHING: Confirm verified malicious E00x IDs + add chronological steps (`add_step`) using short E00x refs, then set `finish=true`.\n"
+        f"UNIFIED.DB `logs` COLUMNS: {cols_str}\n"
+    )
+
+
+def build_chain_investigator_initial_message(
+    stage0_profile: dict[str, Any],
+    triage_brief: dict[str, Any],
+) -> str:
+    """Compact Turn-0 briefing for Chain Investigator combining Triage Brief + Stage 0 profile."""
+    brief_block = json.dumps(triage_brief or {}, ensure_ascii=False, separators=(",", ":"), default=str)[:1400]
+    return (
+        f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n\n"
+        f"{build_initial_user_message(stage0_profile)}\n"
+        "Expand the attack chain from `anchor_ev_ids` using `extract_attack_subgraph` and `expand_exact_corroboration`, "
+        "confirm verified malicious E00x IDs and `add_step` via `update_prediction_patch`, and set `finish=true`."
+    )
+
+
+def build_precision_auditor_messages(
+    *,
+    scenario_id: str,
+    evidence_store: EvidenceStore,
+    isolation_report: dict[str, Any],
+    hosts_profile: list[str],
+    sources_profile: dict[str, int],
+    dossier: dict[str, Any] | None = None,
+    tier1_ev_ids: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Role 3: Precision Auditor (<= 2 turns, zero prior chat baggage) — prune FPs & recover missed twins."""
+    return build_independent_critic_messages(
+        scenario_id=scenario_id,
+        evidence_store=evidence_store,
+        isolation_report=isolation_report,
+        hosts_profile=hosts_profile,
+        sources_profile=sources_profile,
+        dossier=dossier,
+        tier1_ev_ids=tier1_ev_ids,
+    )
+
+
+def build_tactic_mapper_messages(
+    *,
+    scenario_id: str,
+    evidence_store: EvidenceStore,
+    tier1_tas: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Role 4: ATT&CK Tactic Mapper (<= 2 turns, ~1.5k-2.5k tokens) — dedicated 30% TA_F1 optimization."""
+    confirmed = evidence_store.list_evidence(status="confirmed", limit=45)
+    compact_ev = [
+        {
+            "ev_id": e["ev_id"],
+            "host": e.get("host") or "",
+            "src": e.get("source") or "",
+            "kind": e.get("kind") or "",
+            "sum": str(e.get("summary") or "")[:120],
+        }
+        for e in confirmed
+    ]
+    steps = evidence_store.get_attack_steps()
+    ta_claims = evidence_store.get_ta_claims()
+    payload = {
+        "scenario": scenario_id,
+        "tier1_protected_tas": list(tier1_tas or []),
+        "confirmed_evidence": compact_ev,
+        "attack_steps": [{"step": s["step_name"], "title": s["title"], "ev_ids": s["ev_ids"][:6]} for s in steps[:12]],
+        "current_ta_claims": {k: v.get("top_ev_ids", []) for k, v in sorted(ta_claims.items())},
+    }
+    sys_msg = (
+        "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 2 turns.\n"
+        "You have 3 tools: `lookup_tactic_guidance`, `get_records_by_ids`, and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
+        "RULES:\n"
+        "1. STRICT PRECISION: Every extra WRONG TA heavily penalizes TA_F1! `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"
+        "2. PROTECT TIER-1 TAs: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence.\n"
+        "3. TOP-3 REPRESENTATIVE ANCHORS: For each genuinely evidenced `^TA\\d{4}$` (including ICS e.g. `TA0112` when evidenced), "
+        "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
+        "4. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
+    )
+    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)[:7000]
+    return [
+        {"role": "system", "content": sys_msg},
+        {"role": "user", "content": user_json},
+    ]

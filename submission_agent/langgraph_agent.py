@@ -35,9 +35,14 @@ from typing import Any, TypedDict
 
 from submission_agent.budget_ledger import BudgetLedger
 from submission_agent.context_builder import (
+    build_chain_investigator_initial_message,
+    build_chain_investigator_system_prompt,
     build_independent_critic_messages,
     build_initial_user_message,
+    build_precision_auditor_messages,
     build_static_system_prompt,
+    build_tactic_mapper_messages,
+    build_triage_scout_messages,
     maybe_reset_epoch,
     validate_tool_message_pairing,
 )
@@ -53,7 +58,10 @@ from submission_agent.local_tools import (
     ProvenanceGraph,
     build_soc_hunting_dossier,
     get_adjudicator_tool_schemas,
+    get_chain_investigator_tool_schemas,
     get_fixed_tool_schemas,
+    get_tactic_mapper_tool_schemas,
+    get_triage_scout_tool_schemas,
     run_peer_group_outliers,
     run_rita_zeek_hunting,
     scan_hijack_and_lolbas,
@@ -85,9 +93,13 @@ class HuntState(TypedDict, total=False):
     # Pending assistant response / tool calls from last LLM call
     last_finish_reason: str
     pending_tool_calls: list[dict[str, Any]]
+    triage_brief: dict[str, Any]
+    skip_investigation: bool
     critic_triggered: bool
     critic_reason: str
     pending_critic_ops: list[dict[str, Any]]
+    tactic_triggered: bool
+    pending_tactic_ops: list[dict[str, Any]]
     # Final output metadata
     prediction: dict[str, Any]
     validation_report: dict[str, Any]
@@ -193,6 +205,7 @@ class LangGraphThreatHunter:
         self.fallback_stage0_ids: list[str] = []
         self.fallback_stage0_tas: dict[str, list[str]] = {}
         self.fixed_tools = get_fixed_tool_schemas()
+        self.investigator_tools = get_chain_investigator_tool_schemas()
         self._last_isolation_report: dict[str, Any] = {}
         self._tier1_ev_ids: list[str] = []
         self._tier1_tas: list[str] = []
@@ -526,7 +539,7 @@ class LangGraphThreatHunter:
         self.fallback_stage0_tas = dict(fb_tas)
         self._tier1_ev_ids = list(preconfirm_evs)
         self._tier1_tas = sorted(preconfirm_ta_evs.keys())
-        self.system_prompt = build_static_system_prompt(self.available_columns)
+        self.system_prompt = build_chain_investigator_system_prompt(self.available_columns)
         self.stage0_profile = {
             "scenario": self.scenario_id,
             "total_indexed_records": len(self.log_store.id_to_loc),
@@ -566,19 +579,97 @@ class LangGraphThreatHunter:
             "done_reason": "",
             "messages": [],
             "pending_tool_calls": [],
+            "triage_brief": {},
+            "skip_investigation": False,
             "critic_triggered": False,
+            "tactic_triggered": False,
+            "pending_tactic_ops": [],
         }
 
     def route_after_stage0(self, state: HuntState) -> str:
-        """[Python] Decide whether to enter LLM hunting or fall back deterministically."""
+        """[Python] Decide whether to enter 4-role LLM hunting or fall back deterministically."""
         if not self.llm_client.is_configured:
             return "build_and_validate"
         if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
             return "build_and_validate"
-        return "cache_preserving_context"
+        return "triage_scout"
+
+    def node_triage_scout(self, state: HuntState) -> dict[str, Any]:
+        """[LLM] Role 1: Triage Scout (glm-5.3-flash, low, <= 2 turns, 3 tools)."""
+        assert self.executor is not None
+        msgs = build_triage_scout_messages(self.stage0_profile)
+        triage_tools = get_triage_scout_tool_schemas()
+        brief: dict[str, Any] = {}
+
+        for t_turn in range(2):
+            if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
+                break
+            if t_turn == 1 and not brief:
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "FINAL TRIAGE TURN: Call `submit_triage_brief` NOW with `anchor_ev_ids` and `attack_hypothesis`."
+                        ),
+                    }
+                )
+            try:
+                resp = self.llm_client.chat_completion(
+                    messages=msgs,
+                    tools=triage_tools,
+                    max_tokens=2048,
+                    temperature=0.0,
+                    role="triage_scout",
+                    reasoning_effort=None,
+                    scenario_id=self.scenario_id,
+                )
+            except Exception as exc:
+                print(f"[lg-triage] turn={t_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
+                break
+
+            fr, content, tcs = _extract_choice_info(resp)
+            if fr == "length" or not tcs:
+                break
+            msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+            done_triage = False
+            for tc in tcs:
+                tc_id = str(tc["id"])
+                name = str(tc["function"]["name"])
+                parsed, err = _parse_tool_args(tc["function"]["arguments"])
+                if err or parsed is None:
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                    continue
+                if name == "submit_triage_brief":
+                    brief = dict(parsed)
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted": True})})
+                    done_triage = True
+                else:
+                    op_id = make_op_id(self.thread_id, 800 + t_turn, tc_id)
+                    tool_out, _ = self.executor.execute(
+                        name,
+                        parsed,
+                        epoch=90,
+                        op_id=op_id,
+                        actor="triage_scout",
+                    )
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+            if done_triage:
+                break
+
+        anchors = [str(x) for x in (brief.get("anchor_ev_ids") or []) if str(x)]
+        tier1_set = set(self._tier1_ev_ids)
+        skip_inv = bool(
+            self._tier1_ev_ids
+            and brief.get("tier1_clean_only") is True
+            and all(a in tier1_set for a in anchors)
+        )
+        return {"triage_brief": brief, "skip_investigation": skip_inv}
+
+    def route_after_triage(self, state: HuntState) -> str:
+        return "tactic_mapper_gate" if state.get("skip_investigation") else "cache_preserving_context"
 
     def node_context(self, state: HuntState) -> dict[str, Any]:
-        """[Python] Append-only cache-preserving context preparation (+ Epoch Reset only >26k)."""
+        """[Python] Append-only cache-preserving context preparation (+ Epoch Reset only >20k)."""
         msgs = list(state.get("messages") or [])
         epoch = int(state.get("epoch") or 1)
         turn_idx = int(state.get("turn_idx") or 0)
@@ -586,9 +677,10 @@ class LangGraphThreatHunter:
         active_skill = str(state.get("active_skill") or "host_hunting")
 
         if not msgs:
+            triage_brief = dict(state.get("triage_brief") or {})
             msgs = [
                 {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": build_initial_user_message(self.stage0_profile)},
+                {"role": "user", "content": build_chain_investigator_initial_message(self.stage0_profile, triage_brief)},
             ]
         else:
             msgs, epoch, did_reset = maybe_reset_epoch(
@@ -615,17 +707,17 @@ class LangGraphThreatHunter:
         return {"messages": msgs, "epoch": epoch}
 
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Core autonomous hunting turn (glm-5.3-flash, eff=low, max_tokens=4096)."""
+        """[LLM] Role 2: Chain Investigator (glm-5.3-flash, eff=low, max_tokens=4096)."""
         msgs = list(state.get("messages") or [])
         turn_idx = int(state.get("turn_idx") or 0)
 
         try:
             resp = self.llm_client.chat_completion(
                 messages=msgs,
-                tools=self.fixed_tools,
-                max_tokens=6144,
+                tools=self.investigator_tools,
+                max_tokens=4096,
                 temperature=0.0,
-                role="core_hunter",
+                role="chain_investigator",
                 reasoning_effort=None,
                 scenario_id=self.scenario_id,
             )
@@ -795,12 +887,12 @@ class LangGraphThreatHunter:
         return {"critic_triggered": False, "critic_reason": "tier1_baseline_intact" if confirmed else "no_confirmed_and_not_blind"}
 
     def route_after_critic_gate(self, state: HuntState) -> str:
-        return "independent_critic" if state.get("critic_triggered") else "build_and_validate"
+        return "independent_critic" if state.get("critic_triggered") else "tactic_mapper_gate"
 
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Fast 2-turn Tool-Enabled Flagship Adjudicator (`glm-5.3` low)."""
+        """[LLM] Role 3: Precision Auditor (glm-5.3-flash, low, <= 2 turns, 5 tools)."""
         assert self.executor is not None
-        msgs = build_independent_critic_messages(
+        msgs = build_precision_auditor_messages(
             scenario_id=self.scenario_id,
             evidence_store=self.evidence_store,
             isolation_report=self._last_isolation_report,
@@ -813,7 +905,7 @@ class LangGraphThreatHunter:
         collected_ops: list[dict[str, Any]] = []
 
         for adj_turn in range(2):
-            if self._budget_remaining() < 0.04 or self._time_remaining() < 15.0:
+            if self._budget_remaining() < 0.008 or self._time_remaining() < 15.0:
                 break
             if adj_turn == 1:
                 msgs.append(
@@ -831,7 +923,7 @@ class LangGraphThreatHunter:
                     tools=adj_tools,
                     max_tokens=3072,
                     temperature=0.0,
-                    role="critic",
+                    role="precision_auditor",
                     reasoning_effort=None,
                     scenario_id=self.scenario_id,
                 )
@@ -887,6 +979,117 @@ class LangGraphThreatHunter:
             )
         return {"pending_critic_ops": [], "latest_rev_id": self.evidence_store.latest_rev_id()}
 
+    def node_tactic_mapper_gate(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Decide whether Role 4 (Tactic Mapper) needs to refine TAxxxx claims."""
+        if not self.enable_critic or not self.llm_client.is_configured:
+            return {"tactic_triggered": False}
+        if self._budget_remaining() < 0.04 or self._time_remaining() < 15.0:
+            return {"tactic_triggered": False}
+        confirmed = self.evidence_store.list_evidence(status="confirmed", limit=300)
+        if not confirmed:
+            return {"tactic_triggered": False}
+        is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
+        confirmed_evs = [e["ev_id"] for e in confirmed]
+        claimed_tas = sorted(self.evidence_store.get_ta_claims().keys())
+        drifted = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (set(claimed_tas) != set(self._tier1_tas))
+        if is_blind or drifted or not claimed_tas:
+            return {"tactic_triggered": True}
+        return {"tactic_triggered": False}
+
+    def route_after_tactic_gate(self, state: HuntState) -> str:
+        return "tactic_mapper" if state.get("tactic_triggered") else "build_and_validate"
+
+    def node_tactic_mapper(self, state: HuntState) -> dict[str, Any]:
+        """[LLM] Role 4: ATT&CK Tactic Mapper (glm-5.3, low, <= 2 turns, TA-only ops)."""
+        assert self.executor is not None
+        msgs = build_tactic_mapper_messages(
+            scenario_id=self.scenario_id,
+            evidence_store=self.evidence_store,
+            tier1_tas=self._tier1_tas,
+        )
+        ta_tools = get_tactic_mapper_tool_schemas()
+        collected_ops: list[dict[str, Any]] = []
+
+        for ta_turn in range(2):
+            if self._budget_remaining() < 0.02 or self._time_remaining() < 10.0:
+                break
+            if ta_turn == 1:
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "FINAL TACTIC MAPPING TURN: Call `update_prediction_patch(..., finish=true)` NOW with your "
+                            "`set_ta` / `remove_ta` ops (or `ops=[]` if current TAs are already exact)."
+                        ),
+                    }
+                )
+            try:
+                resp = self.llm_client.chat_completion(
+                    messages=msgs,
+                    tools=ta_tools,
+                    max_tokens=2048,
+                    temperature=0.0,
+                    role="tactic_mapper",
+                    reasoning_effort=None,
+                    scenario_id=self.scenario_id,
+                )
+            except Exception as exc:
+                print(f"[lg-tactic] turn={ta_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
+                break
+
+            fr, content, tcs = _extract_choice_info(resp)
+            if fr == "length" or not tcs:
+                break
+            msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+            done_ta = False
+            for tc in tcs:
+                tc_id = str(tc["id"])
+                name = str(tc["function"]["name"])
+                parsed, err = _parse_tool_args(tc["function"]["arguments"])
+                if err or parsed is None:
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                    continue
+                if name == "update_prediction_patch":
+                    ops = parsed.get("ops") or []
+                    if isinstance(ops, list):
+                        # Strict guardrail: Tactic Mapper may ONLY emit set_ta / remove_ta
+                        ta_only = [op for op in ops if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")]
+                        collected_ops.extend(ta_only)
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ta_ops": len(ops)})})
+                    if bool(parsed.get("finish")) or len(tcs) == 1:
+                        done_ta = True
+                else:
+                    op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
+                    tool_out, _ = self.executor.execute(
+                        name,
+                        parsed,
+                        epoch=98,
+                        op_id=op_id,
+                        actor="tactic_mapper",
+                    )
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+            if done_ta:
+                break
+
+        return {"pending_tactic_ops": collected_ops}
+
+    def node_apply_tactic_patch(self, state: HuntState) -> dict[str, Any]:
+        """[Python] Apply Tactic Mapper TA-only patch idempotently."""
+        ops = [
+            op
+            for op in (state.get("pending_tactic_ops") or [])
+            if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")
+        ]
+        if ops:
+            op_id = make_op_id(self.thread_id, 1000, "tactic_patch")
+            self.evidence_store.apply_patch_ops(
+                op_id=op_id,
+                actor="tactic_mapper",
+                ops=ops,
+                valid_did_checker=lambda did: did in self.log_store.id_to_loc,
+            )
+        return {"pending_tactic_ops": [], "latest_rev_id": self.evidence_store.latest_rev_id()}
+
     def node_build_and_validate(self, state: HuntState) -> dict[str, Any]:
         """[Python] Deterministic assembly & strict contract validation."""
         pred, report = build_and_validate_prediction(
@@ -917,6 +1120,7 @@ class LangGraphThreatHunter:
 
         builder = StateGraph(HuntState)
         builder.add_node("stage0_profile_and_tools", self.node_stage0)
+        builder.add_node("triage_scout", self.node_triage_scout)
         builder.add_node("cache_preserving_context", self.node_context)
         builder.add_node("core_hunter", self.node_core_hunter)
         builder.add_node("truncation_recover", self.node_truncation_recover)
@@ -924,6 +1128,9 @@ class LangGraphThreatHunter:
         builder.add_node("critic_on_demand_gate", self.node_critic_gate)
         builder.add_node("independent_critic", self.node_independent_critic)
         builder.add_node("apply_critic_patch", self.node_apply_critic_patch)
+        builder.add_node("tactic_mapper_gate", self.node_tactic_mapper_gate)
+        builder.add_node("tactic_mapper", self.node_tactic_mapper)
+        builder.add_node("apply_tactic_patch", self.node_apply_tactic_patch)
         builder.add_node("build_and_validate", self.node_build_and_validate)
         builder.add_node("atomic_submit", self.node_atomic_submit)
 
@@ -932,8 +1139,16 @@ class LangGraphThreatHunter:
             "stage0_profile_and_tools",
             self.route_after_stage0,
             {
-                "cache_preserving_context": "cache_preserving_context",
+                "triage_scout": "triage_scout",
                 "build_and_validate": "build_and_validate",
+            },
+        )
+        builder.add_conditional_edges(
+            "triage_scout",
+            self.route_after_triage,
+            {
+                "cache_preserving_context": "cache_preserving_context",
+                "tactic_mapper_gate": "tactic_mapper_gate",
             },
         )
         builder.add_edge("cache_preserving_context", "core_hunter")
@@ -967,11 +1182,21 @@ class LangGraphThreatHunter:
             self.route_after_critic_gate,
             {
                 "independent_critic": "independent_critic",
-                "build_and_validate": "build_and_validate",
+                "tactic_mapper_gate": "tactic_mapper_gate",
             },
         )
         builder.add_edge("independent_critic", "apply_critic_patch")
-        builder.add_edge("apply_critic_patch", "build_and_validate")
+        builder.add_edge("apply_critic_patch", "tactic_mapper_gate")
+        builder.add_conditional_edges(
+            "tactic_mapper_gate",
+            self.route_after_tactic_gate,
+            {
+                "tactic_mapper": "tactic_mapper",
+                "build_and_validate": "build_and_validate",
+            },
+        )
+        builder.add_edge("tactic_mapper", "apply_tactic_patch")
+        builder.add_edge("apply_tactic_patch", "build_and_validate")
         builder.add_edge("build_and_validate", "atomic_submit")
         builder.add_edge("atomic_submit", END)
 
@@ -990,7 +1215,7 @@ class LangGraphThreatHunter:
 
         try:
             app = builder.compile(checkpointer=checkpointer)
-            config = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 40}
+            config = {"configurable": {"thread_id": self.thread_id}, "recursion_limit": 50}
             return app.invoke(initial_state, config=config)
         finally:
             if ckpt_conn is not None:
@@ -1002,9 +1227,12 @@ class LangGraphThreatHunter:
         state.update(self.node_stage0(state))
         nxt = self.route_after_stage0(state)
         guard = 0
-        while nxt != "END" and guard < 40:
+        while nxt != "END" and guard < 50:
             guard += 1
-            if nxt == "cache_preserving_context":
+            if nxt == "triage_scout":
+                state.update(self.node_triage_scout(state))
+                nxt = self.route_after_triage(state)
+            elif nxt == "cache_preserving_context":
                 state.update(self.node_context(state))
                 state.update(self.node_core_hunter(state))
                 nxt = self.route_after_hunter(state)
@@ -1020,6 +1248,13 @@ class LangGraphThreatHunter:
             elif nxt == "independent_critic":
                 state.update(self.node_independent_critic(state))
                 state.update(self.node_apply_critic_patch(state))
+                nxt = "tactic_mapper_gate"
+            elif nxt == "tactic_mapper_gate":
+                state.update(self.node_tactic_mapper_gate(state))
+                nxt = self.route_after_tactic_gate(state)
+            elif nxt == "tactic_mapper":
+                state.update(self.node_tactic_mapper(state))
+                state.update(self.node_apply_tactic_patch(state))
                 nxt = "build_and_validate"
             elif nxt == "build_and_validate":
                 state.update(self.node_build_and_validate(state))
