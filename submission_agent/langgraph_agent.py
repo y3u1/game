@@ -29,6 +29,7 @@ import sqlite3
 import sys
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -213,21 +214,27 @@ class LangGraphThreatHunter:
         t0 = time.monotonic()
         zr = ZircoliteRunner(self.log_store, self.workdir / "stage0_zircolite")
 
-        # 1. Build unified.db (skip Tier-1 A-board rules in Blind-Sim mode!)
-        if self.zero_a_rules:
-            unified_res = zr.unified_engine.run(timeout_seconds=180, skip_rules=True)
-        else:
-            unified_res = zr.unified_engine.run(timeout_seconds=180)
+        # 1 & 2. Run Tier-1 unified_engine + Routed Tier-2 Sigma scan CONCURRENTLY!
+        def _run_unified() -> Any:
+            if self.zero_a_rules:
+                return zr.unified_engine.run(timeout_seconds=180, skip_rules=True)
+            return zr.unified_engine.run(timeout_seconds=180)
+
+        def _run_sigma() -> list[dict[str, Any]]:
+            try:
+                sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=150)
+                return list(sigma_res.detections)
+            except Exception as exc:
+                print(f"[stage0] sigma scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
+                return []
+
+        with ThreadPoolExecutor(max_workers=2) as s0_pool:
+            fut_u = s0_pool.submit(_run_unified)
+            fut_s = s0_pool.submit(_run_sigma)
+            unified_res = fut_u.result()
+            tier2_dets = fut_s.result()
+
         self.db_path = unified_res.db_path
-
-        # 2. Run generic zero-FP Sigma rules (Tier-2 final_rules.json) if available
-        tier2_dets: list[dict[str, Any]] = []
-        try:
-            sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=150)
-            tier2_dets = list(sigma_res.detections)
-        except Exception as exc:
-            print(f"[stage0] sigma scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
-
         tier1_dets = list(unified_res.detections)
 
         # 3. Inspect unified.db columns, hosts & source distribution
@@ -258,8 +265,32 @@ class LangGraphThreatHunter:
             "multi_host": len(self.hosts_list) >= 2,
         }
 
-        # 4. Build Heterogeneous Provenance Graph + Pre-warm the 3 pure-local suites
-        self.graph = ProvenanceGraph(self.db_path)
+        # 4. Build Heterogeneous Provenance Graph + Pre-warm pure-local suites CONCURRENTLY
+        with ThreadPoolExecutor(max_workers=4) as suite_pool:
+            f_graph = suite_pool.submit(ProvenanceGraph, self.db_path)
+            f_hij = suite_pool.submit(scan_hijack_and_lolbas, self.db_path, scope="all", max_hits=30, log_store=self.log_store)
+            f_ws = suite_pool.submit(scan_windows_security_high_signal, self.db_path, max_hits=20) if self.available_surfaces["windows"] else None
+            f_dos = suite_pool.submit(build_soc_hunting_dossier, self.db_path, max_per_table=5)
+            f_pp = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="process", top_k=10)
+            f_ppc = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="parent_child", top_k=10)
+            f_pm = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="module", top_k=10)
+            f_rita = suite_pool.submit(run_rita_zeek_hunting, self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else None
+            f_web = suite_pool.submit(scan_web_logs, self.log_store, 20) if self.available_surfaces["web"] else None
+            f_lnx = suite_pool.submit(scan_linux_logs, self.log_store, 20) if self.available_surfaces["linux"] else None
+            f_zeek = suite_pool.submit(scan_zeek_logs, self.log_store, 20) if self.available_surfaces["zeek"] else None
+
+            self.graph = f_graph.result()
+            hijack_lol_res = f_hij.result()
+            winsec_res = f_ws.result() if f_ws is not None else {"hits": []}
+            dossier_raw = f_dos.result()
+            peer_proc_res = f_pp.result()
+            peer_pc_res = f_ppc.result()
+            peer_mod_res = f_pm.result()
+            rita_res = f_rita.result() if f_rita is not None else {"hits": []}
+            web_hits = f_web.result() if f_web is not None else []
+            linux_hits = f_lnx.result() if f_lnx is not None else []
+            zeek_hits = f_zeek.result() if f_zeek is not None else []
+
         self.executor = LocalToolExecutor(
             db_path=self.db_path,
             log_store=self.log_store,
@@ -267,17 +298,6 @@ class LangGraphThreatHunter:
             provenance_graph=self.graph,
             available_columns=self.available_columns,
         )
-
-        hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30, log_store=self.log_store)
-        winsec_res = scan_windows_security_high_signal(self.db_path, max_hits=20) if self.available_surfaces["windows"] else {"hits": []}
-        dossier_raw = build_soc_hunting_dossier(self.db_path, max_per_table=5)
-        peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=10)
-        peer_pc_res = run_peer_group_outliers(self.db_path, entity_type="parent_child", top_k=10)
-        peer_mod_res = run_peer_group_outliers(self.db_path, entity_type="module", top_k=10)
-        rita_res = run_rita_zeek_hunting(self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else {"hits": []}
-        web_hits = scan_web_logs(self.log_store, max_hits=20) if self.available_surfaces["web"] else []
-        linux_hits = scan_linux_logs(self.log_store, max_hits=20) if self.available_surfaces["linux"] else []
-        zeek_hits = scan_zeek_logs(self.log_store, max_hits=20) if self.available_surfaces["zeek"] else []
 
         # Register 5-table SOC Hunting Dossier sample_dids as E00x
         soc_dossier: dict[str, list[dict[str, Any]]] = {}

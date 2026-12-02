@@ -18,14 +18,17 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import uuid
+import xml.etree.ElementTree as ET
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from submission_agent.log_store import ScenarioLogStore
-from submission_agent.unified_engine import UnifiedZircoliteEngine
+from submission_agent.unified_engine import UnifiedZircoliteEngine, WEB_ACCESS_RE
 
 
 # Mapping from Sigma ATT&CK tactic tag names to MITRE ATT&CK TA IDs
@@ -232,20 +235,101 @@ def discover_rulesets(rules_dir: Path | None = None) -> list[Path]:
     return rulesets
 
 
+_ROUTED_CACHE_LOCK = threading.Lock()
+_ROUTED_RULESET_CACHE: dict[tuple[str, ...], dict[str, Path]] = {}
+
+
+def classify_sigma_rule_bucket(rule: dict[str, Any]) -> list[str]:
+    """Classify a compiled Zircolite JSON rule into log-type bucket(s) by logsource & channel."""
+    ls = rule.get("logsource") or {}
+    product = str(ls.get("product") or "").strip().lower()
+    category = str(ls.get("category") or "").strip().lower()
+    service = str(ls.get("service") or "").strip().lower()
+    raw_ch = rule.get("channel") or []
+    channels = [str(c).strip().lower() for c in (raw_ch if isinstance(raw_ch, list) else [raw_ch]) if str(c).strip()]
+
+    if service == "security" or "security" in channels:
+        return ["security"]
+    if product == "windows":
+        return ["sysmon"]
+    if product == "linux":
+        return ["linux"]
+    if category == "webserver":
+        return ["web"]
+    if category == "proxy":
+        return ["web", "zeek_http"]
+    if service == "dns" or category == "dns":
+        return ["zeek_dns"]
+    if service == "http":
+        return ["zeek_http"]
+    if product == "zeek":
+        return [f"zeek_{service or 'other'}"]
+    return ["sysmon"]
+
+
+def split_rulesets_by_log_type(ruleset_paths: list[Path], out_dir: Path) -> dict[str, Path]:
+    """Split compiled Zircolite JSON rulesets once into per-log-type bucket files."""
+    cache_key = tuple(str(p.resolve()) for p in ruleset_paths) + (str(out_dir.resolve()),)
+    with _ROUTED_CACHE_LOCK:
+        cached = _ROUTED_RULESET_CACHE.get(cache_key)
+        if cached is not None and all(p.is_file() for p in cached.values()):
+            return dict(cached)
+
+    buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for rs in ruleset_paths:
+        try:
+            data = json.loads(rs.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, list):
+            continue
+        for rule in data:
+            if not isinstance(rule, dict):
+                continue
+            for b in classify_sigma_rule_bucket(rule):
+                buckets[b].append(rule)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: dict[str, Path] = {}
+    for b_name, r_list in sorted(buckets.items()):
+        if not r_list:
+            continue
+        bp = out_dir / f"rules_{b_name}.json"
+        bp.write_text(json.dumps(r_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        written[b_name] = bp
+
+    with _ROUTED_CACHE_LOCK:
+        _ROUTED_RULESET_CACHE[cache_key] = dict(written)
+    return written
+
+
+def _is_linux_ecar_event(obj: dict[str, Any]) -> bool:
+    props = obj.get("properties")
+    if isinstance(props, dict):
+        for k in ("image_path", "file_path", "parent_image_path"):
+            val = str(props.get(k) or "")
+            if val.startswith("/"):
+                return True
+            if ":\\" in val:
+                return False
+    host = str(obj.get("hostname") or "").lower()
+    return any(tok in host for tok in ("lnx", "linux", "ubuntu", "centos", "debian"))
+
+
 def enrich_ecar_for_sigma(obj: dict[str, Any]) -> dict[str, Any]:
-    """Add Sigma/Sysmon-compatible alias fields to an ECAR JSON event."""
+    """Add Sigma/Sysmon/Linux-compatible alias fields to an ECAR JSON event."""
     props = obj.get("properties")
     if not isinstance(props, dict):
         return obj
     key = (str(obj.get("object", "")), str(obj.get("action", "")))
     mapping = ECAR_TO_WINDOWS_EVENT.get(key)
-    if mapping is None:
-        return obj
-
-    channel, eid = mapping
     out = dict(obj)
-    out.setdefault("Channel", channel)
-    out.setdefault("EventID", eid)
+    if mapping is not None:
+        channel, eid = mapping
+        out.setdefault("Channel", channel)
+        out.setdefault("EventID", eid)
+    else:
+        eid = 0
     if obj.get("hostname"):
         out.setdefault("Computer", obj["hostname"])
     if obj.get("principal"):
@@ -262,19 +346,21 @@ def enrich_ecar_for_sigma(obj: dict[str, Any]) -> dict[str, Any]:
     if props.get("file_path"):
         if eid == 7:
             out.setdefault("ImageLoaded", props["file_path"])
-        elif eid in (11, 23):
-            out.setdefault("TargetFilename", props["file_path"])
         elif eid == 13:
             out.setdefault("TargetObject", props["file_path"])
+        else:
+            out.setdefault("TargetFilename", props["file_path"])
     if props.get("dst_ip"):
         out.setdefault("DestinationIp", props["dst_ip"])
     if props.get("dst_port") is not None:
-        out.setdefault("DestinationPort", props["dst_port"])
+        p_val = str(props["dst_port"])
+        out.setdefault("DestinationPort", int(p_val) if p_val.isdigit() else props["dst_port"])
     if props.get("src_ip"):
         out.setdefault("SourceIp", props["src_ip"])
         out.setdefault("IpAddress", props["src_ip"])
     if props.get("logon_type") is not None:
-        out.setdefault("LogonType", str(props["logon_type"]))
+        lt_str = str(props["logon_type"]).strip()
+        out.setdefault("LogonType", int(lt_str) if lt_str.isdigit() else lt_str)
     return out
 
 
@@ -491,6 +577,197 @@ class ZircoliteRunner:
                     out.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n")
         return staged_path
 
+    def _stage_xml_bucket_jsonl(self, rel_files: list[str], out_path: Path) -> int:
+        """Flatten multiple Windows XML files into ONE Sigma-compatible JSONL bucket."""
+        _int_fields = {"LogonType", "ProcessId", "ParentProcessId", "DestinationPort", "SourcePort"}
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        count = 0
+        with out_path.open("w", encoding="utf-8") as out:
+            for rel_fp in rel_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                blocks = self.log_store._cached_xml_events(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(blocks):
+                        continue
+                    try:
+                        root = ET.fromstring(blocks[ln - 1])
+                    except ET.ParseError:
+                        continue
+                    sys_el = root.find("./{*}System")
+                    if sys_el is None:
+                        continue
+                    rec: dict[str, Any] = {
+                        "physical_record_id": pid,
+                        "__source_filepath__": rel_fp,
+                        "__source_linenumber__": ln,
+                    }
+                    ch = sys_el.findtext("./{*}Channel")
+                    if ch:
+                        rec["Channel"] = ch
+                    comp = sys_el.findtext("./{*}Computer")
+                    if comp:
+                        rec["Computer"] = comp
+                    eid_txt = sys_el.findtext("./{*}EventID")
+                    if eid_txt is not None:
+                        rec["EventID"] = int(eid_txt) if eid_txt.isdigit() else eid_txt
+                    erid_txt = sys_el.findtext("./{*}EventRecordID")
+                    if erid_txt is not None:
+                        rec["EventRecordID"] = int(erid_txt) if erid_txt.isdigit() else erid_txt
+                    t_el = sys_el.find("./{*}TimeCreated")
+                    if t_el is not None and t_el.get("SystemTime"):
+                        rec["SystemTime"] = t_el.get("SystemTime")
+                    for d_el in root.findall("./{*}EventData/{*}Data"):
+                        k = d_el.get("Name")
+                        v = d_el.text
+                        if k and v is not None:
+                            rec[k] = int(v) if (k in _int_fields and v.isdigit()) else v
+                    out.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    count += 1
+        return count
+
+    def _stage_ecar_buckets_jsonl(
+        self,
+        ecar_files: list[str],
+        bash_files: list[str],
+        win_path: Path,
+        linux_path: Path,
+    ) -> tuple[int, int]:
+        """Route ECAR + bash_history events into merged Windows & Linux JSONL buckets."""
+        win_path.parent.mkdir(parents=True, exist_ok=True)
+        win_cnt = 0
+        lnx_cnt = 0
+        with win_path.open("w", encoding="utf-8") as w_out, linux_path.open("w", encoding="utf-8") as l_out:
+            for rel_fp in ecar_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                lines = self.log_store._cached_lines(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(lines):
+                        continue
+                    raw = lines[ln - 1].strip()
+                    if not raw:
+                        continue
+                    try:
+                        obj = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
+                    is_lnx = _is_linux_ecar_event(obj)
+                    enriched = enrich_ecar_for_sigma(obj)
+                    enriched["physical_record_id"] = pid
+                    enriched["__source_filepath__"] = rel_fp
+                    enriched["__source_linenumber__"] = ln
+                    line_s = json.dumps(enriched, ensure_ascii=False, separators=(",", ":")) + "\n"
+                    if is_lnx:
+                        l_out.write(line_s)
+                        lnx_cnt += 1
+                    else:
+                        w_out.write(line_s)
+                        win_cnt += 1
+
+            for rel_fp in bash_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                records = self.log_store._cached_bash_records(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                user_stem = abs_path.stem
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(records):
+                        continue
+                    cmd = "\n".join(records[ln - 1]["command_lines"]).strip()
+                    if not cmd:
+                        continue
+                    rec = {
+                        "Image": "/bin/bash",
+                        "CommandLine": cmd,
+                        "User": user_stem,
+                        "physical_record_id": pid,
+                        "__source_filepath__": rel_fp,
+                        "__source_linenumber__": ln,
+                    }
+                    l_out.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    lnx_cnt += 1
+        return win_cnt, lnx_cnt
+
+    def _stage_web_bucket_jsonl(self, rel_files: list[str], out_path: Path) -> int:
+        """Parse web_access.log CLF lines into Sigma webserver/proxy JSONL."""
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        count = 0
+        with out_path.open("w", encoding="utf-8") as out:
+            for rel_fp in rel_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                lines = self.log_store._cached_lines(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                host_guess = abs_path.parent.name.lower()
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(lines):
+                        continue
+                    raw = lines[ln - 1].rstrip("\r\n")
+                    m = WEB_ACCESS_RE.match(raw)
+                    if not m:
+                        continue
+                    src_ip, _user, _ts, method, uri, status_s, _bytes_s, referer, ua = m.groups()
+                    stem, _, q = uri.partition("?")
+                    rec = {
+                        "c-ip": src_ip,
+                        "cs-host": host_guess,
+                        "cs-method": method,
+                        "c-uri": uri,
+                        "cs-uri-stem": stem,
+                        "cs-uri-query": uri if not q else q,
+                        "sc-status": int(status_s) if status_s.isdigit() else status_s,
+                        "cs-referer": referer or "",
+                        "cs-user-agent": ua or "",
+                        "c-useragent": ua or "",
+                        "physical_record_id": pid,
+                        "__source_filepath__": rel_fp,
+                        "__source_linenumber__": ln,
+                    }
+                    out.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    count += 1
+        return count
+
+    def _stage_zeek_bucket_jsonl(self, rel_files: list[str], out_path: Path, *, is_http: bool = False) -> int:
+        """Merge Zeek dns.json or http.json into ONE Sigma-compatible JSONL bucket."""
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        count = 0
+        with out_path.open("w", encoding="utf-8") as out:
+            for rel_fp in rel_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                lines = self.log_store._cached_lines(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(lines):
+                        continue
+                    raw = lines[ln - 1].strip()
+                    if not raw:
+                        continue
+                    try:
+                        obj = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
+                    if is_http:
+                        uri = str(obj.get("uri") or "")
+                        ua = str(obj.get("user_agent") or "")
+                        obj.setdefault("c-uri", uri)
+                        obj.setdefault("cs-uri-query", uri)
+                        obj.setdefault("c-useragent", ua)
+                        obj.setdefault("cs-user-agent", ua)
+                        obj.setdefault("cs-host", obj.get("host") or obj.get("id.resp_h") or "")
+                        obj.setdefault("cs-method", obj.get("method") or "")
+                        sc = obj.get("status_code")
+                        if sc is not None:
+                            obj.setdefault("sc-status", sc)
+                    obj["physical_record_id"] = pid
+                    obj["__source_filepath__"] = rel_fp
+                    obj["__source_linenumber__"] = ln
+                    out.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    count += 1
+        return count
+
     def _invoke_zircolite_cli(
         self,
         *,
@@ -623,104 +900,219 @@ class ZircoliteRunner:
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 merged_by_rule: dict[str, dict[str, Any]] = {}
+                seen_rule_pids: dict[str, set[str]] = defaultdict(set)
 
-                for idx, rel_fp in enumerate(selected_rel_files):
-                    abs_path = self.log_store.rel_to_abs[rel_fp]
-                    suffix = abs_path.suffix.lower()
-                    out_json = run_dir / f"detected_{idx}.json"
+                use_routed_buckets = (
+                    not target_files
+                    and not input_format
+                    and all(p.is_file() and p.suffix.lower() == ".json" for p in resolved_rulesets)
+                )
 
-                    if input_format:
-                        fmt_flag = input_format if input_format.startswith("--") else f"--{input_format}"
-                        events_path = abs_path
-                    elif suffix == ".xml":
-                        fmt_flag = "--xml-input"
-                        events_path = abs_path
-                    elif suffix == ".json":
-                        fmt_flag = "--json-input"
-                        events_path = self._stage_jsonl_with_ids(rel_fp, stage_dir)
-                    else:
-                        fmt_flag = None
-                        events_path = abs_path
+                if use_routed_buckets:
+                    routed_dir = self.workdir / "zircolite_routed_rules"
+                    bucket_rules = split_rulesets_by_log_type(resolved_rulesets, routed_dir)
 
-                    try:
-                        rc, output_log = self._invoke_zircolite_cli(
-                            events_path=events_path,
-                            format_flag=fmt_flag,
-                            rulesets=resolved_rulesets,
-                            output_json=out_json,
+                    sysmon_xmls = [i.filepath for i in self.log_store.files if i.abs_path.name == "windows_event_sysmon.xml"]
+                    sec_xmls = [i.filepath for i in self.log_store.files if i.abs_path.name == "windows_event_security.xml"]
+                    other_xmls = [i.filepath for i in self.log_store.files if i.suffix == ".xml" and i.abs_path.name not in ("windows_event_sysmon.xml", "windows_event_security.xml")]
+                    ecar_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "ecar.json"]
+                    bash_files = [i.filepath for i in self.log_store.files if i.suffix == ".bash_history"]
+                    web_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "web_access.log"]
+                    dns_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "dns.json"]
+                    http_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "http.json"]
+
+                    jobs: list[tuple[str, Path, Path, list[str]]] = []
+                    if sysmon_xmls and "sysmon" in bucket_rules:
+                        p = stage_dir / "bucket_sysmon.jsonl"
+                        if self._stage_xml_bucket_jsonl(sysmon_xmls + other_xmls, p) > 0:
+                            jobs.append(("sysmon_xml", p, bucket_rules["sysmon"], sysmon_xmls + other_xmls))
+                    if sec_xmls and "security" in bucket_rules:
+                        p = stage_dir / "bucket_security.jsonl"
+                        if self._stage_xml_bucket_jsonl(sec_xmls, p) > 0:
+                            jobs.append(("security_xml", p, bucket_rules["security"], sec_xmls))
+                    if (ecar_files or bash_files) and ("sysmon" in bucket_rules or "linux" in bucket_rules):
+                        pw = stage_dir / "bucket_ecar_win.jsonl"
+                        pl = stage_dir / "bucket_ecar_linux.jsonl"
+                        wc, lc = self._stage_ecar_buckets_jsonl(ecar_files, bash_files, pw, pl)
+                        if wc > 0 and "sysmon" in bucket_rules:
+                            jobs.append(("ecar_win", pw, bucket_rules["sysmon"], ecar_files))
+                        if lc > 0 and "linux" in bucket_rules:
+                            jobs.append(("ecar_linux", pl, bucket_rules["linux"], ecar_files + bash_files))
+                    if web_files and "web" in bucket_rules:
+                        p = stage_dir / "bucket_web.jsonl"
+                        if self._stage_web_bucket_jsonl(web_files, p) > 0:
+                            jobs.append(("web", p, bucket_rules["web"], web_files))
+                    if dns_files and "zeek_dns" in bucket_rules:
+                        p = stage_dir / "bucket_zeek_dns.jsonl"
+                        if self._stage_zeek_bucket_jsonl(dns_files, p, is_http=False) > 0:
+                            jobs.append(("zeek_dns", p, bucket_rules["zeek_dns"], dns_files))
+                    if http_files and "zeek_http" in bucket_rules:
+                        p = stage_dir / "bucket_zeek_http.jsonl"
+                        if self._stage_zeek_bucket_jsonl(http_files, p, is_http=True) > 0:
+                            jobs.append(("zeek_http", p, bucket_rules["zeek_http"], http_files))
+
+                    def _run_bucket_job(b_name: str, ev_path: Path, r_path: Path, src_files: list[str]) -> tuple[str, Path, int, str, list[str]]:
+                        out_j = run_dir / f"detected_{b_name}.json"
+                        rc_b, log_b = self._invoke_zircolite_cli(
+                            events_path=ev_path,
+                            format_flag="--json-input",
+                            rulesets=[r_path],
+                            output_json=out_j,
                             min_level=min_level,
                             pipelines=pipelines,
                             timeout_seconds=timeout_seconds,
                         )
-                    except subprocess.TimeoutExpired:
-                        result.warnings.append(f"Zircolite timed out on {rel_fp} after {timeout_seconds}s")
-                        continue
-                    except Exception as exc:
-                        result.warnings.append(f"Zircolite error on {rel_fp}: {exc}")
-                        continue
+                        return b_name, out_j, rc_b, log_b, src_files
 
-                    result.files_scanned.append(rel_fp)
-                    if rc != 0 and not out_json.is_file():
-                        result.warnings.append(f"Zircolite exited {rc} on {rel_fp}: {output_log[:300]}")
-                        continue
-                    if not out_json.is_file():
-                        continue
+                    if jobs:
+                        with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as pool:
+                            futs = [pool.submit(_run_bucket_job, b_n, ep, rp, sfs) for b_n, ep, rp, sfs in jobs]
+                            for fut in as_completed(futs):
+                                b_name, out_json, rc, output_log, src_files = fut.result()
+                                result.files_scanned.extend(src_files)
+                                if rc != 0 and not out_json.is_file():
+                                    result.warnings.append(f"Zircolite exited {rc} on bucket {b_name}: {output_log[:300]}")
+                                    continue
+                                if not out_json.is_file():
+                                    continue
+                                try:
+                                    raw_detections = json.loads(out_json.read_text(encoding="utf-8"))
+                                except Exception as exc:
+                                    result.warnings.append(f"Failed to parse Zircolite output for bucket {b_name}: {exc}")
+                                    continue
+                                if not isinstance(raw_detections, list):
+                                    continue
+                                for det in raw_detections:
+                                    if not isinstance(det, dict):
+                                        continue
+                                    rule_key = str(det.get("id") or det.get("title") or uuid.uuid4().hex)
+                                    tags = det.get("tags") or []
+                                    ta_ids = extract_ta_ids_from_tags(tags)
+                                    bucket = merged_by_rule.setdefault(
+                                        rule_key,
+                                        {
+                                            "id": det.get("id"),
+                                            "title": det.get("title"),
+                                            "description": det.get("description"),
+                                            "rule_level": det.get("rule_level"),
+                                            "tags": tags,
+                                            "ta_ids": ta_ids,
+                                            "tier": "sigma",
+                                            "matches": [],
+                                        },
+                                    )
+                                    for match in det.get("matches", []) or []:
+                                        if not isinstance(match, dict):
+                                            continue
+                                        enriched = dict(match)
+                                        pid = enriched.get("physical_record_id") or enriched.get("physicalrecordid")
+                                        ln = enriched.get("__source_linenumber__") or enriched.get("sourcelinenumber")
+                                        fp_val = enriched.get("__source_filepath__") or enriched.get("sourcefilepath") or ""
+                                        if not pid or pid in seen_rule_pids[rule_key]:
+                                            continue
+                                        seen_rule_pids[rule_key].add(str(pid))
+                                        enriched["physical_record_id"] = pid
+                                        enriched["filepath"] = fp_val
+                                        enriched["linenumber"] = ln
+                                        bucket["matches"].append(enriched)
+                else:
+                    for idx, rel_fp in enumerate(selected_rel_files):
+                        abs_path = self.log_store.rel_to_abs[rel_fp]
+                        suffix = abs_path.suffix.lower()
+                        out_json = run_dir / f"detected_{idx}.json"
 
-                    try:
-                        raw_detections = json.loads(out_json.read_text(encoding="utf-8"))
-                    except Exception as exc:
-                        result.warnings.append(f"Failed to parse Zircolite output for {rel_fp}: {exc}")
-                        continue
+                        if input_format:
+                            fmt_flag = input_format if input_format.startswith("--") else f"--{input_format}"
+                            events_path = abs_path
+                        elif suffix == ".xml":
+                            fmt_flag = "--xml-input"
+                            events_path = abs_path
+                        elif suffix == ".json":
+                            fmt_flag = "--json-input"
+                            events_path = self._stage_jsonl_with_ids(rel_fp, stage_dir)
+                        else:
+                            fmt_flag = None
+                            events_path = abs_path
 
-                    if not isinstance(raw_detections, list):
-                        continue
-
-                    line_map = self.log_store.file_line_to_id[rel_fp]
-                    xml_rec_map = self._build_xml_record_id_map(rel_fp) if suffix == ".xml" else {}
-
-                    for det in raw_detections:
-                        if not isinstance(det, dict):
+                        try:
+                            rc, output_log = self._invoke_zircolite_cli(
+                                events_path=events_path,
+                                format_flag=fmt_flag,
+                                rulesets=resolved_rulesets,
+                                output_json=out_json,
+                                min_level=min_level,
+                                pipelines=pipelines,
+                                timeout_seconds=timeout_seconds,
+                            )
+                        except subprocess.TimeoutExpired:
+                            result.warnings.append(f"Zircolite timed out on {rel_fp} after {timeout_seconds}s")
                             continue
-                        rule_key = str(det.get("id") or det.get("title") or uuid.uuid4().hex)
-                        tags = det.get("tags") or []
-                        ta_ids = extract_ta_ids_from_tags(tags)
+                        except Exception as exc:
+                            result.warnings.append(f"Zircolite error on {rel_fp}: {exc}")
+                            continue
 
-                        bucket = merged_by_rule.setdefault(
-                            rule_key,
-                            {
-                                "id": det.get("id"),
-                                "title": det.get("title"),
-                                "description": det.get("description"),
-                                "rule_level": det.get("rule_level"),
-                                "tags": tags,
-                                "ta_ids": ta_ids,
-                                "tier": "sigma",
-                                "matches": [],
-                            },
-                        )
+                        result.files_scanned.append(rel_fp)
+                        if rc != 0 and not out_json.is_file():
+                            result.warnings.append(f"Zircolite exited {rc} on {rel_fp}: {output_log[:300]}")
+                            continue
+                        if not out_json.is_file():
+                            continue
 
-                        for match in det.get("matches", []) or []:
-                            if not isinstance(match, dict):
+                        try:
+                            raw_detections = json.loads(out_json.read_text(encoding="utf-8"))
+                        except Exception as exc:
+                            result.warnings.append(f"Failed to parse Zircolite output for {rel_fp}: {exc}")
+                            continue
+
+                        if not isinstance(raw_detections, list):
+                            continue
+
+                        line_map = self.log_store.file_line_to_id[rel_fp]
+                        xml_rec_map = self._build_xml_record_id_map(rel_fp) if suffix == ".xml" else {}
+
+                        for det in raw_detections:
+                            if not isinstance(det, dict):
                                 continue
-                            enriched = dict(match)
-                            pid = enriched.get("physical_record_id") or enriched.get("physicalrecordid")
-                            ln = enriched.get("__source_linenumber__") or enriched.get("sourcelinenumber")
+                            rule_key = str(det.get("id") or det.get("title") or uuid.uuid4().hex)
+                            tags = det.get("tags") or []
+                            ta_ids = extract_ta_ids_from_tags(tags)
 
-                            if not pid:
-                                ev_rec_id = enriched.get("EventRecordID")
-                                if ev_rec_id is not None and str(ev_rec_id) in xml_rec_map:
-                                    ln = xml_rec_map[str(ev_rec_id)]
-                                    pid = line_map.get(ln)
+                            bucket = merged_by_rule.setdefault(
+                                rule_key,
+                                {
+                                    "id": det.get("id"),
+                                    "title": det.get("title"),
+                                    "description": det.get("description"),
+                                    "rule_level": det.get("rule_level"),
+                                    "tags": tags,
+                                    "ta_ids": ta_ids,
+                                    "tier": "sigma",
+                                    "matches": [],
+                                },
+                            )
+
+                            for match in det.get("matches", []) or []:
+                                if not isinstance(match, dict):
+                                    continue
+                                enriched = dict(match)
+                                pid = enriched.get("physical_record_id") or enriched.get("physicalrecordid")
+                                ln = enriched.get("__source_linenumber__") or enriched.get("sourcelinenumber")
+
                                 if not pid:
-                                    row_id = enriched.get("row_id")
-                                    if isinstance(row_id, int) and row_id in line_map:
-                                        ln = row_id
-                                        pid = line_map[row_id]
+                                    ev_rec_id = enriched.get("EventRecordID")
+                                    if ev_rec_id is not None and str(ev_rec_id) in xml_rec_map:
+                                        ln = xml_rec_map[str(ev_rec_id)]
+                                        pid = line_map.get(ln)
+                                    if not pid:
+                                        row_id = enriched.get("row_id")
+                                        if isinstance(row_id, int) and row_id in line_map:
+                                            ln = row_id
+                                            pid = line_map[row_id]
 
-                            enriched["physical_record_id"] = pid
-                            enriched["filepath"] = rel_fp
-                            enriched["linenumber"] = ln
-                            bucket["matches"].append(enriched)
+                                enriched["physical_record_id"] = pid
+                                enriched["filepath"] = rel_fp
+                                enriched["linenumber"] = ln
+                                bucket["matches"].append(enriched)
 
                 for det in merged_by_rule.values():
                     det["count"] = len(det["matches"])
