@@ -317,6 +317,9 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                     )
 
             elif name == "pe.json":
+                # Suppress routine Windows Update PE transfer noise when >10 PEs exist; cap to 3 unique
+                if len(line_map) > 10 or sum(1 for h in hits if "PE Binary" in h.get("rule", "")) >= 3:
+                    continue
                 fuid = str(ev.get("id") or pid)
                 if fuid in seen_fingerprints:
                     continue

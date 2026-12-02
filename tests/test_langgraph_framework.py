@@ -41,6 +41,7 @@ from submission_agent.llm_client import CompetitionLLMClient
 from submission_agent.local_tools import (
     LocalToolExecutor,
     ProvenanceGraph,
+    build_soc_hunting_dossier,
     decode_security_semantics,
     run_peer_group_outliers,
     run_rita_zeek_hunting,
@@ -352,12 +353,17 @@ class TestLangGraphFramework(unittest.TestCase):
                     finish_reason="tool_calls",
                     tool_calls=[("c3", "update_prediction_patch", {"ops": [], "finish": True})],
                 ),
-                # Independent Critic retracts the isolated benign svchost pr-0004!
+                # Independent Tool-Enabled Adjudicator Turn 1: inspects isolated pr-0004 via get_records_by_ids
+                _make_mock_response(
+                    finish_reason="tool_calls",
+                    tool_calls=[("c4", "get_records_by_ids", {"ids": ["pr-0004"]})],
+                ),
+                # Independent Tool-Enabled Adjudicator Turn 2: retracts isolated benign svchost pr-0004
                 _make_mock_response(
                     finish_reason="tool_calls",
                     tool_calls=[
-                        ("c4", "update_prediction_patch", {
-                            "ops": [{"op": "retract_ev", "ev_ids": ["pr-0004"], "reason": "isolated benign svchost"}],
+                        ("c5", "update_prediction_patch", {
+                            "ops": [{"op": "retract_ev", "ev_ids": ["pr-0004"], "reason": "verified benign svchost"}],
                             "finish": True,
                         })
                     ],
@@ -418,15 +424,16 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertLessEqual(ledger.summary()["total_cost_rmb"], 3.0)
             ledger.close()
 
-    def test_7_v6_ps_benign_filter_corroboration_and_5model_routing(self) -> None:
-        # 1. Verify official 5-model routing
+    def test_7_v7_dossier_sql_fixes_glm53_cache_and_flagship_routing(self) -> None:
+        # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("core_hunter"), ("deepseek-v4.1-flash", "none"))
-        self.assertEqual(c.resolve_for_role("critic"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("core_hunter"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("critic"), ("hy4", "low"))
+        c_glm53 = calculate_call_cost_rmb("glm-5.3", prompt_tokens=2382, cached_tokens=512, completion_tokens=369)
+        self.assertAlmostEqual(c_glm53, 0.026316, places=6)
 
-        # 2. Verify benign PowerShell -EncodedCommand (even when lowercased in unified.db!)
-        #    is suppressed via log_store original-case fallback, while malicious is flagged + decoded.
+        # 2. Verify benign PowerShell -EncodedCommand (lowercased in unified.db) suppressed, malicious decoded
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             scen_dir = root / "ps_scen"
@@ -456,7 +463,6 @@ class TestLangGraphFramework(unittest.TestCase):
             conn.execute(
                 "CREATE TABLE logs (did TEXT, dhost TEXT, dms INTEGER, dsource TEXT, dkind TEXT, dimg TEXT, dcmd TEXT, dfile TEXT)"
             )
-            # Store LOWERCASED dcmd to simulate Zircolite unified.db normalization
             conn.execute(
                 "INSERT INTO logs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 ("pr-benign", "dc-01", 1000, "ecar", "start", "powershell.exe", f"powershell.exe -encodedcommand {benign_b64.lower()}", ""),
@@ -473,6 +479,35 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertNotIn("pr-benign", dids)
             self.assertIn("pr-evil", dids)
             self.assertIn("DownloadString", res["hits"][0].get("decoded_cmd", ""))
+
+        # 3. Verify 5-Table SOC Hunting Dossier + _exec_sql did auto-injection + OFFSET without LIMIT fix
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, idx_p, data_d = _create_synthetic_scenario(root)
+            ls2 = ScenarioLogStore("mini_scen", idx_p, data_d)
+            from submission_agent.unified_engine import UnifiedZircoliteEngine
+
+            eng = UnifiedZircoliteEngine(log_store=ls2, workdir=root / "work")
+            db2 = eng.run(skip_rules=True).db_path
+            dossier = build_soc_hunting_dossier(db2)
+            self.assertTrue(any("updater.exe" in x["img"] for x in dossier.get("non_standard_execs", [])))
+            self.assertTrue(any("version.dll" in x["dll"] for x in dossier.get("non_system_dll_loads", [])))
+            self.assertTrue(any("198.51.100.77:443" in x["dst"] for x in dossier.get("external_non_cdn_flows", [])))
+
+            ev_store = EvidenceStore(root / "ev.db", scenario_id="mini_scen", run_id="r_sql")
+            exe = LocalToolExecutor(
+                db_path=db2,
+                log_store=ls2,
+                evidence_store=ev_store,
+                provenance_graph=ProvenanceGraph(None),
+                available_columns=["did", "dhost", "dimg"],
+            )
+            out_s, _ = exe.execute("query_unified_sql", {"sql": "SELECT dhost, dimg FROM logs OFFSET 1"})
+            parsed = json.loads(out_s)
+            self.assertNotIn("error", parsed)
+            self.assertGreater(parsed.get("total_rows", 0), 0)
+            self.assertIn("ev_id", parsed["rows"][0])
+            ev_store.close()
 
 
 if __name__ == "__main__":

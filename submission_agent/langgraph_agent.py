@@ -50,6 +50,8 @@ from submission_agent.llm_client import BudgetExceededError, CompetitionLLMClien
 from submission_agent.local_tools import (
     LocalToolExecutor,
     ProvenanceGraph,
+    build_soc_hunting_dossier,
+    get_adjudicator_tool_schemas,
     get_fixed_tool_schemas,
     run_peer_group_outliers,
     run_rita_zeek_hunting,
@@ -74,6 +76,7 @@ class HuntState(TypedDict, total=False):
     covered_surfaces: dict[str, bool]
     latest_rev_id: int
     truncation_retries: int
+    consecutive_sql_turns: int
     finish_requested: bool
     done_reason: str
     # Append-only compact messages for current epoch
@@ -134,7 +137,7 @@ class LangGraphThreatHunter:
         run_id: str,
         budget_ledger: BudgetLedger | None = None,
         output_path: Path | None = None,
-        max_turns: int = 10,
+        max_turns: int = 8,
         time_budget_seconds: float = 300.0,
         enable_critic: bool | None = None,
         zero_a_rules: bool | None = None,
@@ -265,6 +268,7 @@ class LangGraphThreatHunter:
 
         hijack_lol_res = scan_hijack_and_lolbas(self.db_path, scope="all", max_hits=30, log_store=self.log_store)
         winsec_res = scan_windows_security_high_signal(self.db_path, max_hits=20) if self.available_surfaces["windows"] else {"hits": []}
+        dossier_raw = build_soc_hunting_dossier(self.db_path, max_per_table=8)
         peer_proc_res = run_peer_group_outliers(self.db_path, entity_type="process", top_k=10)
         peer_pc_res = run_peer_group_outliers(self.db_path, entity_type="parent_child", top_k=10)
         peer_mod_res = run_peer_group_outliers(self.db_path, entity_type="module", top_k=10)
@@ -272,6 +276,26 @@ class LangGraphThreatHunter:
         web_hits = scan_web_logs(self.log_store, max_hits=20) if self.available_surfaces["web"] else []
         linux_hits = scan_linux_logs(self.log_store, max_hits=20) if self.available_surfaces["linux"] else []
         zeek_hits = scan_zeek_logs(self.log_store, max_hits=20) if self.available_surfaces["zeek"] else []
+
+        # Register 5-table SOC Hunting Dossier sample_dids as E00x
+        soc_dossier: dict[str, list[dict[str, Any]]] = {}
+        for tbl_name, rows_list in (dossier_raw or {}).items():
+            clean_rows: list[dict[str, Any]] = []
+            for row in rows_list:
+                did = str(row.get("sample_did") or "")
+                item = {k: v for k, v in row.items() if k != "sample_did"}
+                if did and did in self.log_store.id_to_loc:
+                    ev = self.evidence_store.register_evidence(
+                        did,
+                        host=str(row.get("host") or ""),
+                        summary=f"Dossier({tbl_name}): {json.dumps(item, ensure_ascii=False)[:110]}",
+                        semantic_tags=["soc_dossier", tbl_name],
+                        provenance_ref="STAGE0_DOSSIER",
+                    )
+                    item["ev_id"] = ev
+                clean_rows.append(item)
+            if clean_rows:
+                soc_dossier[tbl_name] = clean_rows
 
         # 5. Register Stage 0 seeds into evidence.db with short E00x IDs AND pre-confirm
         #    high-precision Tier-1 + zero-FP Tier-2 detections as the initial baseline draft!
@@ -494,7 +518,8 @@ class LangGraphThreatHunter:
             "pre_confirmed_count": len(preconfirm_evs),
             "pre_confirmed_tas": sorted(preconfirm_ta_evs.keys()),
             "tier1_pre_confirmed": tier1_seeds[:12],
-            "tier2_sigma_seeds": tier2_seeds[:8],
+            "tier2_sigma_seeds": tier2_seeds[:8] if not tier1_dets else [],
+            "soc_hunting_dossier": soc_dossier,
             "hijack_lolbas_seeds": hijack_seeds[:10],
             "winsec_high_signal": winsec_seeds[:10],
             "peer_outliers": peer_seeds[:12],
@@ -506,8 +531,8 @@ class LangGraphThreatHunter:
         print(
             f"[stage0-lg] scenario={self.scenario_id} elapsed={elapsed:.1f}s zero_a={self.zero_a_rules} "
             f"preconf={len(preconfirm_evs)} t1={len(tier1_dets)} t2={len(tier2_dets)} "
-            f"hijack_lol={len(hijack_seeds)} winsec={len(winsec_seeds)} peer={len(peer_seeds)} "
-            f"rita={len(rita_seeds)} wlz={len(linux_web_seeds)} graph_edges={len(self.graph.did_edges)}",
+            f"dossier={sum(len(v) for v in soc_dossier.values())} hijack_lol={len(hijack_seeds)} winsec={len(winsec_seeds)} "
+            f"peer={len(peer_seeds)} rita={len(rita_seeds)} wlz={len(linux_web_seeds)} graph_edges={len(self.graph.did_edges)}",
             file=sys.stderr,
         )
         return {
@@ -517,6 +542,7 @@ class LangGraphThreatHunter:
             "covered_surfaces": self.available_surfaces,
             "latest_rev_id": self.evidence_store.latest_rev_id(),
             "truncation_retries": 0,
+            "consecutive_sql_turns": 0,
             "finish_requested": False,
             "done_reason": "",
             "messages": [],
@@ -578,7 +604,7 @@ class LangGraphThreatHunter:
             resp = self.llm_client.chat_completion(
                 messages=msgs,
                 tools=self.fixed_tools,
-                max_tokens=4096,
+                max_tokens=6144,
                 temperature=0.0,
                 role="core_hunter",
                 reasoning_effort=None,
@@ -662,10 +688,13 @@ class LangGraphThreatHunter:
         turn_idx = int(state.get("turn_idx") or 0)
         active_skill = str(state.get("active_skill") or "host_hunting")
         finish_req = bool(state.get("finish_requested"))
+        consec_sql = int(state.get("consecutive_sql_turns") or 0)
+        turn_tool_names: list[str] = []
 
         for tc in tcs:
             tc_id = str(tc["id"])
             name = str(tc["function"]["name"])
+            turn_tool_names.append(name)
             parsed_args, err = _parse_tool_args(tc["function"]["arguments"])
             if err or parsed_args is None:
                 tool_out = json.dumps({"error": err or "Invalid arguments"})
@@ -686,11 +715,26 @@ class LangGraphThreatHunter:
                 finish_req = True
             msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
 
+        # SQL Loop-Breaker: prevent repetitive SQL-only pagination loops
+        pivoted = any(n in ("extract_attack_subgraph", "expand_exact_corroboration", "update_prediction_patch") for n in turn_tool_names)
+        if pivoted:
+            consec_sql = 0
+        elif any(n in ("query_unified_sql", "read_tool_result") for n in turn_tool_names):
+            consec_sql += 1
+        if consec_sql >= 3 and not finish_req:
+            # Append nudge directly inside the last tool message (keeps valid pairing!)
+            msgs[-1]["content"] = (
+                msgs[-1]["content"]
+                + "\n[LOOP-BREAKER DIRECTIVE: Stop raw SQL pagination. Pivot immediately using `extract_attack_subgraph`, "
+                "`expand_exact_corroboration`, or `update_prediction_patch` on your strongest E00x leads!]"
+            )
+
         return {
             "messages": validate_tool_message_pairing(msgs),
             "pending_tool_calls": [],
             "active_skill": active_skill,
             "latest_rev_id": self.evidence_store.latest_rev_id(),
+            "consecutive_sql_turns": consec_sql,
             "finish_requested": finish_req,
             "done_reason": "finish_requested" if finish_req else state.get("done_reason", ""),
         }
@@ -706,12 +750,11 @@ class LangGraphThreatHunter:
         return "cache_preserving_context"
 
     def node_critic_gate(self, state: HuntState) -> dict[str, Any]:
-        """[Python] Trigger Flagship Independent Critic on blind scenarios or whenever draft changed/disputed."""
+        """[Python] Trigger Stage 2 Tool-Enabled Flagship Adjudicator whenever budget permits."""
         confirmed = self.evidence_store.list_evidence(status="confirmed", limit=300)
-        ta_claims = self.evidence_store.get_ta_claims()
-        if not self.enable_critic or not self.llm_client.is_configured or not confirmed:
-            return {"critic_triggered": False, "critic_reason": "disabled_or_empty"}
-        if self._budget_remaining() < 0.080 or self._time_remaining() < 25.0:
+        if not self.enable_critic or not self.llm_client.is_configured:
+            return {"critic_triggered": False, "critic_reason": "disabled_or_unconfigured"}
+        if self._budget_remaining() < 0.12 or self._time_remaining() < 25.0:
             return {"critic_triggered": False, "critic_reason": "budget_or_time_low"}
 
         dids = [e["did"] for e in confirmed]
@@ -723,63 +766,80 @@ class LangGraphThreatHunter:
             comp["ev_ids"] = [self.evidence_store.resolve_did_to_ev_id(d) or d for d in comp.get("dids", [])]
         self._last_isolation_report = iso_rep
 
-        reasons: list[str] = []
-        # On blind scenarios (no Tier-1 pre-confirmed baseline) ALWAYS run Flagship Precision Critic!
-        if not self.stage0_profile.get("tier1_pre_confirmed"):
-            reasons.append("blind_scenario_precision_audit")
-        if iso_rep.get("isolated_ratio", 0.0) >= 0.15 and len(confirmed) >= 3:
-            reasons.append(f"isolated_ratio={iso_rep['isolated_ratio']:.2f}")
-        if len(confirmed) > 35:
-            reasons.append(f"high_confirmed_count={len(confirmed)}")
-        if len(ta_claims) >= 4:
-            reasons.append(f"many_tas={len(ta_claims)}")
-        confirmed_hosts = {e["host"] for e in confirmed if e.get("host")}
-        if len(self.hosts_list) >= 3 and len(confirmed_hosts) == 1:
-            reasons.append("single_host_in_multihost_scenario")
-        # Also trigger if agent added non-Tier1 items on top of Tier-1 baseline
-        if any("tier1_rule" not in (e.get("semantic_tags") or []) for e in confirmed):
-            reasons.append("non_tier1_additions_audit")
-
-        triggered = bool(reasons)
-        return {"critic_triggered": triggered, "critic_reason": "; ".join(reasons)}
+        is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
+        if is_blind or confirmed:
+            reason = "blind_scenario_adjudication" if is_blind else "precision_and_ta_adjudication"
+            return {"critic_triggered": True, "critic_reason": reason}
+        return {"critic_triggered": False, "critic_reason": "no_confirmed_and_not_blind"}
 
     def route_after_critic_gate(self, state: HuntState) -> str:
         return "independent_critic" if state.get("critic_triggered") else "build_and_validate"
 
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Zero-history Flagship Precision Critic (`glm-5.3` low / `hy4` low / `deepseek` none)."""
+        """[LLM] Multi-turn (up to 3 turns) Tool-Enabled Flagship Adjudicator (`hy4` low / `glm-5.3` low)."""
+        assert self.executor is not None
         msgs = build_independent_critic_messages(
             scenario_id=self.scenario_id,
             evidence_store=self.evidence_store,
             isolation_report=self._last_isolation_report,
             hosts_profile=self.hosts_list,
             sources_profile=self.sources_count,
+            dossier=self.stage0_profile.get("soc_hunting_dossier") or {},
         )
-        patch_tool = [t for t in self.fixed_tools if t["function"]["name"] == "update_prediction_patch"]
-        try:
-            resp = self.llm_client.chat_completion(
-                messages=msgs,
-                tools=patch_tool,
-                max_tokens=6144,
-                temperature=0.0,
-                role="critic",
-                reasoning_effort=None,
-                scenario_id=self.scenario_id,
-            )
-        except Exception as exc:
-            print(f"[lg-critic] skipped due to error ({self.scenario_id}): {exc}", file=sys.stderr)
-            return {"pending_critic_ops": []}
+        adj_tools = get_adjudicator_tool_schemas()
+        collected_ops: list[dict[str, Any]] = []
 
-        fr, _content, tcs = _extract_choice_info(resp)
-        if fr == "length" or not tcs:
-            return {"pending_critic_ops": []}
-        ops: list[dict[str, Any]] = []
-        for tc in tcs:
-            if tc["function"]["name"] == "update_prediction_patch":
+        for adj_turn in range(3):
+            if self._budget_remaining() < 0.04 or self._time_remaining() < 15.0:
+                break
+            try:
+                resp = self.llm_client.chat_completion(
+                    messages=msgs,
+                    tools=adj_tools,
+                    max_tokens=6144,
+                    temperature=0.0,
+                    role="critic",
+                    reasoning_effort=None,
+                    scenario_id=self.scenario_id,
+                )
+            except Exception as exc:
+                print(f"[lg-adjudicator] turn={adj_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
+                break
+
+            fr, content, tcs = _extract_choice_info(resp)
+            if fr == "length" or not tcs:
+                break
+
+            msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+            done_adj = False
+            for tc in tcs:
+                tc_id = str(tc["id"])
+                name = str(tc["function"]["name"])
                 parsed, err = _parse_tool_args(tc["function"]["arguments"])
-                if not err and parsed and isinstance(parsed.get("ops"), list):
-                    ops.extend(parsed["ops"])
-        return {"pending_critic_ops": ops}
+                if err or parsed is None:
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                    continue
+                if name == "update_prediction_patch":
+                    ops = parsed.get("ops") or []
+                    if isinstance(ops, list):
+                        collected_ops.extend(ops)
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ops": len(ops)})})
+                    if bool(parsed.get("finish")) or len(tcs) == 1:
+                        done_adj = True
+                else:
+                    op_id = make_op_id(self.thread_id, 900 + adj_turn, tc_id)
+                    tool_out, _ = self.executor.execute(
+                        name,
+                        parsed,
+                        epoch=99,
+                        op_id=op_id,
+                        actor="independent_critic",
+                    )
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+            if done_adj:
+                break
+
+        return {"pending_critic_ops": collected_ops}
 
     def node_apply_critic_patch(self, state: HuntState) -> dict[str, Any]:
         """[Python] Apply Critic revision patch idempotently."""

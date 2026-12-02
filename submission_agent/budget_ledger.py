@@ -56,7 +56,7 @@ DEFAULT_MODEL_PRICING: dict[str, ModelPricing] = {
     "glm-5.3-flash": ModelPricing("glm-5.3-flash", 0.8, 2.8, 0.23, verified=True),
     "deepseek-v4.1-flash": ModelPricing("deepseek-v4.1-flash", 2.0, 8.0, 0.04, verified=True),
     "hy4": ModelPricing("hy4", 6.0, 18.0, 6.0, verified=False),
-    "glm-5.3": ModelPricing("glm-5.3", 8.0, 28.0, 8.0, verified=False),
+    "glm-5.3": ModelPricing("glm-5.3", 8.0, 28.0, 2.0, verified=True),
 }
 
 FALLBACK_PRICING = ModelPricing("_fallback", 2.0, 8.0, 2.0, verified=False)
@@ -156,7 +156,7 @@ class BudgetLedger:
         total_scenarios: int = 1,
         safety_margin: float = 0.08,
         floor_ratio: float = 0.65,
-        elastic_cap_per_scenario_rmb: float = 0.45,
+        elastic_cap_per_scenario_rmb: float = 0.55,
         pricing_table: dict[str, ModelPricing] | None = None,
     ) -> None:
         self.db_path = Path(db_path)

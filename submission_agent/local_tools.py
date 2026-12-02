@@ -780,64 +780,29 @@ def scan_windows_security_high_signal(
                         }
                     )
 
-        # 2. Kerberos 4769 weak encryption (RC4 0x17 Kerberoasting)
-        if {"did", "deid", "dticketenc"}.issubset(cols):
-            sel_svc = "dservice" if "dservice" in cols else "dfile"
+        # 2. Sysmon EID 8 CreateRemoteThread (process injection)
+        if {"did", "dkind"}.issubset(cols):
+            sel = [c for c in ("did", "dhost", "dms", "dsource", "dimg", "dfile") if c in cols]
             rows = conn.execute(
-                f"""
-                SELECT did, dhost, dms, duser, {sel_svc} AS svc, dticketenc, dsrcip
-                FROM logs
-                WHERE deid = '4769' AND LOWER(dticketenc) IN ('0x17', '0x18', '0x1', '0x3')
-                LIMIT 200
-                """
+                f"SELECT {', '.join(sel)} FROM logs WHERE dkind = 'inject' LIMIT 40"
             ).fetchall()
-            _routine_spn_prefixes = ("cifs/", "host/", "ldap/", "http/")
-            user_routine_spns: dict[str, set[str]] = defaultdict(set)
-            routine_rows: list[tuple[str, str, str, dict[str, Any]]] = []
-            seen_krb: set[tuple[str, str]] = set()
             for r in rows:
-                svc = str(r["svc"] or "")
-                user = str(r["duser"] or "")
-                svc_low = svc.lower()
-                if svc.endswith("$") or svc_low == "krbtgt" or user.endswith("$"):
+                rd = dict(r)
+                img_low = str(rd.get("dimg") or "").lower()
+                if any(ok in img_low for ok in ("\\windows defender\\", "\\csrss.exe", "\\wininit.exe", "\\svchost.exe", "\\services.exe")):
                     continue
-                sig = (user.lower(), svc_low)
-                did = str(r["did"])
-                if svc_low.startswith(_routine_spn_prefixes):
-                    user_routine_spns[user.lower()].add(svc_low)
-                    routine_rows.append((user.lower(), svc_low, did, dict(r)))
-                    continue
-                if sig not in seen_krb and did not in seen and len(hits) < max_hits:
-                    seen_krb.add(sig)
+                did = str(rd["did"])
+                if did not in seen and len(hits) < max_hits:
                     seen.add(did)
                     hits.append(
                         {
-                            "category": "kerberoasting_rc4",
-                            "did": did,
-                            "host": r["dhost"] or "",
-                            "ts_ms": r["dms"],
-                            "source": "security",
-                            "tactics": ["TA0006"],
-                            "detail": f"4769 RC4({r['dticketenc']}) user={user} svc={svc} src={r['dsrcip']}",
-                        }
-                    )
-            # Only flag routine SPN prefixes if a single user sprays >= 5 distinct SPNs
-            for u_low, svc_low, did, rd in routine_rows:
-                if len(user_routine_spns[u_low]) < 5:
-                    continue
-                sig = (u_low, svc_low)
-                if sig not in seen_krb and did not in seen and len(hits) < max_hits:
-                    seen_krb.add(sig)
-                    seen.add(did)
-                    hits.append(
-                        {
-                            "category": "kerberoasting_rc4_spray",
+                            "category": "process_injection",
                             "did": did,
                             "host": rd.get("dhost") or "",
                             "ts_ms": rd.get("dms"),
-                            "source": "security",
-                            "tactics": ["TA0006"],
-                            "detail": f"4769 RC4({rd.get('dticketenc')}) spray user={rd.get('duser')} svc={rd.get('svc')} ({len(user_routine_spns[u_low])} SPNs)",
+                            "source": rd.get("dsource") or "sysmon",
+                            "tactics": ["TA0005", "TA0004"],
+                            "detail": f"CreateRemoteThread: {rd.get('dimg')} -> {rd.get('dfile')}",
                         }
                     )
 
@@ -879,6 +844,233 @@ def scan_windows_security_high_signal(
         conn.close()
 
     return {"total_hits": len(hits), "hits": hits}
+
+
+def build_soc_hunting_dossier(db_path: Path | None, *, max_per_table: int = 8) -> dict[str, Any]:
+    """Build a deterministic 5-table SOC Attack Surface Dossier across all 16 log sources.
+
+    Designed specifically to eliminate blind spots on zero-rule B-board scenarios by
+    surfacing aggregated non-standard executions, non-system DLL loads, external non-CDN
+    flows, cross-host lateral edges, and persistence/web anomalies in Stage 0 (0 tokens).
+    """
+    conn, cols = _open_sqlite_ro(db_path)
+    if conn is None or not cols:
+        return {}
+
+    dossier: dict[str, Any] = {}
+    _susp_exec_markers = (
+        "\\users\\", "\\downloads\\", "\\appdata\\", "\\programdata\\", "\\temp\\", "\\adfs\\",
+        "/tmp/", "/dev/shm/", "/var/tmp/", "/usr/local/bin/", "/var/www/",
+    )
+    _benign_exec_markers = _BENIGN_PEER_PATTERNS + (
+        "chromesetup", "onedrive", "teams", "edgeupdate", "firefox", "chrome.exe", "kubectl",
+        "vs_installer", "dotnet-sdk", "python.exe", "git.exe", "code.exe",
+    )
+
+    try:
+        # 1. Non-standard / user-writable path executions
+        if {"did", "dhost", "dimg", "dkind"}.issubset(cols):
+            pcol = "dparent" if "dparent" in cols else "''"
+            ccol = "dcmd" if "dcmd" in cols else "''"
+            rows = conn.execute(
+                f"""
+                SELECT dhost, {pcol} AS parent, dimg, COUNT(*) AS cnt, MIN({ccol}) AS sample_cmd, MIN(did) AS sample_did
+                FROM logs
+                WHERE dkind IN ('start', 'bash', 'sudo') AND dimg IS NOT NULL AND dimg != ''
+                GROUP BY dhost, {pcol}, dimg
+                ORDER BY cnt ASC
+                LIMIT 400
+                """
+            ).fetchall()
+            execs = []
+            for r in rows:
+                img_low = str(r["dimg"] or "").lower()
+                if not any(m in img_low for m in _susp_exec_markers):
+                    continue
+                if any(b in img_low for b in _benign_exec_markers):
+                    continue
+                execs.append(
+                    {
+                        "host": r["dhost"],
+                        "parent": str(r["parent"] or "")[-45:],
+                        "img": str(r["dimg"] or "")[-75:],
+                        "cnt": int(r["cnt"]),
+                        "cmd": str(r["sample_cmd"] or "")[:80],
+                        "sample_did": r["sample_did"],
+                    }
+                )
+                if len(execs) >= max_per_table:
+                    break
+            dossier["non_standard_execs"] = execs
+
+        # 2. Non-system DLL / module loads
+        if {"did", "dhost", "dimg", "dfile", "dkind"}.issubset(cols):
+            rows = conn.execute(
+                """
+                SELECT dhost, dimg, dfile, COUNT(*) AS cnt, MIN(did) AS sample_did
+                FROM logs
+                WHERE dkind = 'load' AND dfile IS NOT NULL AND dfile != ''
+                GROUP BY dhost, dimg, dfile
+                ORDER BY cnt ASC
+                LIMIT 500
+                """
+            ).fetchall()
+            _safe_dll_dirs = (
+                "\\windows\\system32\\", "\\windows\\syswow64\\", "\\windows\\winsxs\\",
+                "\\windows\\assembly\\", "\\windows\\microsoft.net\\", "\\windows\\systemapps\\",
+                "\\program files\\", "\\program files (x86)\\", "windows defender\\platform\\",
+                "/usr/lib/", "/lib/", "/lib64/",
+            )
+            dlls = []
+            for r in rows:
+                f_low = str(r["dfile"] or "").lower().replace("/", "\\")
+                if any(sd in f_low for sd in _safe_dll_dirs):
+                    continue
+                if any(b in f_low for b in _benign_exec_markers):
+                    continue
+                dlls.append(
+                    {
+                        "host": r["dhost"],
+                        "img": str(r["dimg"] or "")[-40:],
+                        "dll": str(r["dfile"] or "")[-75:],
+                        "cnt": int(r["cnt"]),
+                        "sample_did": r["sample_did"],
+                    }
+                )
+                if len(dlls) >= max_per_table:
+                    break
+            dossier["non_system_dll_loads"] = dlls
+
+        # 3. External non-CDN network flows
+        if {"did", "ddstip", "ddport", "dkind"}.issubset(cols):
+            ob_col = "dorigbytes" if "dorigbytes" in cols else "0"
+            q_col = "dquery" if "dquery" in cols else "''"
+            img_col = "dimg" if "dimg" in cols else "''"
+            h_col = "dhost" if "dhost" in cols else "''"
+            rows = conn.execute(
+                f"""
+                SELECT {h_col} AS dhost, {img_col} AS dimg, ddstip, ddport, {q_col} AS dquery,
+                       COUNT(*) AS cnt, SUM(COALESCE(CAST({ob_col} AS INTEGER), 0)) AS ob, MIN(did) AS sample_did
+                FROM logs
+                WHERE dkind IN ('connect', 'conn', 'ssl', 'http') AND ddstip IS NOT NULL AND ddstip != ''
+                GROUP BY {h_col}, {img_col}, ddstip, ddport, {q_col}
+                ORDER BY ob DESC, cnt ASC
+                LIMIT 400
+                """
+            ).fetchall()
+            flows = []
+            for r in rows:
+                dip = str(r["ddstip"] or "")
+                if _is_rfc1918_internal(dip) or _is_benign_cdn_ip(dip):
+                    continue
+                dq = str(r["dquery"] or "").lower()
+                if dq and _apex_domain(dq) in _BENIGN_DNS_APEX:
+                    continue
+                flows.append(
+                    {
+                        "host": r["dhost"] or "",
+                        "img": str(r["dimg"] or "")[-35:],
+                        "dst": f"{dip}:{r['ddport']}",
+                        "q": str(r["dquery"] or "")[:50],
+                        "cnt": int(r["cnt"]),
+                        "orig_kb": round(float(r["ob"] or 0) / 1024.0, 1),
+                        "sample_did": r["sample_did"],
+                    }
+                )
+                if len(flows) >= max_per_table:
+                    break
+            dossier["external_non_cdn_flows"] = flows
+
+        # 4. Cross-host lateral movement edges (4624 type 3/10, 4648, SSH/sudo)
+        if {"did", "dhost", "dkind"}.issubset(cols):
+            lt_col = "dlogontype" if "dlogontype" in cols else "''"
+            eid_col = "deid" if "deid" in cols else "''"
+            u_col = "duser" if "duser" in cols else "''"
+            sip_col = "dsrcip" if "dsrcip" in cols else "''"
+            rows = conn.execute(
+                f"""
+                SELECT {sip_col} AS dsrcip, dhost, {u_col} AS duser, dkind, {lt_col} AS lt,
+                       COUNT(*) AS cnt, MIN(did) AS sample_did
+                FROM logs
+                WHERE (dkind IN ('login', 'explicit_login') AND ({lt_col} IN ('3', '10') OR {eid_col} = '4648' OR dsource = 'syslog'))
+                   OR (dsource = 'syslog' AND dkind = 'sudo')
+                GROUP BY {sip_col}, dhost, {u_col}, dkind, {lt_col}
+                ORDER BY cnt ASC
+                LIMIT 200
+                """
+            ).fetchall()
+            lat = []
+            for r in rows:
+                usr = str(r["duser"] or "")
+                sip = str(r["dsrcip"] or "")
+                if not usr or usr.endswith("$") or usr.lower() in ("system", "local service", "network service", "anonymous logon"):
+                    continue
+                if sip in ("127.0.0.1", "::1", "-"):
+                    continue
+                lat.append(
+                    {
+                        "src_ip": sip,
+                        "host": r["dhost"],
+                        "user": usr,
+                        "kind": f"{r['dkind']}({r['lt']})" if r["lt"] else r["dkind"],
+                        "cnt": int(r["cnt"]),
+                        "sample_did": r["sample_did"],
+                    }
+                )
+                if len(lat) >= max_per_table:
+                    break
+            dossier["lateral_movement_edges"] = lat
+
+        # 5. Persistence registry / web anomalies
+        pweb: list[dict[str, Any]] = []
+        if {"did", "dhost", "dkind", "dfile"}.issubset(cols):
+            rows = conn.execute(
+                """
+                SELECT dhost, dimg, dfile, COUNT(*) AS cnt, MIN(did) AS sample_did
+                FROM logs
+                WHERE dkind = 'regset'
+                  AND (LOWER(dfile) LIKE '%\\run%' OR LOWER(dfile) LIKE '%\\services\\%'
+                       OR LOWER(dfile) LIKE '%image file execution%' OR LOWER(dfile) LIKE '%winlogon%')
+                GROUP BY dhost, dimg, dfile
+                LIMIT 20
+                """
+            ).fetchall()
+            for r in rows[:4]:
+                pweb.append(
+                    {
+                        "type": "reg_persist",
+                        "host": r["dhost"],
+                        "detail": f"{str(r['dimg'] or '')[-30:]} -> {str(r['dfile'] or '')[-65:]}",
+                        "cnt": int(r["cnt"]),
+                        "sample_did": r["sample_did"],
+                    }
+                )
+        if {"did", "dhost", "dkind", "duri"}.issubset(cols):
+            rows = conn.execute(
+                """
+                SELECT dhost, dsrcip, dmethod, duri, dstatus, COUNT(*) AS cnt, MIN(did) AS sample_did
+                FROM logs
+                WHERE dkind = 'web' AND (dmethod = 'POST' OR CAST(COALESCE(dstatus, '200') AS INTEGER) >= 400)
+                GROUP BY dhost, dsrcip, dmethod, duri, dstatus
+                ORDER BY cnt ASC
+                LIMIT 20
+                """
+            ).fetchall()
+            for r in rows[:4]:
+                pweb.append(
+                    {
+                        "type": "web",
+                        "host": r["dhost"],
+                        "detail": f"{r['dsrcip']} {r['dmethod']} {str(r['duri'] or '')[:55]} ({r['dstatus']})",
+                        "cnt": int(r["cnt"]),
+                        "sample_did": r["sample_did"],
+                    }
+                )
+        dossier["persistence_and_web"] = pweb
+    finally:
+        conn.close()
+
+    return dossier
 
 
 def _deobfuscate_command(text: str) -> dict[str, Any]:
@@ -1358,50 +1550,33 @@ class ProvenanceGraph:
 
 
 def get_fixed_tool_schemas() -> list[dict[str, Any]]:
-    """Return the FIXED 12-tool OpenAI schema list (immutable order for 100% Prefix Cache)."""
+    """Return the streamlined FIXED 9-tool OpenAI schema list (Graph & Corroboration FIRST for 100% Prefix Cache)."""
     return [
         {
             "type": "function",
             "function": {
-                "name": "query_unified_sql",
-                "description": "Run read-only SELECT/WITH SQL on unified.db `logs` table. Full result (<=5000 rows) persists under result_ref; returns <=20 rows per page.",
+                "name": "extract_attack_subgraph",
+                "description": "PRIMARY TOOL: Expand heterogeneous provenance graph (process/file/reg/net/session) 1-2 hops from seed E00x/pr-ids to chain attack steps.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "sql": {"type": "string", "description": "Read-only SELECT/WITH query over `logs`."},
-                        "page": {"type": "integer", "default": 1},
-                        "page_size": {"type": "integer", "default": 20},
+                        "seed_ids": {"type": "array", "items": {"type": "string"}},
+                        "max_hops": {"type": "integer", "default": 2},
+                        "window_ms": {"type": "integer", "default": 600000},
                     },
-                    "required": ["sql"],
+                    "required": ["seed_ids"],
                 },
             },
         },
         {
             "type": "function",
             "function": {
-                "name": "read_tool_result",
-                "description": "Read next page or regex-filtered rows of a persisted tool output by its result_ref (e.g. R003).",
+                "name": "expand_exact_corroboration",
+                "description": "HIGH-ROI CORROBORATION: For verified malicious E00x IDs, pull exact cross-source twins (same process key or same host+image/file within +-3s across ECAR/Sysmon/Security, or exact 5-tuple/UID/FUID in Zeek within +-5s) to maximize ID_F1 & StepRecall.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "result_ref": {"type": "string", "description": "Reference ID like R001."},
-                        "page": {"type": "integer", "default": 1},
-                        "page_size": {"type": "integer", "default": 15},
-                        "filter_regex": {"type": "string", "description": "Optional case-insensitive regex filter."},
-                    },
-                    "required": ["result_ref"],
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "get_records_by_ids",
-                "description": "Inspect raw log contents for up to 12 evidence refs (E001) or physical IDs (pr-...).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "ids": {"type": "array", "items": {"type": "string"}, "description": "List of E00x or pr-... IDs (<=12)."},
+                        "ids": {"type": "array", "items": {"type": "string"}, "description": "Verified malicious E00x IDs (<=12)."},
                     },
                     "required": ["ids"],
                 },
@@ -1410,43 +1585,14 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
-                "name": "run_peer_group_outliers",
-                "description": "Cross-host peer-group rarity scan (DuckDB) to find unknown malware/entities present on only 1-2 hosts.",
+                "name": "get_records_by_ids",
+                "description": "Inspect structured log fields & decoded commands for up to 12 evidence refs (E001) or physical IDs (pr-...) in ONE call.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "entity_type": {"type": "string", "enum": ["process", "parent_child", "module", "dst_ip", "domain"]},
-                        "host_filter": {"type": "string", "description": "Optional single hostname filter."},
-                        "top_k": {"type": "integer", "default": 15},
+                        "ids": {"type": "array", "items": {"type": "string"}, "description": "List of E00x or pr-... IDs (<=12)."},
                     },
-                    "required": ["entity_type"],
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "run_rita_zeek_hunting",
-                "description": "RITA Zeek network hunting: periodic beacon, long connections, exfil upload ratio, DNS subdomain tunneling, suspicious TLS/X509.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "mode": {"type": "string", "enum": ["all", "beacon", "long_conn", "exfil", "dns_sub", "tls"], "default": "all"},
-                        "top_k": {"type": "integer", "default": 12},
-                    },
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "scan_hijack_and_lolbas",
-                "description": "Low-FP offline dictionary scan for HijackLibs DLL sideloading, Windows LOLBAS, and Linux GTFOBins.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "scope": {"type": "string", "enum": ["all", "hijack", "lolbas", "gtfobins"], "default": "all"},
-                    },
+                    "required": ["ids"],
                 },
             },
         },
@@ -1461,22 +1607,6 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
                         "ids": {"type": "array", "items": {"type": "string"}, "description": "E00x or pr-... IDs to decode (<=12)."},
                         "raw_text": {"type": "string", "description": "Optional obfuscated command or Base64 string."},
                     },
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "extract_attack_subgraph",
-                "description": "Expand heterogeneous provenance graph (process/file/reg/net/session) 1-2 hops from seed E00x/pr-ids to chain attack steps.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "seed_ids": {"type": "array", "items": {"type": "string"}},
-                        "max_hops": {"type": "integer", "default": 2},
-                        "window_ms": {"type": "integer", "default": 600000},
-                    },
-                    "required": ["seed_ids"],
                 },
             },
         },
@@ -1512,32 +1642,33 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
-                "name": "expand_exact_corroboration",
-                "description": "For verified malicious E00x IDs, pull exact cross-source twins (same process key or same host+image/file within +-3s across ECAR/Sysmon/Security, or exact 5-tuple/UID/FUID in Zeek within +-5s) to maximize ID_F1 & StepRecall with minimal FP risk.",
+                "name": "query_unified_sql",
+                "description": "Run read-only SELECT/WITH SQL on unified.db `logs` table (prefer GROUP BY aggregations over raw pagination). Full result persists under result_ref.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "ids": {"type": "array", "items": {"type": "string"}, "description": "Verified malicious E00x IDs (<=12)."},
+                        "sql": {"type": "string", "description": "Read-only SELECT/WITH query over `logs`."},
+                        "page": {"type": "integer", "default": 1},
+                        "page_size": {"type": "integer", "default": 20},
                     },
-                    "required": ["ids"],
+                    "required": ["sql"],
                 },
             },
         },
         {
             "type": "function",
             "function": {
-                "name": "switch_skill",
-                "description": "Load on-demand analytical guidance for a specific hunting phase without resetting context cache.",
+                "name": "read_tool_result",
+                "description": "Read next page or regex-filtered rows of a persisted tool output by its result_ref (e.g. R003).",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "target_skill": {
-                            "type": "string",
-                            "enum": ["host_hunting", "network_and_lateral_hunting", "attack_chain_synthesis", "precision_adjudication"],
-                        },
-                        "reason": {"type": "string"},
+                        "result_ref": {"type": "string", "description": "Reference ID like R001."},
+                        "page": {"type": "integer", "default": 1},
+                        "page_size": {"type": "integer", "default": 15},
+                        "filter_regex": {"type": "string", "description": "Optional case-insensitive regex filter."},
                     },
-                    "required": ["target_skill"],
+                    "required": ["result_ref"],
                 },
             },
         },
@@ -1545,7 +1676,7 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "update_prediction_patch",
-                "description": "Incrementally update confirmed evidence, retractions, attack steps, and ATT&CK TA top-3 claims using short E00x refs. Call frequently as you verify findings!",
+                "description": "Incrementally update confirmed evidence, retractions, attack steps, and ATT&CK TA top-3 claims using short E00x refs. Set finish=true when complete.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -1572,6 +1703,12 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
             },
         },
     ]
+
+
+def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
+    """Focused 4-tool subset for Stage 2 Tool-Enabled Flagship Adjudicator."""
+    keep = {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "update_prediction_patch"}
+    return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
 
 
 class LocalToolExecutor:
@@ -1925,7 +2062,15 @@ class LocalToolExecutor:
             err = {"error": "unified.db not available"}
             return err, err, 0
         try:
-            capped_sql = sql if re.search(r"\bLIMIT\s+\d+", sql, re.IGNORECASE) else f"{sql} LIMIT 5000"
+            exec_sql = sql
+            # Auto-inject `did` on non-aggregate SELECT queries so returned rows ALWAYS get E00x refs
+            is_agg = bool(re.search(r"\b(?:GROUP\s+BY|COUNT\s*\(|SUM\s*\(|MIN\s*\(|MAX\s*\(|AVG\s*\()", exec_sql, re.IGNORECASE))
+            if not is_agg and "did" in cols and not re.search(r"\bdid\b|\*", exec_sql.split("FROM")[0], re.IGNORECASE):
+                exec_sql = re.sub(r"^(\s*SELECT\s+(?:DISTINCT\s+)?)", r"\1did, ", exec_sql, count=1, flags=re.IGNORECASE)
+            # Fix `OFFSET` without `LIMIT` (invalid SQLite syntax)
+            if re.search(r"\bOFFSET\s+\d+", exec_sql, re.IGNORECASE) and not re.search(r"\bLIMIT\s+\d+", exec_sql, re.IGNORECASE):
+                exec_sql = re.sub(r"\bOFFSET\b", "LIMIT 100 OFFSET", exec_sql, count=1, flags=re.IGNORECASE)
+            capped_sql = exec_sql if re.search(r"\bLIMIT\s+\d+", exec_sql, re.IGNORECASE) else f"{exec_sql} LIMIT 5000"
             raw_rows = conn.execute(capped_sql).fetchall()
             rows = [{k: v for k, v in dict(r).items() if v is not None and v != ""} for r in raw_rows]
         except sqlite3.OperationalError as exc:
