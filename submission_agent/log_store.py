@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
@@ -57,6 +58,7 @@ class ScenarioLogStore:
             self.file_line_to_id.setdefault(raw_fp, {})[linenumber] = physical_id
 
         self._caches: dict[Path, Any] = {}
+        self._cache_lock = threading.Lock()
         self.files: list[FileInfo] = sorted(
             (
                 FileInfo(
@@ -102,47 +104,55 @@ class ScenarioLogStore:
         return None
 
     def _cached_lines(self, path: Path) -> list[str]:
-        if path not in self._caches:
-            with path.open("r", encoding="utf-8", errors="replace") as handle:
-                self._caches[path] = handle.readlines()
-        return self._caches[path]
+        cached = self._caches.get(path)
+        if cached is not None:
+            return cached
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            data = handle.readlines()
+        with self._cache_lock:
+            return self._caches.setdefault(path, data)
 
     def _cached_xml_events(self, path: Path) -> list[str]:
-        if path not in self._caches:
-            text = path.read_text(encoding="utf-8", errors="replace")
-            self._caches[path] = XML_EVENT_RE.findall(text)
-        return self._caches[path]
+        cached = self._caches.get(path)
+        if cached is not None:
+            return cached
+        text = path.read_text(encoding="utf-8", errors="replace")
+        data = XML_EVENT_RE.findall(text)
+        with self._cache_lock:
+            return self._caches.setdefault(path, data)
 
     def _cached_bash_records(self, path: Path) -> list[dict[str, Any]]:
-        if path not in self._caches:
-            records: list[dict[str, Any]] = []
-            timestamp: int | None = None
-            command_lines: list[str] = []
-            pending: list[str] = []
-            with path.open("r", encoding="utf-8", errors="replace") as handle:
-                for raw_line in handle:
-                    text = raw_line.rstrip("\r\n")
-                    if BASH_TIMESTAMP_RE.fullmatch(text):
-                        if timestamp is not None:
-                            records.append({"timestamp": timestamp, "command_lines": command_lines})
-                        timestamp = int(text[1:])
-                        command_lines = []
-                    elif timestamp is None:
-                        pending.append(text)
-                    else:
-                        command_lines.append(text)
-            if timestamp is not None:
-                records.append({"timestamp": timestamp, "command_lines": command_lines})
-            if not records:
-                records = [
-                    {"timestamp": None, "command_lines": [line]}
-                    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    if line.strip()
-                ]
-            elif pending:
-                records[0]["command_lines"] = pending + records[0]["command_lines"]
-            self._caches[path] = records
-        return self._caches[path]
+        cached = self._caches.get(path)
+        if cached is not None:
+            return cached
+        records: list[dict[str, Any]] = []
+        timestamp: int | None = None
+        command_lines: list[str] = []
+        pending: list[str] = []
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for raw_line in handle:
+                text = raw_line.rstrip("\r\n")
+                if BASH_TIMESTAMP_RE.fullmatch(text):
+                    if timestamp is not None:
+                        records.append({"timestamp": timestamp, "command_lines": command_lines})
+                    timestamp = int(text[1:])
+                    command_lines = []
+                elif timestamp is None:
+                    pending.append(text)
+                else:
+                    command_lines.append(text)
+        if timestamp is not None:
+            records.append({"timestamp": timestamp, "command_lines": command_lines})
+        if not records:
+            records = [
+                {"timestamp": None, "command_lines": [line]}
+                for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                if line.strip()
+            ]
+        elif pending:
+            records[0]["command_lines"] = pending + records[0]["command_lines"]
+        with self._cache_lock:
+            return self._caches.setdefault(path, records)
 
     def read_at(self, abs_path: Path, linenumber: int) -> dict[str, Any]:
         suffix = abs_path.suffix.lower()

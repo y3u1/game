@@ -17,14 +17,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-# Pricing in RMB per 1M tokens: (input_price, output_price)
+# Pricing in RMB per 1M tokens: (input_price, output_price) — official 5-model roster
 MODEL_PRICING_RMB: dict[str, tuple[float, float]] = {
     "hy4-flash": (0.5, 2.0),
     "glm-5.3-flash": (0.8, 2.8),
     "deepseek-v4.1-flash": (2.0, 8.0),
     "hy4": (6.0, 18.0),
     "glm-5.3": (8.0, 28.0),
-    "deepseek-v4-pro": (9.0, 27.0),
 }
 
 # Supported reasoning_effort values per model (README.md §10)
@@ -34,7 +33,6 @@ MODEL_REASONING_VALUES: dict[str, tuple[str, ...]] = {
     "glm-5.3": ("low", "medium", "high", "max"),
     "hy4": ("none", "low", "medium", "high", "max"),
     "hy4-flash": ("low", "medium", "high", "max"),
-    "deepseek-v4-pro": ("low", "high", "max"),
 }
 
 DEFAULT_MODEL_PREFERENCE: tuple[str, ...] = (
@@ -43,33 +41,36 @@ DEFAULT_MODEL_PREFERENCE: tuple[str, ...] = (
     "hy4-flash",
     "hy4",
     "glm-5.3",
-    "deepseek-v4-pro",
 )
 
 # Role-based model routing preferences: (preferred_models_tuple, desired_reasoning_effort)
 ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
     "host_hunter": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
     "net_hunter": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
     "synthesizer": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
-        "low",
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
+        "none",
     ),
     "critic": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4", "deepseek-v4-pro", "hy4-flash", "glm-5.3"),
-        "high",
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
+        "low",
+    ),
+    "core_hunter": (
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
+        "low",
     ),
     "compact_judge": (
-        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
         "low",
     ),
     "compactor": (
-        ("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3", "deepseek-v4-pro"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "glm-5.3", "hy4"),
         "low",
     ),
 }
@@ -136,11 +137,25 @@ class BudgetTracker:
     per_model_calls: dict[str, int] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
-    def record(self, model: str, input_tokens: int, output_tokens: int) -> float:
+    def record(
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        cached_tokens: int = 0,
+        reasoning_tokens: int = 0,
+    ) -> float:
+        from submission_agent.budget_ledger import calculate_call_cost_rmb
+
         in_tok = max(0, int(input_tokens))
         out_tok = max(0, int(output_tokens))
-        in_price, out_price = MODEL_PRICING_RMB.get(model, (2.0, 8.0))
-        cost = (in_tok * in_price + out_tok * out_price) / 1_000_000.0
+        cost = calculate_call_cost_rmb(
+            model,
+            prompt_tokens=in_tok,
+            completion_tokens=out_tok,
+            cached_tokens=cached_tokens,
+            reasoning_tokens=reasoning_tokens,
+        )
         with self._lock:
             self.total_input_tokens += in_tok
             self.total_output_tokens += out_tok
@@ -186,6 +201,7 @@ class CompetitionLLMClient:
         model: str | None = None,
         reasoning_effort: str | None = None,
         budget: BudgetTracker | None = None,
+        budget_ledger: Any = None,
         timeout_seconds: float = 120.0,
         max_retries: int = 3,
     ) -> None:
@@ -204,8 +220,9 @@ class CompetitionLLMClient:
             reasoning_effort if reasoning_effort is not None else env_effort,
         )
         self.budget = budget or BudgetTracker(
-            max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "4.6"))
+            max_cost_rmb=float(os.environ.get("AGENT_MAX_COST_RMB", "18.5"))
         )
+        self.budget_ledger = budget_ledger
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self._client: Any = None
@@ -224,15 +241,6 @@ class CompetitionLLMClient:
             preferred=self.env_override_model,
             preference_order=pref_order,
         )
-        # Allow optional pro critic only when explicitly enabled & budget is comfortable
-        if (
-            role == "critic"
-            and os.environ.get("AGENT_USE_PRO_CRITIC", "0") == "1"
-            and "deepseek-v4-pro" in self.available_models
-            and self.budget.remaining_rmb() > 1.5
-        ):
-            chosen_model = "deepseek-v4-pro"
-            desired_effort = "low"
         effort = resolve_reasoning_effort(chosen_model, desired_effort)
         return chosen_model, effort
 
@@ -259,8 +267,9 @@ class CompetitionLLMClient:
         model: str | None = None,
         reasoning_effort: str | None = None,
         role: str | None = None,
+        scenario_id: str | None = None,
     ) -> Any:
-        """Call /chat/completions with role routing, retry, reasoning_effort, and cost tracking."""
+        """Call /chat/completions with role routing, atomic budget reserve/settle, cache billing & retry."""
         if self.budget.exhausted():
             raise BudgetExceededError(
                 f"LLM budget exhausted ({self.budget.total_cost_rmb:.4f} / {self.budget.max_cost_rmb:.2f} RMB)"
@@ -278,11 +287,57 @@ class CompetitionLLMClient:
             target_model = model or self.model
             desired_effort = reasoning_effort if reasoning_effort is not None else self.reasoning_effort
 
+        # Empirical safety guardrail: never allow reasoning_effort='high' unless explicitly opted-in,
+        # because online telemetry showed high reasoning exhausted max_tokens (3072/3072 -> 0B output).
+        if (desired_effort or "").lower() in ("high", "max") and os.environ.get("AGENT_ALLOW_HIGH_REASONING", "0") != "1":
+            desired_effort = "low"
+
         effort = (
             None
             if target_model in self._disabled_reasoning_models
             else resolve_reasoning_effort(target_model, desired_effort)
         )
+
+        # Conservative prompt token estimate for pre-call atomic reservation
+        est_chars = len(json.dumps(messages, ensure_ascii=False, default=str)) + (
+            len(json.dumps(tools, ensure_ascii=False, default=str)) if tools else 0
+        )
+        est_prompt_tokens = max(256, int(est_chars / 2.6))
+
+        res_id: str | None = None
+        reserved_rmb: float = 0.0
+        scen_key = scenario_id or "_global"
+        if self.budget_ledger is not None:
+            res_id, reserved_rmb = self.budget_ledger.reserve(
+                scenario_id=scen_key,
+                model=target_model,
+                est_prompt_tokens=est_prompt_tokens,
+                max_tokens=max_tokens,
+            )
+            if res_id is None:
+                # Auto-downgrade to cheapest available flash model + smaller max_tokens once
+                cheapest = select_model(
+                    self.available_models,
+                    preference_order=("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash"),
+                )
+                downgraded_max = min(max_tokens, 2048)
+                res_id, reserved_rmb = self.budget_ledger.reserve(
+                    scenario_id=scen_key,
+                    model=cheapest,
+                    est_prompt_tokens=est_prompt_tokens,
+                    max_tokens=downgraded_max,
+                )
+                if res_id is None:
+                    raise BudgetExceededError(
+                        f"BudgetLedger hard cap reached for scenario={scen_key} (needed ~{reserved_rmb:.4f} RMB)"
+                    )
+                target_model = cheapest
+                max_tokens = downgraded_max
+                effort = (
+                    None
+                    if target_model in self._disabled_reasoning_models
+                    else resolve_reasoning_effort(target_model, "low")
+                )
 
         kwargs: dict[str, Any] = {
             "model": target_model,
@@ -298,55 +353,99 @@ class CompetitionLLMClient:
 
         client = self._get_client()
         last_error: Exception | None = None
-        for attempt in range(self.max_retries + 1):
-            try:
-                response = client.chat.completions.create(**kwargs)
-                usage = getattr(response, "usage", None)
-                if usage is not None:
-                    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
-                    out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
-                    self.budget.record(target_model, in_tok, out_tok)
-                return response
-            except Exception as exc:
-                last_error = exc
-                msg = str(exc).lower()
-                if (
-                    "reasoning_effort" in msg
-                    and ("400" in msg or "invalid" in msg or "unsupported" in msg)
-                    and "extra_body" in kwargs
-                ):
-                    print(
-                        f"[llm] model={target_model} rejected reasoning_effort={effort!r}; retrying without it",
-                        file=sys.stderr,
-                    )
-                    kwargs.pop("extra_body", None)
-                    self._disabled_reasoning_models.add(target_model)
-                    continue
+        settled = False
+        try:
+            for attempt in range(self.max_retries + 1):
+                try:
+                    response = client.chat.completions.create(**kwargs)
+                    usage = getattr(response, "usage", None)
+                    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0) if usage is not None else 0
+                    out_tok = int(getattr(usage, "completion_tokens", 0) or 0) if usage is not None else 0
+                    pt_det = getattr(usage, "prompt_tokens_details", None) if usage is not None else None
+                    ct_det = getattr(usage, "completion_tokens_details", None) if usage is not None else None
+                    cached_tok = int(
+                        (pt_det.get("cached_tokens") if isinstance(pt_det, dict) else getattr(pt_det, "cached_tokens", 0)) or 0
+                    ) if pt_det is not None else 0
+                    reason_tok = int(
+                        (ct_det.get("reasoning_tokens") if isinstance(ct_det, dict) else getattr(ct_det, "reasoning_tokens", 0)) or 0
+                    ) if ct_det is not None else 0
 
-                if any(
-                    marker in msg
-                    for marker in (
-                        "prompt_too_long",
-                        "prompt is too long",
-                        "too many tokens",
-                        "context_length_exceeded",
-                        "maximum context length",
+                    if usage is not None:
+                        self.budget.record(
+                            target_model,
+                            in_tok,
+                            out_tok,
+                            cached_tokens=cached_tok,
+                            reasoning_tokens=reason_tok,
+                        )
+                    if self.budget_ledger is not None and res_id is not None:
+                        self.budget_ledger.settle(
+                            res_id=res_id,
+                            scenario_id=scen_key,
+                            model=target_model,
+                            role=role or "",
+                            prompt_tokens=in_tok if usage is not None else None,
+                            cached_tokens=cached_tok,
+                            completion_tokens=out_tok if usage is not None else None,
+                            reasoning_tokens=reason_tok,
+                            pessimistic_fallback_rmb=reserved_rmb,
+                            status="ok",
+                        )
+                        settled = True
+                    return response
+                except Exception as exc:
+                    last_error = exc
+                    msg = str(exc).lower()
+                    if (
+                        "reasoning_effort" in msg
+                        and ("400" in msg or "invalid" in msg or "unsupported" in msg)
+                        and "extra_body" in kwargs
+                    ):
+                        print(
+                            f"[llm] model={target_model} rejected reasoning_effort={effort!r}; retrying without it",
+                            file=sys.stderr,
+                        )
+                        kwargs.pop("extra_body", None)
+                        self._disabled_reasoning_models.add(target_model)
+                        continue
+
+                    if any(
+                        marker in msg
+                        for marker in (
+                            "prompt_too_long",
+                            "prompt is too long",
+                            "too many tokens",
+                            "context_length_exceeded",
+                            "maximum context length",
+                        )
+                    ):
+                        raise
+
+                    retryable = any(
+                        marker in msg
+                        for marker in ("429", "rate limit", "timeout", "502", "503", "504", "500", "connection")
                     )
-                ):
+                    if retryable and attempt < self.max_retries:
+                        delay = min(15.0, 2.0 ** attempt)
+                        print(
+                            f"[llm] transient error ({type(exc).__name__}), retrying in {delay:.1f}s...",
+                            file=sys.stderr,
+                        )
+                        time.sleep(delay)
+                        continue
                     raise
-
-                retryable = any(
-                    marker in msg
-                    for marker in ("429", "rate limit", "timeout", "502", "503", "504", "500", "connection")
+        finally:
+            if self.budget_ledger is not None and res_id is not None and not settled:
+                # Failed/timed-out request: charge pessimistic bound so hard cap can never be bypassed
+                self.budget_ledger.settle(
+                    res_id=res_id,
+                    scenario_id=scen_key,
+                    model=target_model,
+                    role=role or "",
+                    prompt_tokens=None,
+                    completion_tokens=None,
+                    pessimistic_fallback_rmb=reserved_rmb,
+                    status="error",
                 )
-                if retryable and attempt < self.max_retries:
-                    delay = min(15.0, 2.0 ** attempt)
-                    print(
-                        f"[llm] transient error ({type(exc).__name__}), retrying in {delay:.1f}s...",
-                        file=sys.stderr,
-                    )
-                    time.sleep(delay)
-                    continue
-                raise
         assert last_error is not None
         raise last_error

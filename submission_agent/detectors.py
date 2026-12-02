@@ -76,7 +76,7 @@ def scan_web_logs(log_store: ScenarioLogStore, max_hits: int = 40) -> list[dict[
 LINUX_BASH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("Reverse Shell Command", "TA0011", re.compile(r"(?:/dev/tcp/|bash\s+-i\s+>&|nc\s+.*-e\s+/bin/|mkfifo\s+/tmp/|python3?\s+-c\s+.*socket|socat\s+.*exec)", re.I)),
     ("Download and Execute Pipeline", "TA0002", re.compile(r"(?:curl|wget)\s+[^|;\n]*https?://[^|;\n]*\|\s*(?:sh|bash|python|perl)", re.I)),
-    ("Staging Execution from /tmp or /dev/shm", "TA0002", re.compile(r"(?:chmod\s+\+x\s+|(?:/tmp|/dev/shm|/var/tmp)/[^\s;|&]+)", re.I)),
+    ("Staging Execution from /tmp or /dev/shm", "TA0002", re.compile(r"(?:chmod\s+\+x\s+|(?:^|[;&|]\s*)(?:\./)?(?:/tmp|/dev/shm|/var/tmp)/[^\s;|&]+)", re.I)),
     ("Credential / Shadow Access", "TA0006", re.compile(r"(?:/etc/shadow|mimipenguin|linpeas|lazagne|grep\s+.*password|cat\s+.*\.ssh/id_rsa)", re.I)),
     ("Linux Persistence (Cron / SSH Key / Systemd)", "TA0003", re.compile(r"(?:crontab\s+-|/etc/cron|authorized_keys|systemctl\s+enable|/etc/rc\.local|useradd\s|usermod\s+-aG)", re.I)),
     ("Anti-Forensics / Log Clearing", "TA0005", re.compile(r"(?:history\s+-c|unset\s+HISTFILE|shred\s+|rm\s+-rf?\s+/var/log|>\s*/var/log/|truncate\s+-s\s*0\s+/var/log)", re.I)),
@@ -91,9 +91,13 @@ LINUX_SYSLOG_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 )
 
 
+LINUX_BENIGN_NOISE_RE = re.compile(r"(?:/tmp/go-build-cache/|/tmp/pip-|/tmp/npm-|/tmp/pytest-)", re.I)
+
+
 def scan_linux_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict[str, Any]]:
     """Scan `bash_history` and `syslog.log` files for Linux post-exploitation TTPs."""
     hits: list[dict[str, Any]] = []
+    seen_cmd_sig: set[tuple[str, str]] = set()
     ssh_fails: dict[tuple[str, str], list[tuple[str, str, int, str]]] = defaultdict(list)
 
     for info in log_store.files:
@@ -104,10 +108,14 @@ def scan_linux_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dic
                 if ln - 1 >= len(records):
                     continue
                 cmd = "\n".join(records[ln - 1]["command_lines"]).strip()
-                if not cmd:
+                if not cmd or LINUX_BENIGN_NOISE_RE.search(cmd):
+                    continue
+                sig = (info.filepath, cmd[:120].lower())
+                if sig in seen_cmd_sig:
                     continue
                 for rule_name, ta, regex in LINUX_BASH_PATTERNS:
                     if regex.search(cmd):
+                        seen_cmd_sig.add(sig)
                         hits.append(
                             {
                                 "physical_record_id": pid,
@@ -206,15 +214,53 @@ def _is_private_ip(ip_str: str | None) -> bool:
         return False
 
 
+BENIGN_DNS_APEX = frozenset(
+    {
+        "amazonaws.com",
+        "microsoft.com",
+        "office.com",
+        "office365.com",
+        "windowsupdate.com",
+        "windows.net",
+        "azure.com",
+        "live.com",
+        "msedge.net",
+        "google.com",
+        "googleapis.com",
+        "gstatic.com",
+        "cloudflare.com",
+        "cloudfront.net",
+        "akadns.net",
+        "akamaiedge.net",
+        "akamai.net",
+        "github.com",
+        "githubusercontent.com",
+        "docker.io",
+        "docker.com",
+        "example.local",
+        "in-addr.arpa",
+        "ip6.arpa",
+        "ubuntu.com",
+        "debian.org",
+    }
+)
+
+
 def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict[str, Any]]:
-    """Scan Zeek x509, ssl, http, files, pe, smtp, and dns logs for network anomalies."""
+    """Scan Zeek x509, pe, smtp, http, and dns logs (high-signal files prioritized first)."""
     hits: list[dict[str, Any]] = []
     seen_fingerprints: set[str] = set()
+    seen_dns_apex: set[str] = set()
+    dns_hits_count = 0
 
-    for info in log_store.files:
+    priority = {"x509.json": 0, "smtp.json": 1, "http.json": 2, "dns.json": 3}
+    ordered_files = sorted(
+        (info for info in log_store.files if info.abs_path.name in priority),
+        key=lambda info: (priority[info.abs_path.name], info.filepath),
+    )
+
+    for info in ordered_files:
         name = info.abs_path.name
-        if name not in ("x509.json", "http.json", "pe.json", "smtp.json", "dns.json"):
-            continue
         lines = log_store._cached_lines(info.abs_path)
         line_map = log_store.file_line_to_id[info.filepath]
 
@@ -237,7 +283,7 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                 fp = str(ev.get("fingerprint") or pid)
                 if fp in seen_fingerprints:
                     continue
-                if subj and issuer and subj == issuer and (IP_CN_RE.search(subj) or "localhost" in subj.lower() or "self" in subj.lower()):
+                if subj and issuer and subj == issuer and (IP_CN_RE.search(subj) or "localhost" in subj.lower() or "self" in subj.lower() or "unknown" in subj.lower()):
                     seen_fingerprints.add(fp)
                     hits.append(
                         {
@@ -254,7 +300,15 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                 uri = str(ev.get("uri") or "")
                 ua = str(ev.get("user_agent") or "")
                 host = str(ev.get("host") or ev.get("id.resp_h") or "")
+                # Skip benign internal healthcheck/dashboard fetches by wget/curl without exploit markers
+                if not SUSPICIOUS_HTTP_URI_RE.search(uri) and SUSPICIOUS_UA_RE.search(ua):
+                    if host.lower().endswith(".example.local") and uri in ("/", "/dashboard", "/health", "/status", "/index.html"):
+                        continue
                 if SUSPICIOUS_HTTP_URI_RE.search(uri) or SUSPICIOUS_UA_RE.search(ua):
+                    sig = f"http:{host}:{uri[:60]}"
+                    if sig in seen_fingerprints:
+                        continue
+                    seen_fingerprints.add(sig)
                     hits.append(
                         {
                             "physical_record_id": pid,
@@ -266,39 +320,38 @@ def scan_zeek_logs(log_store: ScenarioLogStore, max_hits: int = 50) -> list[dict
                         }
                     )
 
-            elif name == "pe.json":
+            elif name == "smtp.json":
+                subj = str(ev.get("subject") or "")
+                mailfrom = str(ev.get("mailfrom") or "").lower()
+                fuids = ev.get("fuids") or []
+                if not fuids:
+                    continue
+                if any(b in mailfrom for b in ("@partnerrelay.io", "@customermailhub.com")) and not re.search(r"(?:invoice|urgent|password|macro|document|payment|reset|payroll|update)", subj, re.I):
+                    continue
                 hits.append(
                     {
                         "physical_record_id": pid,
                         "filepath": info.filepath,
                         "linenumber": ln,
-                        "rule": "Zeek PE Binary Observed in Network Traffic",
-                        "suggested_ta": "TA0011",
-                        "snippet": f"fuid={ev.get('id')} os={ev.get('os')} subsys={ev.get('subsystem')} exe={ev.get('is_exe')}",
+                        "rule": "Zeek Suspicious SMTP Email / Attachment",
+                        "suggested_ta": "TA0001",
+                        "snippet": f"uid={ev.get('uid')} from={ev.get('mailfrom')} to={ev.get('rcptto')} subj={subj[:100]} fuids={fuids}",
                     }
                 )
 
-            elif name == "smtp.json":
-                subj = str(ev.get("subject") or "")
-                fuids = ev.get("fuids") or []
-                if fuids or re.search(r"(?:invoice|urgent|password|macro|document|payment|reset)", subj, re.I):
-                    hits.append(
-                        {
-                            "physical_record_id": pid,
-                            "filepath": info.filepath,
-                            "linenumber": ln,
-                            "rule": "Zeek Suspicious SMTP Email / Attachment",
-                            "suggested_ta": "TA0001",
-                            "snippet": f"uid={ev.get('uid')} from={ev.get('mailfrom')} to={ev.get('rcptto')} subj={subj[:100]} fuids={fuids}",
-                        }
-                    )
-
             elif name == "dns.json":
-                query = str(ev.get("query") or "")
+                if dns_hits_count >= 5:
+                    continue
+                query = str(ev.get("query") or "").strip(".").lower()
                 labels = query.split(".")
                 if len(labels) >= 3:
+                    apex = ".".join(labels[-2:])
+                    if apex in BENIGN_DNS_APEX or apex in seen_dns_apex:
+                        continue
                     sub = ".".join(labels[:-2])
-                    if len(sub) >= 28 and shannon_entropy(sub) >= 3.8:
+                    if len(sub) >= 32 and shannon_entropy(sub) >= 4.0:
+                        seen_dns_apex.add(apex)
+                        dns_hits_count += 1
                         hits.append(
                             {
                                 "physical_record_id": pid,
