@@ -54,15 +54,15 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
         "low",
     ),
     "synthesizer": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4", "glm-5.3"),
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
         "none",
     ),
     "critic": (
-        ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
         "low",
     ),
     "core_hunter": (
-        ("glm-5.3", "hy4", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash"),
+        ("glm-5.3-flash", "deepseek-v4.1-flash", "hy4-flash", "glm-5.3", "hy4"),
         "low",
     ),
     "compact_judge": (
@@ -70,7 +70,7 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
         "low",
     ),
     "compactor": (
-        ("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash", "hy4", "glm-5.3"),
+        ("glm-5.3-flash", "hy4-flash", "deepseek-v4.1-flash", "glm-5.3", "hy4"),
         "low",
     ),
 }

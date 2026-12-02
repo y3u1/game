@@ -428,8 +428,8 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("core_hunter"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("critic"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("core_hunter"), ("glm-5.3-flash", "low"))
+        self.assertEqual(c.resolve_for_role("critic"), ("glm-5.3-flash", "low"))
         from submission_agent.local_tools import get_adjudicator_tool_schemas
         adj_names = {t["function"]["name"] for t in get_adjudicator_tool_schemas()}
         self.assertEqual(adj_names, {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"})
