@@ -1248,6 +1248,10 @@ def decode_security_semantics(
     lsass_masks: dict[str, Any] = sem_kb.get("lsass_access_masks", {})
     krb_encs: dict[str, Any] = sem_kb.get("kerberos_encryption_types", {})
     logon_types: dict[str, str] = sem_kb.get("windows_logon_types", {})
+    ad_guids: dict[str, Any] = sem_kb.get("ad_object_guids", {})
+    sec_eids: dict[str, Any] = sem_kb.get("windows_security_event_ids", {})
+    zeek_states: dict[str, str] = sem_kb.get("zeek_conn_states", {})
+    krb_statuses: dict[str, str] = sem_kb.get("kerberos_status_codes", {})
 
     decoded_items: list[dict[str, Any]] = []
     if raw_text:
@@ -1293,17 +1297,45 @@ def decode_security_semantics(
                                 }
                             )
 
-                    # 3. Windows 4624/4625 LogonType
+                    # 3. Windows 4624/4625 LogonType & Security EventID
                     lt = str(rd.get("dlogontype") or "")
                     if lt in logon_types:
                         findings.append({"signal": "logon_type", "logon_type": lt, "meaning": logon_types[lt]})
+                    deid = str(rd.get("deid") or "")
+                    if str(rd.get("dsource") or "") == "security" and deid in sec_eids:
+                        findings.append({"signal": "security_event_id", "event_id": deid, **sec_eids[deid]})
 
-                    # 4. CommandLine deobfuscation
+                    # 3b. Zeek conn_state & Kerberos status
+                    dstat = str(rd.get("dstatus") or "")
+                    if str(rd.get("dsource") or "") == "zeek_conn" and dstat.upper() in zeek_states:
+                        st_u = dstat.upper()
+                        findings.append({"signal": "zeek_conn_state", "state": st_u, "meaning": zeek_states[st_u]})
+                    elif dstat.lower() in krb_statuses:
+                        findings.append({"signal": "kerberos_status", "status": dstat.lower(), "meaning": krb_statuses[dstat.lower()]})
+
+                    # 4. CommandLine deobfuscation (prefer original-case raw record for Base64!) & AD 4662 GUIDs
+                    raw_str_orig = ""
+                    if log_store is not None and did in log_store.id_to_loc:
+                        rec_orig = log_store.get_record(did) or {}
+                        ro = rec_orig.get("record") if rec_orig.get("record") is not None else rec_orig.get("content", "")
+                        raw_str_orig = (json.dumps(ro, ensure_ascii=False, default=str) if isinstance(ro, (dict, list)) else str(ro))[:3000]
                     cmd = str(rd.get("dcmd") or "")
-                    if cmd:
-                        deob = _deobfuscate_command(cmd)
+                    cmd_for_deob = raw_str_orig if (raw_str_orig and re.search(r"-(?:e|en|enc|encodedcommand)\s+", raw_str_orig, re.I)) else cmd
+                    if cmd_for_deob:
+                        deob = _deobfuscate_command(cmd_for_deob)
                         if deob["steps"] or any(deob["iocs"].values()):
                             findings.append({"signal": "command_deobfuscation", **deob})
+
+                    guid_hay = (cmd + " " + raw_str_orig).lower()
+                    for g_id, g_info in ad_guids.items():
+                        if g_id in guid_hay:
+                            findings.append({"signal": "ad_object_guid", "guid": g_id, **g_info})
+
+                    # 4b. Benign baseline hint
+                    from submission_agent.judgment_helpers import match_benign_baseline
+                    b_matches = match_benign_baseline(rd)
+                    if b_matches:
+                        findings.append({"signal": "benign_baseline_hint", "matches": b_matches})
 
                     # 5. If raw XML/JSON contains GrantedAccess or TicketEncryptionType not indexed
                     if not findings and log_store is not None and did in log_store.id_to_loc:

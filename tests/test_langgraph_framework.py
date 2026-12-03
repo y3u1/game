@@ -971,6 +971,82 @@ class TestLangGraphFramework(unittest.TestCase):
             bconn.close()
             self.assertEqual(b_matched, {"b1_w", "b2", "b3", "b4", "b5_s", "b6"})
 
+    def test_11_v15_structured_micro_kb(self) -> None:
+        from submission_agent.attack_kb import lookup_tactic_guidance
+        from submission_agent.evidence_store import EvidenceStore
+        from submission_agent.judgment_helpers import (
+            audit_ta_evidence_consistency,
+            compute_evidence_risk_diagnostics,
+            match_benign_baseline,
+        )
+        from submission_agent.local_tools import decode_security_semantics
+        from submission_agent.log_store import ScenarioLogStore
+
+        # 1. Benign baseline matcher
+        self.assertIn("benign_readonly_cmd", match_benign_baseline({"dcmd": "powershell -Command Get-EventLog -LogName Application"}))
+        self.assertIn("benign_parent_child", match_benign_baseline({"dparent": "services.exe", "dimg": "C:\\Windows\\System32\\svchost.exe"}))
+        self.assertIn("trusted_root_ca", match_benign_baseline({"dquery": "cn=digicert global root g2, o=digicert inc"}))
+        self.assertEqual(match_benign_baseline({"dcmd": "rundll32 comsvcs.dll, minidump 123 out.dmp"}), [])
+        self.assertEqual(match_benign_baseline({"dquery": "cn=203.0.113.99"}), [])
+
+        # 2. lookup_tactic_guidance returns boundaries and confusion_pairs
+        g_ta3 = lookup_tactic_guidance("TA0003")
+        self.assertIn("boundaries", g_ta3["TA0003"])
+        self.assertIn("TA0005_vs_TA0003", g_ta3["TA0003"]["confusion_pairs"])
+        g_ta112 = lookup_tactic_guidance("TA0112")
+        self.assertIn("boundaries", g_ta112["TA0112"])
+        g_side = lookup_tactic_guidance("sideload")
+        self.assertIn("confusion_pairs", g_side)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, idx_p, data_d = _create_synthetic_scenario(root)
+            ls = ScenarioLogStore("v15_kb", idx_p, data_d)
+            ev = EvidenceStore(root / "ev15.db", scenario_id="v15_kb", run_id="r15")
+
+            udb = root / "u15.db"
+            conn = sqlite3.connect(str(udb))
+            conn.execute(
+                "CREATE TABLE logs (did TEXT, dhost TEXT, dms INTEGER, dsource TEXT, dkind TEXT, deid TEXT, dimg TEXT, dparent TEXT, dcmd TEXT, dfile TEXT, dquery TEXT, ddstip TEXT, dstatus TEXT, dlogontype TEXT)"
+            )
+            conn.execute("INSERT INTO logs VALUES ('pr-0001','wks-01',1000,'ecar','start','','C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe','services.exe','powershell Get-EventLog -Newest 10','','','','','')")
+            conn.execute("INSERT INTO logs VALUES ('pr-0002','wks-01',1100,'ecar','load','','C:\\\\Users\\\\a\\\\Downloads\\\\app.exe','','','C:\\\\Users\\\\a\\\\Downloads\\\\version.dll','','','','')")
+            conn.execute("INSERT INTO logs VALUES ('pr-0003','dc-01',1200,'security','ad','4662','','','access 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2','','','','','')")
+            conn.execute("INSERT INTO logs VALUES ('pr-0004','wks-01',1300,'zeek_conn','conn','','','','','','','198.51.100.2','S0','')")
+            conn.commit()
+            conn.close()
+
+            ev.register_evidence("pr-0001", host="wks-01", source="ecar", kind="start", summary="powershell Get-EventLog", status="confirmed")
+            ev.register_evidence("pr-0002", host="wks-01", source="ecar", kind="load", summary="DLL sideloading version.dll in Downloads", status="confirmed")
+
+            # 3. Risk diagnostics attaches benign_baseline_match for non-Tier1 benign cmd
+            diag = compute_evidence_risk_diagnostics(udb, ev, {"isolated_ev_ids": []}, tier1_ev_ids=["E002"])
+            self.assertTrue(diag["has_high_risk_non_tier1"])
+            by_ev = {x["ev_id"]: x for x in diag["flagged_items"]}
+            self.assertIn("benign_readonly_cmd", by_ev["E001"]["benign_baseline_match"])
+
+            # 4. Overlapping TA inflation detection (TA0003 duplicates TA0005 sideloading anchor)
+            ev.apply_patch_ops(
+                op_id="op_ta_inf",
+                actor="tactic_mapper",
+                ops=[
+                    {"op": "set_ta", "ta": "TA0005", "top_ev_ids": ["E002"], "reason": "sideload"},
+                    {"op": "set_ta", "ta": "TA0003", "top_ev_ids": ["E002"], "reason": "overlap"},
+                ],
+                valid_did_checker=lambda d: d in ls.id_to_loc,
+            )
+            ta_warns = audit_ta_evidence_consistency(ev, udb)
+            self.assertTrue(any(w["ta"] == "TA0003" and w["issue"] == "overlapping_ta_inflation" for w in ta_warns))
+            ev.close()
+
+            # 5. decode_security_semantics decodes AD 4662 DCSync GUID, Security EventID, Zeek conn_state, benign_baseline_hint
+            sem = decode_security_semantics(udb, ls, physical_ids=["pr-0001", "pr-0003", "pr-0004"])
+            items_by_did = {it["did"]: it["findings"] for it in sem["items"]}
+            self.assertTrue(any(f["signal"] == "benign_baseline_hint" for f in items_by_did["pr-0001"]))
+            self.assertTrue(any(f["signal"] == "ad_object_guid" and f["ta"] == "TA0006" for f in items_by_did["pr-0003"]))
+            self.assertTrue(any(f["signal"] == "security_event_id" and f["event_id"] == "4662" for f in items_by_did["pr-0003"]))
+            self.assertTrue(any(f["signal"] == "zeek_conn_state" and f["state"] == "S0" for f in items_by_did["pr-0004"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

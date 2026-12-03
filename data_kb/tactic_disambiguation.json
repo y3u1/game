@@ -1,0 +1,100 @@
+{
+  "description": "Offline ATT&CK tactic disambiguation rules and per-TA proof boundaries to maximize TA_F1.",
+  "confusion_pairs": {
+    "TA0005_vs_TA0003": {
+      "tas": ["TA0005", "TA0003"],
+      "rule": "DLL sideloading from Downloads/temp without registry/service/task/startup installation is TA0005 (+ TA0002 if executed), NOT TA0003. Claim TA0003 only when persistent mechanism exists (Run key, scheduled task, service install, cron, systemd unit, authorized_keys, or persistent service hijack like AD FS)."
+    },
+    "TA0002_vs_TA0008": {
+      "tas": ["TA0002", "TA0008"],
+      "rule": "Local script/binary execution on one host is TA0002. Claim TA0008 only with cross-host logon (4624 Type 3/10, 4648, sshd) or remote execution (PsExec/WMI/WinRM/SMB) bridging distinct hosts."
+    },
+    "TA0006_vs_TA0007": {
+      "tas": ["TA0006", "TA0007"],
+      "rule": "Built-in account/host enumeration (whoami, net user, ipconfig) is TA0007. Claim TA0006 only for secret/credential access (LSASS dump, 4662 DCSync, 4769 RC4, /etc/shadow, SSH keys, appliance config/credential extraction)."
+    },
+    "TA0001_vs_TA0011": {
+      "tas": ["TA0001", "TA0011"],
+      "rule": "Phishing SMTP/web exploit delivery into the environment is TA0001. Outbound implant beaconing, TLS C2, DNS tunneling, or reverse shells after execution belong to TA0011."
+    },
+    "TA0009_vs_TA0010": {
+      "tas": ["TA0009", "TA0010"],
+      "rule": "Local archiving/staging (tar/zip/7z) is TA0009. Outbound transfer/upload of staged data to external IPs is TA0010."
+    },
+    "TA0003_vs_TA0004": {
+      "tas": ["TA0003", "TA0004"],
+      "rule": "Creating a scheduled task or service for survival is TA0003. Exploiting sudo/SUID/token/UAC to elevate from user to root/SYSTEM is TA0004."
+    },
+    "TA0112_ICS": {
+      "tas": ["TA0112"],
+      "rule": "TA0112 is a valid competition ICS/appliance tactic for network-appliance/firewall configuration inspection or modification (e.g. show configuration, lina interaction)."
+    }
+  },
+  "per_tactic_boundaries": {
+    "TA0001": {
+      "required_proof": "External delivery or exploit (SMTP phishing, public web RCE/upload/JNDI, external SSH/VPN compromise).",
+      "do_not_claim_when": "Only internal post-compromise execution or outbound C2 is observed.",
+      "preferred_sources": ["zeek_smtp", "web", "zeek_http", "syslog"]
+    },
+    "TA0002": {
+      "required_proof": "Malicious process/script/shell execution (ecar start, sysmon 1, security 4688, bash_history).",
+      "do_not_claim_when": "Only passive network connection or file write without execution is present.",
+      "preferred_sources": ["ecar", "sysmon", "security", "bash_history"]
+    },
+    "TA0003": {
+      "required_proof": "Explicit persistence artifact (Run key, schtasks/4698, service 7045/4697, cron/systemd, authorized_keys, webshell, or persistent service DLL hijack).",
+      "do_not_claim_when": "Only one-shot DLL sideloading in Downloads or repeated manual tool runs occur.",
+      "preferred_sources": ["sysmon", "security", "ecar", "bash_history"]
+    },
+    "TA0004": {
+      "required_proof": "Privilege boundary crossing (sudo shell escape, SUID/kernel exploit, token manipulation, UAC bypass).",
+      "do_not_claim_when": "Process already runs as normal user without elevation attempt.",
+      "preferred_sources": ["syslog", "security", "ecar", "sysmon"]
+    },
+    "TA0005": {
+      "required_proof": "Evasion artifact (DLL sideloading/hijack, masquerading, log/history clear 1102/wevtutil, Defender exclusion, crash dump/resource replacement).",
+      "do_not_claim_when": "Normal un-obfuscated execution without evasion behavior.",
+      "preferred_sources": ["ecar", "sysmon", "security"]
+    },
+    "TA0006": {
+      "required_proof": "Credential/secret access (LSASS dump/EID 10/7, 4662 DCSync, 4769 RC4, /etc/shadow, SSH private keys, appliance config dump).",
+      "do_not_claim_when": "Only routine user/group enumeration (net user/whoami) is observed.",
+      "preferred_sources": ["sysmon", "security", "ecar", "bash_history"]
+    },
+    "TA0007": {
+      "required_proof": "Host/domain/network discovery commands specifically tied to compromised process tree.",
+      "do_not_claim_when": "Only routine admin monitoring or unrelated host inventory runs.",
+      "preferred_sources": ["ecar", "sysmon", "bash_history"]
+    },
+    "TA0008": {
+      "required_proof": "Cross-host authentication or remote execution (4624 Type 3/10, 4648, sshd, PsExec/WinRM/WMI/SMB) between >=2 hosts.",
+      "do_not_claim_when": "Activity is confined to a single host without remote logon/execution bridge.",
+      "preferred_sources": ["security", "syslog", "zeek_conn", "ecar"]
+    },
+    "TA0009": {
+      "required_proof": "Explicit data collection/archiving/staging (tar/zip/7z/dump to staging path).",
+      "do_not_claim_when": "No file collection or staging artifact exists.",
+      "preferred_sources": ["ecar", "sysmon", "bash_history"]
+    },
+    "TA0010": {
+      "required_proof": "Large outbound upload or DNS/HTTP/SCP exfiltration of staged data to external host.",
+      "do_not_claim_when": "Only low-volume C2 heartbeats/beacons occur.",
+      "preferred_sources": ["zeek_conn", "zeek_http", "zeek_dns", "ecar"]
+    },
+    "TA0011": {
+      "required_proof": "Outbound C2 channel (Zeek conn/ssl/x509/http/dns, RITA beacon, reverse shell, self-signed IP-CN TLS).",
+      "do_not_claim_when": "Traffic is only legitimate CDN/OS update or internal service healthcheck.",
+      "preferred_sources": ["zeek_conn", "zeek_ssl", "zeek_x509", "zeek_http", "zeek_dns", "ecar"]
+    },
+    "TA0040": {
+      "required_proof": "Destructive impact (shadow copy deletion vssadmin/wbadmin, ransomware encryption, service sabotage).",
+      "do_not_claim_when": "Only stealthy espionage/collection occurred.",
+      "preferred_sources": ["ecar", "sysmon", "security"]
+    },
+    "TA0112": {
+      "required_proof": "Network appliance/firewall configuration inspection or modification (show configuration, lina interaction).",
+      "do_not_claim_when": "Standard Windows/Linux workstation scenario with no appliance telemetry.",
+      "preferred_sources": ["ecar", "syslog", "bash_history"]
+    }
+  }
+}

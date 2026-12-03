@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sqlite3
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +14,74 @@ from submission_agent.evidence_store import EvidenceStore
 
 
 _LATERAL_RE = re.compile(r"(?:psexec|wmic|winrm|ssh|rdp|smb|4624|4648|7045|lateral)", re.IGNORECASE)
+_ATTACK_CMD_RE = re.compile(r"(?:encodedcommand|minidump|sekurlsa|lsadump|/dev/tcp/|bash\s+-i|nc\s+-e|comsvcs\.dll)", re.IGNORECASE)
+
+
+@lru_cache(maxsize=4)
+def _load_benign_baseline() -> dict[str, Any]:
+    kb_dir = Path(os.environ.get("DATA_KB_DIR", str(Path(__file__).resolve().parent.parent / "data_kb")))
+    p = kb_dir / "benign_baseline.json"
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+@lru_cache(maxsize=4)
+def _load_tactic_disambiguation() -> dict[str, Any]:
+    kb_dir = Path(os.environ.get("DATA_KB_DIR", str(Path(__file__).resolve().parent.parent / "data_kb")))
+    p = kb_dir / "tactic_disambiguation.json"
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def match_benign_baseline(record: dict[str, Any]) -> list[str]:
+    """Match a normalized or compact evidence record against data_kb/benign_baseline.json."""
+    kb = _load_benign_baseline()
+    if not kb:
+        return []
+    matches: list[str] = []
+    img = str(record.get("dimg") or "").strip().lower()
+    parent = str(record.get("dparent") or "").strip().lower()
+    cmd = str(record.get("dcmd") or record.get("decoded_cmd") or record.get("summary") or "").strip()
+    query = str(record.get("dquery") or record.get("dfile") or "").strip().lower()
+
+    if _ATTACK_CMD_RE.search(cmd):
+        return []
+
+    img_base = img.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
+    parent_base = parent.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
+    for p_pat, c_pat in kb.get("benign_parent_child_pairs") or []:
+        if parent_base == str(p_pat).lower() and img_base == str(c_pat).lower():
+            matches.append("benign_parent_child")
+            break
+
+    for rx in kb.get("benign_command_regexes") or []:
+        try:
+            if cmd and re.search(rx, cmd):
+                matches.append("benign_readonly_cmd")
+                break
+        except re.error:
+            continue
+
+    for prefix in kb.get("trusted_root_ca_prefixes") or []:
+        if query and query.startswith(str(prefix).lower()):
+            matches.append("trusted_root_ca")
+            break
+
+    if img and img in {str(x).lower() for x in (kb.get("benign_system_images") or [])}:
+        if "benign_system_image" not in matches:
+            matches.append("benign_system_image")
+
+    return matches
 
 _TA_SIGNAL_PATTERNS: dict[str, tuple[str, ...]] = {
     "TA0001": ("web", "http", "smtp", "phish", "download", "exploit", "webshell", "upload", "macro", "lnk", "initial", "post "),
@@ -174,7 +245,7 @@ def compute_evidence_risk_diagnostics(
                     or 0
                 )
             dids = [str(item["did"]) for item in confirmed if item.get("did")]
-            sel = [c for c in ("did", "dhost", "dsource", "dkind", "dimg", "dfile", "ddstip") if c in cols]
+            sel = [c for c in ("did", "dhost", "dsource", "dkind", "dimg", "dparent", "dcmd", "dfile", "dquery", "ddstip") if c in cols]
             if dids and "did" in sel:
                 ph = ",".join("?" for _ in dids)
                 for row in conn.execute(f"SELECT {', '.join(sel)} FROM logs WHERE did IN ({ph})", dids).fetchall():
@@ -224,24 +295,26 @@ def compute_evidence_risk_diagnostics(
             and art_count > 20
         )
         weak_single = bool(not is_tier1 and source in ("syslog", "text", "zeek_dns") and not cross_corr)
+        benign_hits = match_benign_baseline(rd if rd else item) if not is_tier1 else []
 
-        if not is_tier1 and (is_isolated or high_prev or weak_single):
+        if not is_tier1 and (is_isolated or high_prev or weak_single or benign_hits):
             has_high_risk_non_tier1 = True
         if not is_tier1 or is_isolated:
-            flagged_items.append(
-                {
-                    "ev_id": ev_id,
-                    "host": host,
-                    "source": source,
-                    "tier1_protected": is_tier1,
-                    "isolated_in_graph": is_isolated,
-                    "high_host_prevalence": high_prev,
-                    "artifact_hosts": art_hosts,
-                    "artifact_count": art_count,
-                    "cross_source_corroborated": cross_corr,
-                    "single_weak_source": weak_single,
-                }
-            )
+            entry: dict[str, Any] = {
+                "ev_id": ev_id,
+                "host": host,
+                "source": source,
+                "tier1_protected": is_tier1,
+                "isolated_in_graph": is_isolated,
+                "high_host_prevalence": high_prev,
+                "artifact_hosts": art_hosts,
+                "artifact_count": art_count,
+                "cross_source_corroborated": cross_corr,
+                "single_weak_source": weak_single,
+            }
+            if benign_hits:
+                entry["benign_baseline_match"] = benign_hits
+            flagged_items.append(entry)
 
     return {
         "total_hosts": total_hosts,
@@ -277,6 +350,10 @@ def audit_ta_evidence_consistency(
             ]
         ).lower()
 
+    disamb = _load_tactic_disambiguation()
+    boundaries = disamb.get("per_tactic_boundaries") or {}
+    pairs = disamb.get("confusion_pairs") or {}
+
     for ta_id, claim in sorted(ta_claims.items()):
         ta_norm = str(ta_id).strip().upper()
         patterns = _TA_SIGNAL_PATTERNS.get(ta_norm)
@@ -291,13 +368,35 @@ def audit_ta_evidence_consistency(
         if ta_norm == "TA0008" and len(hosts) >= 2:
             matched = True
         if not matched:
-            warnings.append(
-                {
-                    "ta": ta_norm,
-                    "issue": "weak_or_mismatched_evidence",
-                    "detail": f"Claimed {ta_norm} has no matching {ta_norm} signal in linked evidence ({top_refs[:3]}).",
-                }
+            w_entry: dict[str, Any] = {
+                "ta": ta_norm,
+                "issue": "weak_or_mismatched_evidence",
+                "detail": f"Claimed {ta_norm} has no matching {ta_norm} signal in linked evidence ({top_refs[:3]}).",
+            }
+            if ta_norm in boundaries:
+                w_entry["do_not_claim_when"] = boundaries[ta_norm].get("do_not_claim_when", "")
+            warnings.append(w_entry)
+
+    # Detect overlapping TA inflation (e.g., TA0003 duplicating TA0005 DLL-sideloading anchors without persistence proof)
+    norm_claims = {str(k).upper(): [str(x).upper() for x in (v.get("top_ev_ids") or [])] for k, v in ta_claims.items()}
+    if "TA0003" in norm_claims and "TA0005" in norm_claims:
+        ta3_refs = set(norm_claims["TA0003"])
+        ta5_refs = set(norm_claims["TA0005"])
+        if ta3_refs and ta3_refs.issubset(ta5_refs):
+            ta3_blob = " ".join(_ev_blob(by_ev[r]) for r in ta3_refs if r in by_ev)
+            has_persist_kw = any(
+                kw in ta3_blob
+                for kw in ("service", "sched_task", "7045", "4697", "4698", "cron", "systemd", "autorun", "runkey", "authorized_keys", "adfs")
             )
+            if not has_persist_kw:
+                w_inf: dict[str, Any] = {
+                    "ta": "TA0003",
+                    "issue": "overlapping_ta_inflation",
+                    "detail": "TA0003 shares the exact same anchor(s) as TA0005 without an independent persistence artifact.",
+                }
+                if "TA0005_vs_TA0003" in pairs:
+                    w_inf["disambiguation"] = pairs["TA0005_vs_TA0003"].get("rule", "")
+                warnings.append(w_inf)
 
     # Check obvious missing candidate TAs
     all_blob = " ".join(_ev_blob(e) for e in confirmed)
