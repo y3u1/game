@@ -163,6 +163,18 @@ class EvidenceStore:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(SCHEMA_SQL)
+            existing_meta = {
+                str(r["key"]): str(r["value"])
+                for r in self._conn.execute("SELECT key, value FROM meta WHERE key IN ('scenario_id', 'run_id')").fetchall()
+            }
+            if "scenario_id" in existing_meta and existing_meta["scenario_id"] != scenario_id:
+                raise ValueError(
+                    f"EvidenceStore scenario_id mismatch at {db_path}: existing={existing_meta['scenario_id']!r} != {scenario_id!r}"
+                )
+            if "run_id" in existing_meta and existing_meta["run_id"] != run_id:
+                raise ValueError(
+                    f"EvidenceStore run_id mismatch at {db_path}: existing={existing_meta['run_id']!r} != {run_id!r}"
+                )
             self._conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('scenario_id', ?), ('run_id', ?), ('db_version', ?)",
                 (scenario_id, run_id, db_version),
@@ -469,19 +481,86 @@ class EvidenceStore:
                 row = self._conn.execute("SELECT * FROM evidence_items WHERE did = ?", (token,)).fetchone()
             return self._row_to_ev(row) if row else None
 
-    def list_evidence(self, *, status: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def list_evidence(self, *, status: str | None = None, limit: int | None = 200) -> list[dict[str, Any]]:
         with self._lock:
             if status:
-                rows = self._conn.execute(
-                    "SELECT * FROM evidence_items WHERE status = ? ORDER BY COALESCE(ts_ms, 0), ev_seq LIMIT ?",
-                    (status, int(limit)),
-                ).fetchall()
+                if limit is None:
+                    rows = self._conn.execute(
+                        "SELECT * FROM evidence_items WHERE status = ? ORDER BY COALESCE(ts_ms, 0), ev_seq",
+                        (status,),
+                    ).fetchall()
+                else:
+                    rows = self._conn.execute(
+                        "SELECT * FROM evidence_items WHERE status = ? ORDER BY COALESCE(ts_ms, 0), ev_seq LIMIT ?",
+                        (status, int(limit)),
+                    ).fetchall()
             else:
-                rows = self._conn.execute(
-                    "SELECT * FROM evidence_items ORDER BY COALESCE(ts_ms, 0), ev_seq LIMIT ?",
-                    (int(limit),),
-                ).fetchall()
+                if limit is None:
+                    rows = self._conn.execute(
+                        "SELECT * FROM evidence_items ORDER BY COALESCE(ts_ms, 0), ev_seq"
+                    ).fetchall()
+                else:
+                    rows = self._conn.execute(
+                        "SELECT * FROM evidence_items ORDER BY COALESCE(ts_ms, 0), ev_seq LIMIT ?",
+                        (int(limit),),
+                    ).fetchall()
             return [self._row_to_ev(r) for r in rows]
+
+    def retracted_dids(self) -> set[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT did FROM evidence_items WHERE status = 'retracted'"
+            ).fetchall()
+            return {str(r["did"]) for r in rows if r["did"]}
+
+    def has_explicit_evidence_adjudication(self) -> bool:
+        with self._lock:
+            ret_row = self._conn.execute(
+                "SELECT 1 FROM evidence_items WHERE status = 'retracted' LIMIT 1"
+            ).fetchone()
+            if ret_row is not None:
+                return True
+            revs = self._conn.execute(
+                "SELECT actor, patch_ops_json FROM prediction_revisions"
+            ).fetchall()
+            for r in revs:
+                actor = str(r["actor"] or "")
+                if actor.startswith("stage0"):
+                    continue
+                if actor in ("precision_auditor", "chain_investigator"):
+                    return True
+                try:
+                    ops = json.loads(r["patch_ops_json"] or "[]")
+                except Exception:
+                    ops = []
+                if any(
+                    isinstance(op, dict) and str(op.get("op") or "").lower() in ("confirm_ev", "retract_ev")
+                    for op in ops
+                ):
+                    return True
+            return False
+
+    def has_explicit_ta_adjudication(self) -> bool:
+        with self._lock:
+            revs = self._conn.execute(
+                "SELECT actor, patch_ops_json FROM prediction_revisions"
+            ).fetchall()
+            for r in revs:
+                actor = str(r["actor"] or "")
+                if actor.startswith("stage0"):
+                    continue
+                if actor in ("tactic_mapper", "precision_auditor"):
+                    return True
+                try:
+                    ops = json.loads(r["patch_ops_json"] or "[]")
+                except Exception:
+                    ops = []
+                if any(
+                    isinstance(op, dict) and str(op.get("op") or "").lower() in ("set_ta", "remove_ta")
+                    for op in ops
+                ):
+                    return True
+            return False
 
     @staticmethod
     def _row_to_ev(row: sqlite3.Row) -> dict[str, Any]:

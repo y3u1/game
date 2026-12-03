@@ -46,87 +46,6 @@
     "title": "LSASS Loaded a DLL Without a Valid Signature"
   },
   {
-    "author": "Zach Mathis",
-    "channel": [
-      "Security"
-    ],
-    "description": "Detects explicit credential logons with suspicous processes like powershell and wmic which are often abused by malware like Cobalt Strike or Mimikatz for user impersonation.",
-    "eventid": [
-      4648
-    ],
-    "falsepositives": [
-      "normal system usage"
-    ],
-    "filename": "hayabusa/builtin/Security/LogonLogoff/Logon/Sec_4648_Med_ExplicitLogon_SuspProc.yml",
-    "id": "7616e857-8e41-4976-bc21-811d122b9fc9",
-    "level": "high",
-    "license": "DRL-1.1",
-    "logsource": {
-      "product": "windows",
-      "service": "security"
-    },
-    "required_fields": [
-      "Channel",
-      "EventID",
-      "IpAddress",
-      "ProcessName",
-      "SubjectUserName",
-      "TargetInfo",
-      "TargetUserName"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE (Channel='Security' AND EventID=4648) AND (ProcessName LIKE '%powershell.exe' ESCAPE '\\' OR ProcessName LIKE '%WMIC.exe' ESCAPE '\\') AND (NOT COALESCE(((TargetUserName LIKE '%$' ESCAPE '\\' AND IpAddress='-') AND (NOT COALESCE((SubjectUserName LIKE '%$' ESCAPE '\\'), 0))), 0)) AND (NOT COALESCE((TargetUserName REGEXP '(DWM|UMFD)-([0-9]|1[0-3])$' AND IpAddress='-'), 0)) AND (NOT COALESCE((SubjectUserName LIKE '%$' ESCAPE '\\' AND TargetUserName LIKE '%$' ESCAPE '\\' AND TargetInfo LIKE '%$' ESCAPE '\\'), 0))"
-    ],
-    "schema_version": 2,
-    "source": "hayabusa",
-    "source_table": "logs",
-    "status": "stable",
-    "tags": [
-      "attack.privilege-escalation",
-      "attack.lateral-movement"
-    ],
-    "title": "Explicit Logon Attempt (Susp Proc) - Possible Mimikatz PrivEsc"
-  },
-  {
-    "author": "Tyrian",
-    "channel": [
-      "Microsoft-Windows-Sysmon/Operational"
-    ],
-    "description": "Detects PowerShell invoked with a base64 encoded command, which is how most loaders and post-exploitation frameworks hide their payload from casual command-line review.",
-    "eventid": [],
-    "falsepositives": [
-      "Some management suites wrap scripts in encoded commands; allowlist by parent"
-    ],
-    "filename": "rules/execution/powershell-encoded-command.yml",
-    "id": "b154f249-2470-5bba-a83a-31fdb73e2026",
-    "level": "high",
-    "license": "MIT",
-    "logsource": {
-      "product": "windows",
-      "service": "sysmon"
-    },
-    "required_fields": [
-      "Channel",
-      "CommandLine",
-      "Image"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND ((Image LIKE '%\\\\powershell.exe' ESCAPE '\\' OR Image LIKE '%\\\\pwsh.exe' ESCAPE '\\') AND (CommandLine LIKE '% -e %' ESCAPE '\\' OR CommandLine LIKE '% /e %' ESCAPE '\\' OR CommandLine LIKE '% –e %' ESCAPE '\\' OR CommandLine LIKE '% —e %' ESCAPE '\\' OR CommandLine LIKE '% ―e %' ESCAPE '\\' OR CommandLine LIKE '% -ec %' ESCAPE '\\' OR CommandLine LIKE '% /ec %' ESCAPE '\\' OR CommandLine LIKE '% –ec %' ESCAPE '\\' OR CommandLine LIKE '% —ec %' ESCAPE '\\' OR CommandLine LIKE '% ―ec %' ESCAPE '\\' OR CommandLine LIKE '% -en%' ESCAPE '\\' OR CommandLine LIKE '% /en%' ESCAPE '\\' OR CommandLine LIKE '% –en%' ESCAPE '\\' OR CommandLine LIKE '% —en%' ESCAPE '\\' OR CommandLine LIKE '% ―en%' ESCAPE '\\'))"
-    ],
-    "schema_version": 2,
-    "source": "tyrian",
-    "source_table": "logs",
-    "status": "stable",
-    "tags": [
-      "attack.execution",
-      "attack.defense_evasion",
-      "attack.t1059.001"
-    ],
-    "title": "PowerShell Encoded Command Execution"
-  },
-  {
     "author": "Nasreddine Bencherchali (Nextron Systems)",
     "channel": [
       "Microsoft-Windows-Sysmon/Operational"
@@ -251,250 +170,6 @@
     "title": "Potential System DLL Sideloading From Non System Locations"
   },
   {
-    "author": "Nasreddine Bencherchali (Nextron Systems)",
-    "channel": [
-      "Microsoft-Windows-Sysmon/Operational"
-    ],
-    "description": "Detects Windows executables that write files with suspicious extensions",
-    "eventid": [
-      11
-    ],
-    "falsepositives": [
-      "Unknown"
-    ],
-    "filename": "rules/windows/file/file_event/file_event_win_shell_write_susp_files_extensions.yml",
-    "id": "b8fd0e93-ff58-4cbd-8f48-1c114e342e62",
-    "level": "high",
-    "license": "DRL-1.1",
-    "logsource": {
-      "category": "file_event",
-      "product": "windows",
-      "service": "sysmon"
-    },
-    "required_fields": [
-      "Channel",
-      "EventID",
-      "Image",
-      "TargetFilename"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=11 AND ((((Image LIKE '%\\\\csrss.exe' ESCAPE '\\' OR Image LIKE '%\\\\lsass.exe' ESCAPE '\\' OR Image LIKE '%\\\\RuntimeBroker.exe' ESCAPE '\\' OR Image LIKE '%\\\\sihost.exe' ESCAPE '\\' OR Image LIKE '%\\\\smss.exe' ESCAPE '\\' OR Image LIKE '%\\\\wininit.exe' ESCAPE '\\' OR Image LIKE '%\\\\winlogon.exe' ESCAPE '\\') AND (TargetFilename LIKE '%.bat' ESCAPE '\\' OR TargetFilename LIKE '%.dll' ESCAPE '\\' OR TargetFilename LIKE '%.exe' ESCAPE '\\' OR TargetFilename LIKE '%.hta' ESCAPE '\\' OR TargetFilename LIKE '%.iso' ESCAPE '\\' OR TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.txt' ESCAPE '\\' OR TargetFilename LIKE '%.vbe' ESCAPE '\\' OR TargetFilename LIKE '%.vbs' ESCAPE '\\')) OR ((Image LIKE '%\\\\dllhost.exe' ESCAPE '\\' OR Image LIKE '%\\\\rundll32.exe' ESCAPE '\\' OR Image LIKE '%\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE '%.bat' ESCAPE '\\' OR TargetFilename LIKE '%.hta' ESCAPE '\\' OR TargetFilename LIKE '%.iso' ESCAPE '\\' OR TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.vbe' ESCAPE '\\' OR TargetFilename LIKE '%.vbs' ESCAPE '\\'))) AND (NOT COALESCE(((Image LIKE 'C:\\\\Windows\\\\System32\\\\dllhost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%:\\\\Users\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\AppData\\\\Local\\\\Temp\\\\\\_\\_PSScriptPolicyTest\\_%' ESCAPE '\\') AND TargetFilename LIKE '%.ps1' ESCAPE '\\') OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%C:\\\\Windows\\\\System32\\\\GroupPolicy\\\\DataStore\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\sysvol\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\Policies\\\\%' ESCAPE '\\' AND TargetFilename LIKE '%\\\\Machine\\\\Scripts\\\\Startup\\\\%' ESCAPE '\\') AND (TargetFilename LIKE '%.ps1' ESCAPE '\\' OR TargetFilename LIKE '%.bat' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetFilename LIKE '%C:\\\\Program Files\\\\WindowsApps\\\\Clipchamp%' ESCAPE '\\' AND TargetFilename LIKE '%.ps1%' ESCAPE '\\')) OR ((Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\Microsoft.PowerShellPreview%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Program Files (x86)\\\\WindowsApps\\\\Microsoft.PowerShellPreview%' ESCAPE '\\') AND TargetFilename LIKE '%.ps1' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\svchost.exe' ESCAPE '\\') AND (TargetFilename LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Program Files (x86)\\\\WindowsApps\\\\%' ESCAPE '\\' OR TargetFilename LIKE 'C:\\\\Windows\\\\SoftwareDistribution\\\\Download\\\\%' ESCAPE '\\'))), 0))))"
-    ],
-    "schema_version": 2,
-    "source": "sigmahq",
-    "source_table": "logs",
-    "status": "test",
-    "tags": [
-      "attack.stealth",
-      "attack.t1036"
-    ],
-    "title": "Windows Binaries Write Suspicious Extensions"
-  },
-  {
-    "author": "WinstonRedGuard -- sigma plugin observed rules (derived from breach corpus)",
-    "channel": [
-      "Microsoft-Windows-Sysmon/Operational"
-    ],
-    "description": "Breach intel signature for actor qilin, MITRE technique T1555. Derived from observed incident reporting; see references.",
-    "eventid": [
-      11
-    ],
-    "falsepositives": [
-      "Password-manager sync clients or IT-sanctioned browser-profile migration tooling reading the same Chrome/Edge/Firefox credential store paths"
-    ],
-    "filename": "resources/examples/credential_access/observed_qilin_t1555.yml",
-    "id": "f85540e1-5e73-545a-91b3-5745cfc2e00a",
-    "level": "high",
-    "license": "MIT",
-    "logsource": {
-      "category": "file_event",
-      "product": "windows",
-      "service": "sysmon"
-    },
-    "required_fields": [
-      "Channel",
-      "EventID",
-      "TargetFilename"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=11 AND (TargetFilename LIKE '%\\\\Google\\\\Chrome\\\\User Data\\\\%' ESCAPE '\\' OR TargetFilename LIKE '%\\\\Microsoft\\\\Edge\\\\User Data\\\\%' ESCAPE '\\' OR TargetFilename LIKE '%\\\\Mozilla\\\\Firefox\\\\Profiles\\\\%' ESCAPE '\\'))"
-    ],
-    "schema_version": 2,
-    "source": "wrg11",
-    "source_table": "logs",
-    "status": "test",
-    "tags": [
-      "attack.t1555",
-      "wrg.observed.actor.qilin",
-      "wrg.severity.high",
-      "wrg.observed",
-      "wrg.tactic.credential_access"
-    ],
-    "title": "Qilin -- T1555"
-  },
-  {
-    "author": "Tyrian",
-    "channel": [
-      "Microsoft-Windows-Sysmon/Operational"
-    ],
-    "description": "Detects the burst of net, nltest and whoami calls typical of a freshly landed operator orienting inside a domain. Individually benign, so this is written as a threshold rule rather than a single-event alert.",
-    "eventid": [],
-    "falsepositives": [
-      "Administrators troubleshooting, and inventory scripts"
-    ],
-    "filename": "rules/discovery/domain-recon-net-commands.yml",
-    "id": "2e691c10-dc39-53ca-a273-4223aa8dd6d0",
-    "level": "medium",
-    "license": "MIT",
-    "logsource": {
-      "product": "windows",
-      "service": "sysmon"
-    },
-    "required_fields": [
-      "Channel",
-      "CommandLine"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (CommandLine LIKE '%net group \"domain admins\"%' ESCAPE '\\' OR CommandLine LIKE '%net localgroup administrators%' ESCAPE '\\' OR CommandLine LIKE '%nltest /domain\\_trusts%' ESCAPE '\\' OR CommandLine LIKE '%nltest /dclist%' ESCAPE '\\' OR CommandLine LIKE '%whoami /groups%' ESCAPE '\\' OR CommandLine LIKE '%net user /domain%' ESCAPE '\\')"
-    ],
-    "schema_version": 2,
-    "source": "tyrian",
-    "source_table": "logs",
-    "status": "experimental",
-    "tags": [
-      "attack.discovery",
-      "attack.t1482",
-      "attack.t1087.002"
-    ],
-    "title": "Domain Reconnaissance via Built-in Utilities"
-  },
-  {
-    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
-    "channel": [
-      "Microsoft-Windows-Sysmon/Operational"
-    ],
-    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
-    "eventid": [
-      13
-    ],
-    "falsepositives": [
-      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
-      "Legitimate administrator sets up autorun keys for legitimate reason"
-    ],
-    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion_nt.yml",
-    "id": "cbf93e5d-ca6c-4722-8bea-e9119007c248",
-    "level": "medium",
-    "license": "DRL-1.1",
-    "logsource": {
-      "category": "registry_set",
-      "product": "windows",
-      "service": "sysmon"
-    },
-    "required_fields": [
-      "Channel",
-      "Details",
-      "EventID",
-      "Image",
-      "TargetObject"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND ((TargetObject LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Winlogon\\\\VmApplet%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Userinit%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Taskman%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\Shell%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\GpExtensions%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AppSetup%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\AlternateShells\\\\AvailableShells%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\IconServiceLib%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Font Drivers%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Drivers32%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Run%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Windows\\\\Load%' ESCAPE '\\')) AND (NOT COALESCE((Details='(Empty)' OR Details IS NULL OR Image LIKE 'C:\\\\Windows\\\\System32\\\\poqexec.exe' ESCAPE '\\' OR (TargetObject LIKE '%\\\\Image File Execution Options\\\\%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\DisableExceptionChainValidation' ESCAPE '\\' OR TargetObject LIKE '%\\\\MitigationOptions' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (TargetObject LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\PreviousPolicyAreas%' ESCAPE '\\' OR TargetObject LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\MaxNoGPOListChangesInterval%' ESCAPE '\\') AND (Details='DWORD (0x00000001)' OR Details='DWORD (0x00000009)' OR Details='DWORD (0x000003c0)')) OR (Image LIKE 'C:\\\\Windows\\\\System32\\\\RuntimeBroker.exe' ESCAPE '\\' AND TargetObject LIKE '%\\\\runtimebroker.exe\\\\Microsoft.Windows.ShellExperienceHost%' ESCAPE '\\')), 0)) AND (NOT COALESCE(((Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Temp\\\\%' ESCAPE '\\' AND Image LIKE '%\\\\MicrosoftEdgeUpdate.exe' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Program Files (x86)\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\') AND TargetObject LIKE '%SOFTWARE\\\\WOW6432Node\\\\Avira\\\\Antivirus\\\\Overwrite\\_Keys\\\\HKEY\\_LOCAL\\_MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Winlogon\\\\%' ESCAPE '\\' AND (TargetObject LIKE '%\\\\userinit\\\\UseAsDefault' ESCAPE '\\' OR TargetObject LIKE '%\\\\shell\\\\UseAsDefault' ESCAPE '\\') AND (Details='explorer.exe' OR Details LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe,' ESCAPE '\\')) OR ((TargetObject LIKE '%\\\\ClickToRunStore\\\\HKLM\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\' OR TargetObject LIKE '%\\\\ClickToRun\\\\REGISTRY\\\\MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\') OR (Image LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR ((Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\Updates\\\\%' ESCAPE '\\') AND Image LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (Image LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\Framework%' ESCAPE '\\' AND Image LIKE '%\\\\ngen.exe' ESCAPE '\\') OR (Image LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' AND TargetObject LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Delete Cached Update Binary' ESCAPE '\\' AND Details LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\' AND Details LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe\"' ESCAPE '\\')), 0))))"
-    ],
-    "schema_version": 2,
-    "source": "sigmahq",
-    "source_table": "logs",
-    "status": "test",
-    "tags": [
-      "attack.privilege-escalation",
-      "attack.persistence",
-      "attack.t1547.001"
-    ],
-    "title": "CurrentVersion NT Autorun Keys Modification - Sysmon"
-  },
-  {
-    "author": "Victor Sergeev, Daniil Yugoslavskiy, Gleb Sukhodolskiy, Timur Zinniatullin, oscd.community, Tim Shelton, frack113 (split)",
-    "channel": [
-      "Security"
-    ],
-    "description": "Detects modification of autostart extensibility point (ASEP) in registry.",
-    "eventid": [
-      4657
-    ],
-    "falsepositives": [
-      "Legitimate software automatically (mostly, during installation) sets up autorun keys for legitimate reason",
-      "Legitimate administrator sets up autorun keys for legitimate reason"
-    ],
-    "filename": "rules/windows/registry/registry_set/registry_set_asep_reg_keys_modification_currentversion_nt.yml",
-    "id": "cbf93e5d-ca6c-4722-8bea-e9119007c248",
-    "level": "medium",
-    "license": "DRL-1.1",
-    "logsource": {
-      "product": "windows",
-      "service": "security"
-    },
-    "required_fields": [
-      "Channel",
-      "EventID",
-      "NewValue",
-      "ObjectName",
-      "OperationType",
-      "ProcessName"
-    ],
-    "result_type": "event",
-    "rule": [
-      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND ((ObjectName LIKE '%\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\Winlogon\\\\VmApplet%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Userinit%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Taskman%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\Shell%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\GpExtensions%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\AppSetup%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\AlternateShells\\\\AvailableShells%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\IconServiceLib%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Appinit\\_Dlls%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Image File Execution Options%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Font Drivers%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Drivers32%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Run%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Windows\\\\Load%' ESCAPE '\\')) AND (NOT COALESCE((NewValue='(Empty)' OR NewValue IS NULL OR ProcessName LIKE 'C:\\\\Windows\\\\System32\\\\poqexec.exe' ESCAPE '\\' OR (ObjectName LIKE '%\\\\Image File Execution Options\\\\%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\DisableExceptionChainValidation' ESCAPE '\\' OR ObjectName LIKE '%\\\\MitigationOptions' ESCAPE '\\')) OR (ProcessName LIKE 'C:\\\\Windows\\\\system32\\\\svchost.exe' ESCAPE '\\' AND (ObjectName LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\PreviousPolicyAreas%' ESCAPE '\\' OR ObjectName LIKE '%\\\\Winlogon\\\\GPExtensions\\\\{827D319E-6EAC-11D2-A4EA-00C04F79F83A}\\\\MaxNoGPOListChangesInterval%' ESCAPE '\\') AND (NewValue='DWORD (0x00000001)' OR NewValue='DWORD (0x00000009)' OR NewValue='DWORD (0x000003c0)')) OR (ProcessName LIKE 'C:\\\\Windows\\\\System32\\\\RuntimeBroker.exe' ESCAPE '\\' AND ObjectName LIKE '%\\\\runtimebroker.exe\\\\Microsoft.Windows.ShellExperienceHost%' ESCAPE '\\')), 0)) AND (NOT COALESCE(((ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft\\\\Temp\\\\%' ESCAPE '\\' AND ProcessName LIKE '%\\\\MicrosoftEdgeUpdate.exe' ESCAPE '\\') OR ((ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Avira\\\\Antivirus\\\\avguard.exe%' ESCAPE '\\') AND ObjectName LIKE '%SOFTWARE\\\\WOW6432Node\\\\Avira\\\\Antivirus\\\\Overwrite\\_Keys\\\\HKEY\\_LOCAL\\_MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\Winlogon\\\\%' ESCAPE '\\' AND (ObjectName LIKE '%\\\\userinit\\\\UseAsDefault' ESCAPE '\\' OR ObjectName LIKE '%\\\\shell\\\\UseAsDefault' ESCAPE '\\') AND (NewValue='explorer.exe' OR NewValue LIKE 'C:\\\\Windows\\\\system32\\\\userinit.exe,' ESCAPE '\\')) OR ((ObjectName LIKE '%\\\\ClickToRunStore\\\\HKLM\\\\SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\' OR ObjectName LIKE '%\\\\ClickToRun\\\\REGISTRY\\\\MACHINE\\\\Software\\\\Microsoft\\\\Windows NT\\\\CurrentVersion\\\\%' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\Program Files\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files (x86)\\\\Microsoft Office\\\\root\\\\integration\\\\integrator.exe' ESCAPE '\\')) OR ((ProcessName LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\%' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Program Files\\\\Common Files\\\\Microsoft Shared\\\\ClickToRun\\\\Updates\\\\%' ESCAPE '\\') AND ProcessName LIKE '%\\\\OfficeClickToRun.exe' ESCAPE '\\') OR (ProcessName LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\Framework%' ESCAPE '\\' AND ProcessName LIKE '%\\\\ngen.exe' ESCAPE '\\') OR (ProcessName LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\StandaloneUpdater\\\\OneDriveSetup.exe' ESCAPE '\\' AND ObjectName LIKE '%\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunOnce\\\\Delete Cached Update Binary' ESCAPE '\\' AND NewValue LIKE 'C:\\\\Windows\\\\system32\\\\cmd.exe /q /c del /q \"C:\\\\Users\\\\%' ESCAPE '\\' AND NewValue LIKE '%\\\\AppData\\\\Local\\\\Microsoft\\\\OneDrive\\\\Update\\\\OneDriveSetup.exe\"' ESCAPE '\\')), 0))))"
-    ],
-    "schema_version": 2,
-    "source": "sigmahq",
-    "source_table": "logs",
-    "status": "test",
-    "tags": [
-      "attack.privilege-escalation",
-      "attack.persistence",
-      "attack.t1547.001"
-    ],
-    "title": "CurrentVersion NT Autorun Keys Modification - Generic"
-  },
-  {
-    "title": "Unsigned or Ad-Hoc Signed Binary Executed from a Staging Directory",
-    "id": "1a728495-a123-44c6-8ad6-718293a4b527",
-    "status": "experimental",
-    "description": "Detects a process started from a staging location (/tmp, /var/tmp, /Users/Shared, or a Downloads folder) whose code signature is neither Apple's nor a developer team's: it is not an Apple platform binary and carries no Team ID. That is the shape of a dropped stealer or fake-installer payload, which is ad-hoc signed or unsigned. Endpoint Security supplies the signing context at exec time. Compilers on Apple silicon ad-hoc sign everything they link, so build output run from a temporary directory also matches; this is Advanced-tier and expects tuning on developer machines. A binary signed by an identified developer or Apple is excluded, which also means a payload signed with a stolen or purchased developer certificate is not caught here. macOS resolves /tmp and /var/tmp to /private/..., so both forms are matched. The earlier version of this rule matched any process image under these paths regardless of signing and also claimed masquerading (T1036), which the telemetry does not show.",
-    "author": "rustinel-rules",
-    "tags": [
-      "attack.execution",
-      "attack.t1204.002",
-      "attack.t1059.004"
-    ],
-    "falsepositives": [
-      "Build systems, compilers and developer tooling that run ad-hoc signed output from temporary or Downloads paths.",
-      "Open-source tools distributed unsigned and run from Downloads."
-    ],
-    "level": "medium",
-    "rule": [
-      "SELECT * FROM logs WHERE ((Image LIKE '/tmp/%' ESCAPE '\\' OR Image LIKE '/private/tmp/%' ESCAPE '\\' OR Image LIKE '/var/tmp/%' ESCAPE '\\' OR Image LIKE '/private/var/tmp/%' ESCAPE '\\' OR Image LIKE '/Users/Shared/%' ESCAPE '\\') OR Image LIKE '%/Downloads/%' ESCAPE '\\') AND (NOT COALESCE((IsPlatformBinary='true'), 0)) AND (NOT COALESCE((TeamId REGEXP '.+'), 0))"
-    ],
-    "filename": "",
-    "channel": [],
-    "eventid": [],
-    "required_fields": [
-      "Image",
-      "IsPlatformBinary",
-      "TeamId"
-    ],
-    "result_type": "event",
-    "source_table": "logs",
-    "logsource": {
-      "product": "macos",
-      "category": "process_creation"
-    },
-    "schema_version": 2
-  },
-  {
     "title": "Microsoft Defender Exclusion Written to the Registry",
     "id": "6655ed23-e516-4d6a-ab2e-c1bb5c8378d7",
     "status": "experimental",
@@ -533,64 +208,324 @@
     "schema_version": 2
   },
   {
-    "title": "Suspicious History File Operations",
-    "id": "508a9374-ad52-4789-b568-fc358def2c65",
+    "title": "Curated LSASS MiniDump via Comsvcs or Procdump",
+    "id": "c3a10001-0001-4000-8000-000000000001",
     "status": "test",
-    "description": "Detects commandline operations on shell history files",
-    "author": "Mikhail Larin, oscd.community",
+    "level": "critical",
     "tags": [
-      "attack.credential-access",
-      "attack.t1552.003"
+      "attack.ta0006",
+      "attack.t1003.001"
     ],
-    "falsepositives": [
-      "Legitimate administrative activity",
-      "Legitimate software, cleaning hist file"
-    ],
-    "level": "medium",
     "rule": [
-      "SELECT * FROM logs WHERE CommandLine LIKE '%.bash\\_history%' ESCAPE '\\' OR CommandLine LIKE '%.zsh\\_history%' ESCAPE '\\' OR CommandLine LIKE '%.zhistory%' ESCAPE '\\' OR CommandLine LIKE '%.history%' ESCAPE '\\' OR CommandLine LIKE '%.sh\\_history%' ESCAPE '\\' OR CommandLine LIKE '%fish\\_history%' ESCAPE '\\'"
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%comsvcs.dll%' AND CommandLine LIKE '%MiniDump%') OR (CommandLine LIKE '%procdump%' AND CommandLine LIKE '%lsass%') OR CommandLine LIKE '%sekurlsa::%' OR CommandLine LIKE '%lsadump::%'"
     ],
-    "filename": "",
-    "channel": [],
-    "eventid": [],
-    "required_fields": [
-      "CommandLine"
-    ],
-    "result_type": "event",
-    "source_table": "logs",
     "logsource": {
-      "product": "macos",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Shadow Copy and Backup Deletion",
+    "id": "c3a10001-0002-4000-8000-000000000002",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0040",
+      "attack.t1490"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%vssadmin%' AND CommandLine LIKE '%delete%' AND CommandLine LIKE '%shadows%') OR (CommandLine LIKE '%wbadmin%' AND CommandLine LIKE '%delete%' AND CommandLine LIKE '%catalog%') OR (CommandLine LIKE '%bcdedit%' AND CommandLine LIKE '%recoveryenabled no%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Windows Event Log Clearing via Wevtutil",
+    "id": "c3a10001-0003-4000-8000-000000000003",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0005",
+      "attack.t1070.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%wevtutil%' AND (CommandLine LIKE '% cl %' OR CommandLine LIKE '%clear-log%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Certutil or Bitsadmin Remote Download",
+    "id": "c3a10001-0004-4000-8000-000000000004",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%certutil%' AND CommandLine LIKE '%urlcache%' AND CommandLine LIKE '%http%') OR (CommandLine LIKE '%bitsadmin%' AND CommandLine LIKE '%/transfer%' AND CommandLine LIKE '%http%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Scheduled Task Created from Staging Directory",
+    "id": "c3a10001-0005-4000-8000-000000000005",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0003",
+      "attack.t1053.005"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%schtasks%' AND CommandLine LIKE '%/create%' AND (CommandLine LIKE '%\\Temp\\%' OR CommandLine LIKE '%\\Users\\Public\\%' OR CommandLine LIKE '%\\ProgramData\\%' OR CommandLine LIKE '%powershell%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Windows Security Audit Log Cleared (EID 1102)",
+    "id": "c3a10001-0006-4000-8000-000000000006",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0005",
+      "attack.t1070.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=1102"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Interactive Reverse Shell",
+    "id": "c3a10001-0007-4000-8000-000000000007",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0011",
+      "attack.t1059.004"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%/dev/tcp/%' OR CommandLine LIKE '%bash -i >&%' OR CommandLine LIKE '%nc -e %' OR CommandLine LIKE '%ncat -e %' OR CommandLine LIKE '%pty.spawn(%'"
+    ],
+    "logsource": {
+      "product": "linux",
       "category": "process_creation"
     },
     "schema_version": 2
   },
   {
-    "title": "Low Reputation Effective Top-Level Domain (eTLD)",
-    "id": "cf5ee356-65c4-4556-8d11-6977fcdfed4b",
-    "status": "experimental",
-    "description": "Detects DNS queries to domains within known low reputation eTLDs. This rule uses AlphaSOC's threat intelligence data and is updated on a monthly basis.",
-    "author": "Norbert Jaśniewicz (AlphaSOC)",
+    "title": "Curated Linux Credential File Harvesting",
+    "id": "c3a10001-0008-4000-8000-000000000008",
+    "status": "test",
+    "level": "high",
     "tags": [
-      "attack.command-and-control",
-      "attack.t1071.004",
-      "attack.initial-access",
-      "detection.threat-hunting"
+      "attack.ta0006",
+      "attack.t1003.008"
     ],
-    "falsepositives": [
-      "Unknown"
-    ],
-    "level": "medium",
     "rule": [
-      "SELECT * FROM logs WHERE `query` LIKE '%.duckdns.org' ESCAPE '\\' OR `query` LIKE '%.top' ESCAPE '\\' OR `query` LIKE '%.ddns.net' ESCAPE '\\' OR `query` LIKE '%.gl.at.ply.gg' ESCAPE '\\' OR `query` LIKE '%.portmap.io' ESCAPE '\\' OR `query` LIKE '%.icu' ESCAPE '\\' OR `query` LIKE '%.zapto.org' ESCAPE '\\' OR `query` LIKE '%.live' ESCAPE '\\' OR `query` LIKE '%.hopto.org' ESCAPE '\\' OR `query` LIKE '%.portmap.host' ESCAPE '\\' OR `query` LIKE '%.sbs' ESCAPE '\\' OR `query` LIKE '%.sytes.net' ESCAPE '\\' OR `query` LIKE '%.click' ESCAPE '\\' OR `query` LIKE '%.ydns.eu' ESCAPE '\\' OR `query` LIKE '%.site' ESCAPE '\\' OR `query` LIKE '%.cloud' ESCAPE '\\' OR `query` LIKE '%.no-ip.org' ESCAPE '\\' OR `query` LIKE '%.kozow.com' ESCAPE '\\' OR `query` LIKE '%.lat' ESCAPE '\\' OR `query` LIKE '%.pro' ESCAPE '\\'"
+      "SELECT * FROM logs WHERE ((CommandLine LIKE '%base64 %' OR CommandLine LIKE '%curl %' OR CommandLine LIKE '%nc %' OR CommandLine LIKE '%/tmp/%') AND (CommandLine LIKE '%/etc/shadow%' OR CommandLine LIKE '%id_rsa%')) OR CommandLine LIKE '%unshadow%'"
     ],
-    "filename": "",
-    "channel": [],
-    "eventid": [],
-    "required_fields": [
-      "query"
+    "logsource": {
+      "product": "linux",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Curl or Wget Piped to Shell",
+    "id": "c3a10001-0009-4000-8000-000000000009",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.t1105"
     ],
-    "result_type": "event",
-    "source_table": "logs",
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%curl %' OR CommandLine LIKE '%wget %') AND (CommandLine LIKE '%| sh%' OR CommandLine LIKE '%| bash%' OR CommandLine LIKE '%|sh%' OR CommandLine LIKE '%|bash%')"
+    ],
+    "logsource": {
+      "product": "linux",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Syslog Root SSH Login Accepted",
+    "id": "c3a10001-0010-4000-8000-000000000010",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0008",
+      "attack.t1078"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE app='sshd' AND message LIKE '%Accepted %' AND message LIKE '% for root from %'"
+    ],
+    "logsource": {
+      "product": "linux",
+      "service": "sshd"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Syslog Sudo Shell Escape",
+    "id": "c3a10001-0011-4000-8000-000000000011",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0004",
+      "attack.t1548.003"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE app='sudo' AND (message LIKE '%COMMAND=/bin/sh%' OR message LIKE '%COMMAND=/bin/bash%' OR message LIKE '%COMMAND=/usr/bin/python%' OR message LIKE '%COMMAND=/usr/bin/perl%')"
+    ],
+    "logsource": {
+      "product": "linux",
+      "service": "sudo"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Webshell Command Execution in HTTP Access Log",
+    "id": "c3a10001-0012-4000-8000-000000000012",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002",
+      "attack.t1505.003"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (`c-uri` LIKE '%.php%' OR `c-uri` LIKE '%.jsp%' OR `c-uri` LIKE '%.aspx%') AND (`cs-uri-query` LIKE '%cmd=%' OR `cs-uri-query` LIKE '%exec=%' OR `cs-uri-query` LIKE '%whoami%' OR `cs-uri-query` LIKE '%powershell%')"
+    ],
+    "logsource": {
+      "category": "webserver"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Log4Shell JNDI Exploit Attempt",
+    "id": "c3a10001-0013-4000-8000-000000000013",
+    "status": "test",
+    "level": "critical",
+    "tags": [
+      "attack.ta0001",
+      "attack.t1190"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `c-uri` LIKE '%${jndi:%' OR `cs-user-agent` LIKE '%${jndi:%'"
+    ],
+    "logsource": {
+      "category": "webserver"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek HTTP Script or Binary Fetch by CLI User-Agent",
+    "id": "c3a10001-0014-4000-8000-000000000014",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (`cs-user-agent` LIKE '%curl/%' OR `cs-user-agent` LIKE '%Wget/%' OR `cs-user-agent` LIKE '%python-requests%' OR `cs-user-agent` LIKE '%PowerShell%') AND (`c-uri` LIKE '%.exe%' OR `c-uri` LIKE '%.dll%' OR `c-uri` LIKE '%.ps1%' OR `c-uri` LIKE '%.sh%')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "http"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek X509 Self-Signed IP-CN Certificate",
+    "id": "c3a10001-0015-4000-8000-000000000015",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1573"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `certificate.subject` = `certificate.issuer` AND `certificate.subject` LIKE 'CN=%.%.%.%' AND `certificate.subject` NOT LIKE '%,%'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "x509"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek SMTP Suspicious Executable or Macro Subject",
+    "id": "c3a10001-0016-4000-8000-000000000016",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0001",
+      "attack.t1566.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE subject LIKE '%invoice%.zip%' OR subject LIKE '%urgent%password%' OR mailfrom LIKE '%@%.top' OR mailfrom LIKE '%@%.icu'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "smtp"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek Files PE Executable Transfer",
+    "id": "c3a10001-0017-4000-8000-000000000017",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE mime_type = 'application/x-dosexec' AND (filename LIKE '%.exe' OR filename LIKE '%.dll')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek DNS OAST or Tunneling Tool Domain",
+    "id": "c3a10001-0018-4000-8000-000000000018",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1071.004"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `query` LIKE '%.oastify.com' OR `query` LIKE '%.interact.sh' OR `query` LIKE '%.burpcollaborator.net' OR `query` LIKE '%.dnslog.cn'"
+    ],
     "logsource": {
       "category": "dns"
     },

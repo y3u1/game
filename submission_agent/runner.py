@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -58,10 +59,13 @@ def analyze_scenario(
     run_id: str = "default",
     work_root: Path | None = None,
     output_path: Path | None = None,
+    deadline_monotonic: float | None = None,
 ) -> dict[str, Any]:
     """Run Single-Core LangGraph (default) or legacy v4 orchestration on one scenario."""
     log_store = ScenarioLogStore(scenario_name, index_path, data_dir)
-    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", scenario_name)
+    safe_base = re.sub(r"[^A-Za-z0-9._-]", "_", scenario_name).strip("._") or "scenario"
+    scen_hash = hashlib.sha256(scenario_name.encode("utf-8")).hexdigest()[:8]
+    safe_name = f"{safe_base[:48]}_{scen_hash}"
     keep_work = work_root is not None
     workdir = (work_root / safe_name) if work_root is not None else Path(tempfile.mkdtemp(prefix=f"agent_{safe_name}_"))
     workdir.mkdir(parents=True, exist_ok=True)
@@ -86,6 +90,7 @@ def analyze_scenario(
             output_path=output_path,
             max_turns=int(os.environ.get("AGENT_MAX_TURNS", str(MAX_TURNS_PER_SCENARIO))),
             time_budget_seconds=time_budget_seconds,
+            deadline_monotonic=deadline_monotonic,
         )
         return hunter.run()
     finally:
@@ -176,6 +181,7 @@ def _run_multi_scenario(
     )
 
     run_start = time.monotonic()
+    total_deadline = run_start + TOTAL_TIME_BUDGET_SECONDS
     total_scenarios = len(scenarios)
     completed_lock = threading.Lock()
     completed_count = 0
@@ -187,9 +193,14 @@ def _run_multi_scenario(
         pred_file = target_dir / "predict.json"
         with completed_lock:
             remaining_scenarios = max(1, total_scenarios - completed_count)
-        elapsed = time.monotonic() - run_start
-        remaining_total = max(30.0, TOTAL_TIME_BUDGET_SECONDS - elapsed)
-        per_scenario_budget = max(45.0, (remaining_total * workers) / remaining_scenarios)
+        now_m = time.monotonic()
+        remaining_total = max(0.0, total_deadline - now_m)
+        per_scenario_budget = (
+            min(remaining_total, max(15.0, (remaining_total * workers) / remaining_scenarios))
+            if remaining_total > 0.0
+            else 0.0
+        )
+        scen_deadline = min(total_deadline, now_m + per_scenario_budget)
 
         try:
             snap = budget_ledger.summary()
@@ -209,12 +220,20 @@ def _run_multi_scenario(
                 run_id=run_id,
                 work_root=work_root,
                 output_path=pred_file,
+                deadline_monotonic=scen_deadline,
             )
             validate_prediction(prediction)
             _write_prediction(pred_file, prediction)
             return True
         except Exception:
             print(f"场景 {name}\n{traceback.format_exc()}", file=sys.stderr)
+            try:
+                if pred_file.is_file():
+                    existing = json.loads(pred_file.read_text(encoding="utf-8"))
+                    validate_prediction(existing)
+                    return False
+            except Exception:
+                pass
             try:
                 target_dir.mkdir(parents=True, exist_ok=True)
                 _write_prediction(

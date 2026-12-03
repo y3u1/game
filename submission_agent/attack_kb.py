@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from submission_agent.log_store import ScenarioLogStore
 
 
 TACTIC_RE = re.compile(r"^TA\d{4}$")
+
+
+@lru_cache(maxsize=4)
+def _load_tactic_disambiguation() -> dict[str, Any]:
+    kb_dir = Path(os.environ.get("DATA_KB_DIR", str(Path(__file__).resolve().parent.parent / "data_kb")))
+    p = kb_dir / "tactic_disambiguation.json"
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 ATTACK_TACTICS: dict[str, dict[str, Any]] = {
     "TA0043": {
@@ -146,15 +163,32 @@ def lookup_tactic_guidance(query: str) -> dict[str, Any]:
     """Look up ATT&CK tactic definitions, technique mappings, and disambiguation rules offline."""
     q = (query or "").strip()
     upper = q.upper()
-    if upper in ATTACK_TACTICS:
-        return {upper: ATTACK_TACTICS[upper]}
+    disamb = _load_tactic_disambiguation()
+    boundaries = disamb.get("per_tactic_boundaries") or {}
+    pairs = disamb.get("confusion_pairs") or {}
 
-    # Match by technique ID (e.g. T1574) or keyword
+    def _enrich_ta(ta_id: str, info: dict[str, Any]) -> dict[str, Any]:
+        out = dict(info)
+        if ta_id in boundaries:
+            out["boundaries"] = boundaries[ta_id]
+        rel_pairs = {
+            pk: pv
+            for pk, pv in pairs.items()
+            if isinstance(pv, dict) and ta_id in (pv.get("tas") or [])
+        }
+        if rel_pairs:
+            out["confusion_pairs"] = rel_pairs
+        return out
+
+    if upper in ATTACK_TACTICS:
+        return {upper: _enrich_ta(upper, ATTACK_TACTICS[upper])}
+
+    # Match by technique ID (e.g. T1574), confusion pair key, or keyword
     lower = q.lower()
     matches: dict[str, Any] = {}
     for ta_id, info in ATTACK_TACTICS.items():
         if upper and any(upper.startswith(t) or t.startswith(upper) for t in info["techniques"]):
-            matches[ta_id] = info
+            matches[ta_id] = _enrich_ta(ta_id, info)
             continue
         blob = (
             info["name"]
@@ -164,7 +198,15 @@ def lookup_tactic_guidance(query: str) -> dict[str, Any]:
             + " ".join(info["log_signals"])
         ).lower()
         if lower and lower in blob:
-            matches[ta_id] = info
+            matches[ta_id] = _enrich_ta(ta_id, info)
+
+    matched_pairs = {
+        pk: pv
+        for pk, pv in pairs.items()
+        if lower and (lower in pk.lower() or lower in json.dumps(pv, ensure_ascii=False).lower())
+    }
+    if matched_pairs:
+        matches["confusion_pairs"] = matched_pairs
 
     if not matches:
         return {

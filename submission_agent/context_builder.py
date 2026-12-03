@@ -213,6 +213,7 @@ def build_independent_critic_messages(
     sources_profile: dict[str, int],
     dossier: dict[str, Any] | None = None,
     tier1_ev_ids: list[str] | None = None,
+    risk_diagnostics: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Zero-history-baggage prompt for Stage 2 Tool-Enabled Flagship Adjudicator."""
     draft = evidence_store.compact_draft_view(max_items=45)
@@ -236,20 +237,28 @@ def build_independent_critic_messages(
             for tbl, rows in (dossier or {}).items()
         },
     }
+    if risk_diagnostics:
+        payload["evidence_risk_diagnostics"] = risk_diagnostics
     sys_msg = (
         "You are an independent Stage 2 Tool-Enabled Flagship Adjudicator (zero prior bias). Finish in <= 2 turns.\n"
         "Scoring: 50% HarmonicMean(StepRecall, PhysicalPrecision) + 20% ID_F1 + 30% TA_F1 (top-3/TA).\n"
         "You have 5 tools (`get_records_by_ids`, `expand_exact_corroboration`, `audit_graph_isolation`, `read_tool_result`, `update_prediction_patch`).\n"
         "1. PROTECT TIER-1 BASELINE: Keep `tier1_protected_ev_ids` unless direct log proof shows a benign FP.\n"
-        "2. VERIFY & PRUNE FPs: Inspect suspicious, isolated, or non-Tier1 confirmed E00x via `get_records_by_ids`. "
+        "2. VERIFY & PRUNE FPs: Inspect suspicious, isolated, `high_host_prevalence`, or `single_weak_source` non-Tier1 E00x via `get_records_by_ids`. "
         "RETRACT (`retract_ev`) benign admin telemetry (read-only PowerShell Get-*, multi-host updates, GPO dllhost, routine logins/API 200).\n"
         "3. RECOVER BLIND SPOTS: Check `soc_dossier_highlights` for missed compromised hosts/DLL sideloading/C2; expand verified anchors via `expand_exact_corroboration`.\n"
-        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!).\n"
+        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!). "
+        "Note: ICS tactics such as `TA0112` (when backed by appliance/OT/config-theft evidence) ARE valid ATT&CK tactic IDs — never remove `TA0112` as 'invalid/unsupported'.\n"
         "5. ALWAYS finish with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
     )
     user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(user_json) > 9200:
         payload["soc_dossier_highlights"] = {}
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(user_json) > 9200 and "evidence_risk_diagnostics" in payload:
+        diag = dict(payload["evidence_risk_diagnostics"])
+        diag["flagged_items"] = list(diag.get("flagged_items") or [])[:8]
+        payload["evidence_risk_diagnostics"] = diag
         user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     return [
         {"role": "system", "content": sys_msg},
@@ -257,22 +266,29 @@ def build_independent_critic_messages(
     ]
 
 
-def build_triage_scout_messages(stage0_profile: dict[str, Any]) -> list[dict[str, Any]]:
+def build_triage_scout_messages(
+    stage0_profile: dict[str, Any],
+    unexplained_leads: list[str] | None = None,
+) -> list[dict[str, Any]]:
     """Role 1: Triage Scout (<= 2 turns, 3 tools) — filter Stage 0 noise and lock true anchors."""
     sys_msg = (
         "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (finish in <= 2 turns).\n"
         "Your ONLY job is to triage Stage 0 signals, ignore fleet-wide background noise, verify 1-8 true malicious anchor E00x IDs "
         "via `get_records_by_ids` or `sweep_hypothesis_rules`, and call `submit_triage_brief`.\n"
         "RULES:\n"
-        "- If `pre_confirmed_count > 0` and all suspicious leads are already covered by `tier1_pre_confirmed` (no unlinked compromised host/C2/DLL sideloading), "
+        "- If `pre_confirmed_count > 0` and all suspicious leads are already covered by `tier1_pre_confirmed` (no unexplained_leads / unlinked host/C2), "
         "set `tier1_clean_only=true` and pass the Tier-1 E00x anchors.\n"
-        "- If `pre_confirmed_count == 0` (unseen blind attack!), inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
+        "- If `pre_confirmed_count == 0` OR `unexplained_leads` is non-empty, inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
         "`web_linux_zeek_hits`, and `soc_hunting_dossier`, verify the strongest leads, and hand off `anchor_ev_ids`, `suspected_hosts`, and `attack_hypothesis`.\n"
         "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors."
     )
+    user_msg = build_initial_user_message(stage0_profile)
+    if unexplained_leads:
+        hint = json.dumps({"unexplained_leads": unexplained_leads[:8]}, ensure_ascii=False, separators=(",", ":"))
+        user_msg = f"UNEXPLAINED STAGE-0 LEADS (not covered by Tier-1):\n{hint}\n\n{user_msg}"
     return [
         {"role": "system", "content": sys_msg},
-        {"role": "user", "content": build_initial_user_message(stage0_profile)},
+        {"role": "user", "content": user_msg},
     ]
 
 
@@ -300,11 +316,23 @@ def build_chain_investigator_system_prompt(available_columns: list[str]) -> str:
 def build_chain_investigator_initial_message(
     stage0_profile: dict[str, Any],
     triage_brief: dict[str, Any],
+    chain_gap_hints: list[dict[str, Any]] | None = None,
 ) -> str:
     """Compact Turn-0 briefing for Chain Investigator combining Triage Brief + Stage 0 profile."""
-    brief_block = json.dumps(triage_brief or {}, ensure_ascii=False, separators=(",", ":"), default=str)[:1400]
+    compact_brief = {
+        "tier1_clean_only": bool((triage_brief or {}).get("tier1_clean_only", False)),
+        "anchor_ev_ids": list((triage_brief or {}).get("anchor_ev_ids") or [])[:12],
+        "suspect_hosts": list((triage_brief or {}).get("suspect_hosts") or [])[:12],
+        "open_hypotheses": [str(h)[:240] for h in list((triage_brief or {}).get("open_hypotheses") or [])[:8]],
+        "notes": str((triage_brief or {}).get("notes") or "")[:400],
+    }
+    brief_block = json.dumps(compact_brief, ensure_ascii=False, separators=(",", ":"), default=str)
+    gap_section = ""
+    if chain_gap_hints:
+        gap_json = json.dumps(chain_gap_hints[:4], ensure_ascii=False, separators=(",", ":"), default=str)
+        gap_section = f"\nCHAIN GAP HINTS:\n{gap_json}\n"
     return (
-        f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n\n"
+        f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n{gap_section}\n"
         f"{build_initial_user_message(stage0_profile)}\n"
         "Expand the attack chain from `anchor_ev_ids` using `extract_attack_subgraph` and `expand_exact_corroboration`, "
         "confirm verified malicious E00x IDs and `add_step` via `update_prediction_patch`, and set `finish=true`."
@@ -320,6 +348,7 @@ def build_precision_auditor_messages(
     sources_profile: dict[str, int],
     dossier: dict[str, Any] | None = None,
     tier1_ev_ids: list[str] | None = None,
+    risk_diagnostics: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Role 3: Precision Auditor (<= 2 turns, zero prior chat baggage) — prune FPs & recover missed twins."""
     return build_independent_critic_messages(
@@ -330,6 +359,7 @@ def build_precision_auditor_messages(
         sources_profile=sources_profile,
         dossier=dossier,
         tier1_ev_ids=tier1_ev_ids,
+        risk_diagnostics=risk_diagnostics,
     )
 
 
@@ -338,9 +368,27 @@ def build_tactic_mapper_messages(
     scenario_id: str,
     evidence_store: EvidenceStore,
     tier1_tas: list[str] | None = None,
+    ta_consistency_warnings: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Role 4: ATT&CK Tactic Mapper (<= 2 turns, ~1.5k-2.5k tokens) — dedicated 30% TA_F1 optimization."""
-    confirmed = evidence_store.list_evidence(status="confirmed", limit=45)
+    confirmed = evidence_store.list_evidence(status="confirmed", limit=None)
+    ta_claims = evidence_store.get_ta_claims()
+    anchor_ev_ids: list[str] = []
+    for claim in ta_claims.values():
+        for ref in claim.get("top_ev_ids") or []:
+            sref = str(ref)
+            if sref not in anchor_ev_ids:
+                anchor_ev_ids.append(sref)
+    steps = evidence_store.get_attack_steps()
+    for s in steps:
+        for ref in s.get("linked_ev_ids") or []:
+            sref = str(ref)
+            if sref not in anchor_ev_ids:
+                anchor_ev_ids.append(sref)
+    anchor_set = set(anchor_ev_ids)
+    prioritized = [e for e in confirmed if e["ev_id"] in anchor_set] + [
+        e for e in confirmed if e["ev_id"] not in anchor_set
+    ]
     compact_ev = [
         {
             "ev_id": e["ev_id"],
@@ -349,28 +397,56 @@ def build_tactic_mapper_messages(
             "kind": e.get("kind") or "",
             "sum": str(e.get("summary") or "")[:120],
         }
-        for e in confirmed
+        for e in prioritized[:45]
     ]
-    steps = evidence_store.get_attack_steps()
-    ta_claims = evidence_store.get_ta_claims()
-    payload = {
-        "scenario": scenario_id,
-        "tier1_protected_tas": list(tier1_tas or []),
-        "confirmed_evidence": compact_ev,
-        "attack_steps": [{"step": s["step_name"], "title": s["title"], "ev_ids": s["ev_ids"][:6]} for s in steps[:12]],
-        "current_ta_claims": {k: v.get("top_ev_ids", []) for k, v in sorted(ta_claims.items())},
-    }
+    step_items = [
+        {
+            "step": s.get("step_id") or "",
+            "title": str(s.get("title") or "")[:80],
+            "ev_ids": list(s.get("linked_ev_ids") or [])[:6],
+        }
+        for s in steps[:12]
+    ]
+    claims_map = {k: list(v.get("top_ev_ids") or [])[:3] for k, v in sorted(ta_claims.items())}
+
+    def _make_payload(ev_list: list[dict[str, Any]], step_list: list[dict[str, Any]], om_count: int) -> dict[str, Any]:
+        obj: dict[str, Any] = {
+            "scenario": scenario_id,
+            "tier1_protected_tas": list(tier1_tas or []),
+            "confirmed_evidence": ev_list,
+            "attack_steps": step_list,
+            "current_ta_claims": claims_map,
+        }
+        if ta_consistency_warnings:
+            obj["ta_consistency_warnings"] = list(ta_consistency_warnings[:6])
+        if om_count > 0:
+            obj["omitted_confirmed_count"] = om_count
+            obj["paging_hint"] = "Use read_tool_result or get_records_by_ids if you need omitted confirmed items."
+        return obj
+
+    max_chars = 7000
+    ev_slice = list(compact_ev)
+    step_slice = list(step_items)
+    payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    while len(user_json) > max_chars and ev_slice:
+        ev_slice.pop()
+        payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    while len(user_json) > max_chars and step_slice:
+        step_slice.pop()
+        payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     sys_msg = (
         "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 2 turns.\n"
         "You have 3 tools: `lookup_tactic_guidance`, `get_records_by_ids`, and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
         "RULES:\n"
-        "1. STRICT PRECISION: Every extra WRONG TA heavily penalizes TA_F1! `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"
-        "2. PROTECT TIER-1 TAs: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence.\n"
+        "1. STRICT PRECISION & NO INFLATION: Every extra WRONG TA heavily penalizes TA_F1! Do NOT split a single action (e.g., DLL sideloading) into overlapping speculative tactics; every additional TA must have distinct attack-step proof. `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"
+        "2. PROTECT TIER-1 TAs & ANCHORS: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence. When keeping an existing TA whose `current_ta_claims` anchors remain confirmed, preserve those verified anchors instead of replacing them with unrelated events.\n"
         "3. TOP-3 REPRESENTATIVE ANCHORS: For each genuinely evidenced `^TA\\d{4}$` (including ICS e.g. `TA0112` when evidenced), "
         "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
         "4. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
     )
-    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)[:7000]
     return [
         {"role": "system", "content": sys_msg},
         {"role": "user", "content": user_json},

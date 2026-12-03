@@ -229,41 +229,122 @@
   },
   {
     "id": "68a431a3-192f-59df-ac78-1fa84420bd52",
-    "title": "A18 Observed Java service command and outbound TLS flow",
+    "title": "A18 Observed Java service command and outbound self-signed IP-CN TLS flow",
     "status": "test",
-    "description": "Identifies the observed JAR only when associated with the case-specific destination over TCP 443.",
+    "description": "Identifies a Java JAR service making an outbound TCP 443 connection to a server presenting a self-signed X.509 certificate whose CN equals the destination IP.",
     "level": "high",
     "tags": [
       "attack.ta0011"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dimg = '/usr/bin/java' AND e.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND ((e.dkind = 'connect' AND e.dprotocol = 'tcp' AND e.ddport = '443' AND e.ddstip = '192.36.57.181') OR (e.dkind = 'start' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181' AND p.dkey = e.dkey AND p.dms BETWEEN e.dms + (0) AND e.dms + (3600000))))"
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dimg = '/usr/bin/java' AND e.dcmd LIKE '% -jar %' AND ((e.dkind = 'connect' AND e.dprotocol = 'tcp' AND e.ddport = '443' AND e.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%')) OR (e.dkind = 'start' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%') AND p.dkey = e.dkey AND p.dms BETWEEN e.dms + (0) AND e.dms + (3600000))))"
     ]
   },
   {
     "id": "63d5c865-c583-56e6-9215-03554fb90fb1",
-    "title": "A19 Zeek connection and TLS session linked to ECAR flow",
+    "title": "A19 Zeek connection and TLS session linked to self-signed IP-CN ECAR flow",
     "status": "test",
-    "description": "Matches the endpoint flow tuple and timestamp to Zeek conn, then links SSL by connection UID.",
+    "description": "Matches a Java ECAR TCP 443 flow to Zeek conn and SSL session when the server presents a self-signed IP-CN certificate.",
     "level": "high",
     "tags": [
       "attack.ta0011"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_conn' AND e.dprotocol = 'tcp' AND e.dnetworkservice = 'ssl' AND e.ddstip = '192.36.57.181' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = e.dsrcip AND p.ddstip = e.ddstip\n        AND p.dsport = e.dsport AND p.ddport = e.ddport\n        AND p.dms BETWEEN e.dms - 10000 AND e.dms + 10000))\n     OR (e.dsource = 'zeek_ssl' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = e.dsensor AND z.duid = e.duid AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000)))"
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_conn' AND e.dprotocol = 'tcp' AND e.dnetworkservice = 'ssl' AND e.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%') AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.dsrcip = e.dsrcip AND p.ddstip = e.ddstip AND p.dsport = e.dsport AND p.ddport = e.ddport AND p.dms BETWEEN e.dms - 10000 AND e.dms + 10000)) OR (e.dsource = 'zeek_ssl' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%') AND z.dsensor = e.dsensor AND z.duid = e.duid AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip AND p.dsport = z.dsport AND p.ddport = z.ddport AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000)))"
     ]
   },
   {
     "id": "08914e46-6950-5c92-95a7-65cf74bb2230",
-    "title": "A20 Zeek certificate records linked to the outbound TLS flow",
+    "title": "A20 Zeek self-signed IP-CN certificate records linked to outbound Java TLS flow",
     "status": "test",
-    "description": "Pivots from the matched connection UID to the Zeek files and x509 records via the certificate FUID.",
+    "description": "Pivots from the matched Java ECAR TLS connection UID to Zeek files and self-signed IP-CN x509 records via certificate FUID.",
     "level": "medium",
     "tags": [
       "attack.ta0011"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_files' AND e.dmime = 'application/pkix-cert' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = e.dsensor AND instr(e.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000)))\n     OR (e.dsource = 'zeek_x509' AND EXISTS (SELECT 1 FROM logs AS f WHERE f.dsource = 'zeek_files' AND f.dmime = 'application/pkix-cert' AND f.dfuid = e.dfuid AND f.dsensor = e.dsensor AND f.dms BETWEEN e.dms + (-120000) AND e.dms + (120000) AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = f.dsensor AND instr(f.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN f.dms - 120000 AND f.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000))))"
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_files' AND e.dmime = 'application/pkix-cert' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%') AND z.dsensor = e.dsensor AND instr(e.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip AND p.dsport = z.dsport AND p.ddport = z.ddport AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000))) OR (e.dsource = 'zeek_x509' AND e.dquery = e.dfile AND e.dquery LIKE 'cn=%.%.%.%' AND e.dquery NOT LIKE '%,%' AND EXISTS (SELECT 1 FROM logs AS f WHERE f.dsource = 'zeek_files' AND f.dmime = 'application/pkix-cert' AND f.dfuid = e.dfuid AND f.dsensor = e.dsensor AND f.dms BETWEEN e.dms + (-120000) AND e.dms + (120000) AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = substr(e.dquery, 4) AND z.dsensor = f.dsensor AND instr(f.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN f.dms - 120000 AND f.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip AND p.dsport = z.dsport AND p.ddport = z.ddport AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000))))"
+    ]
+  },
+  {
+    "id": "b1000001-0001-4000-8000-000000000001",
+    "title": "B01 Webshell upload corroborated by web server child shell spawn",
+    "status": "test",
+    "description": "Detects successful HTTP POST/PUT requests followed by a web server process spawning a command shell on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'web' AND e.dmethod IN ('POST', 'PUT') AND e.dstatus LIKE '2%' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon') AND p.dhost = e.dhost AND p.dkind = 'start' AND p.dparent IN ('nginx', 'apache2', 'httpd', 'php-fpm', 'w3wp.exe', 'tomcat', 'java', 'node') AND (p.dimg LIKE '%/sh' OR p.dimg LIKE '%/bash' OR p.dimg LIKE '%cmd.exe' OR p.dimg LIKE '%powershell.exe') AND p.dms BETWEEN e.dms - 5000 AND e.dms + 120000)"
+    ]
+  },
+  {
+    "id": "b1000001-0002-4000-8000-000000000002",
+    "title": "B02 LSASS MiniDump or Mimikatz credential dumping command",
+    "status": "test",
+    "description": "Detects comsvcs.dll MiniDump, procdump on lsass, or Mimikatz credential dumping commands.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND ((e.dcmd LIKE '%comsvcs.dll%' AND e.dcmd LIKE '%minidump%') OR (e.dcmd LIKE '%procdump%' AND e.dcmd LIKE '%lsass%') OR e.dcmd LIKE '%sekurlsa::%' OR e.dcmd LIKE '%lsadump::%')"
+    ]
+  },
+  {
+    "id": "b1000001-0003-4000-8000-000000000003",
+    "title": "B03 Active Directory DCSync replication rights abuse",
+    "status": "test",
+    "description": "Detects Security 4662 events requesting DS-Replication-Get-Changes GUIDs from a non-machine account.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'security' AND e.deid = '4662' AND (e.dcmd LIKE '%1131f6aa-9c07-11d1-f79f-00c04fc2dcd2%' OR e.dcmd LIKE '%1131f6ad-9c07-11d1-f79f-00c04fc2dcd2%') AND COALESCE(e.duser, '') NOT LIKE '%$'"
+    ]
+  },
+  {
+    "id": "b1000001-0004-4000-8000-000000000004",
+    "title": "B04 Linux interactive reverse shell execution",
+    "status": "test",
+    "description": "Detects common Linux reverse shell patterns (/dev/tcp, bash -i, nc -e, ncat -e, python pty.spawn).",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'bash_history') AND (e.dcmd LIKE '%/dev/tcp/%' OR e.dcmd LIKE '%bash -i >&%' OR e.dcmd LIKE '%nc -e %' OR e.dcmd LIKE '%ncat -e %' OR e.dcmd LIKE '%pty.spawn(%')"
+    ]
+  },
+  {
+    "id": "b1000001-0005-4000-8000-000000000005",
+    "title": "B05 Suspicious remote service install corroborated by network logon",
+    "status": "test",
+    "description": "Detects suspicious service creation from temp/public paths or shell commands within 60s of a type-3 network logon on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE ((e.dsource = 'security' AND e.deid IN ('7045', '4697')) OR e.dkind = 'service_install') AND (e.dcmd LIKE '%\\temp\\%' OR e.dcmd LIKE '%\\users\\public\\%' OR e.dcmd LIKE '%\\programdata\\%' OR e.dcmd LIKE '%cmd.exe /c%' OR e.dcmd LIKE '%powershell%') AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND l.deid = '4624' AND l.dlogontype = '3' AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
+    ]
+  },
+  {
+    "id": "b1000001-0006-4000-8000-000000000006",
+    "title": "B06 Windows Security Audit Log Cleared",
+    "status": "test",
+    "description": "Detects Windows Security log clearing via EventID 1102 or wevtutil cl.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'security' AND e.deid = '1102') OR (e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND e.dcmd LIKE '%wevtutil%' AND e.dcmd LIKE '% cl %')"
     ]
   }
 ]

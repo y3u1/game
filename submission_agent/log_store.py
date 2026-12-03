@@ -12,7 +12,10 @@ from typing import Any, Iterator
 
 
 BASH_TIMESTAMP_RE = re.compile(r"^#\d+$")
-XML_EVENT_RE = re.compile(r"<Event\b.*?</Event>", flags=re.DOTALL)
+XML_EVENT_RE = re.compile(
+    r"<(?:[A-Za-z0-9_-]+:)?Event\b.*?</(?:[A-Za-z0-9_-]+:)?Event>",
+    flags=re.DOTALL,
+)
 
 
 @dataclass(frozen=True)

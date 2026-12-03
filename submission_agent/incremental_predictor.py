@@ -48,7 +48,10 @@ def build_and_validate_prediction(
     valid_index = log_store.id_to_loc
     warnings: list[str] = []
 
-    confirmed_items = evidence_store.list_evidence(status="confirmed", limit=500)
+    confirmed_items = evidence_store.list_evidence(status="confirmed", limit=None)
+    retracted_dids = evidence_store.retracted_dids()
+    explicit_ev_adj = evidence_store.has_explicit_evidence_adjudication()
+    explicit_ta_adj = evidence_store.has_explicit_ta_adjudication()
     ta_claims = evidence_store.get_ta_claims()
 
     used_fallback = False
@@ -86,14 +89,14 @@ def build_and_validate_prediction(
         else:
             warnings.append(f"Dropped TA {ta_norm}: no confirmed top_ev_ids remained")
 
-    # Graceful deterministic Stage 0 fallback when LLM confirmed nothing (offline/budget exhausted)
-    if not physical_ids_ordered and fallback_stage0_ids:
+    # Graceful deterministic Stage 0 fallback ONLY when LLM has not explicitly adjudicated evidence/TAs
+    if not physical_ids_ordered and fallback_stage0_ids and not explicit_ev_adj:
         used_fallback = True
         for did in fallback_stage0_ids:
-            if did in valid_index and did not in seen_ids:
+            if did in valid_index and did not in seen_ids and did not in retracted_dids:
                 seen_ids.add(did)
                 physical_ids_ordered.append(did)
-    if not ta_physical_ids and fallback_stage0_tas:
+    if not ta_physical_ids and fallback_stage0_tas and not explicit_ta_adj:
         used_fallback = True
         for ta_id, dids in sorted(fallback_stage0_tas.items()):
             ta_norm = str(ta_id).strip().upper()
@@ -101,7 +104,7 @@ def build_and_validate_prediction(
                 continue
             valid_dids: list[str] = []
             for d in dids:
-                if d in valid_index and d not in valid_dids:
+                if d in valid_index and d not in valid_dids and d not in retracted_dids:
                     valid_dids.append(d)
                 if len(valid_dids) >= 3:
                     break
