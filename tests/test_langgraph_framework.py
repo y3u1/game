@@ -405,7 +405,7 @@ class TestLangGraphFramework(unittest.TestCase):
                 def chat_completion(self, **kwargs: Any) -> Any:
                     role = str(kwargs.get("role") or "")
                     seen_roles.append(role)
-                    if role == "chain_investigator":
+                    if role in ("chain_investigator", "chain_investigator_flagship"):
                         seen_prefixes.append(list(kwargs["messages"]))
                     resp = scripted.pop(0)
                     # Record into real ledger via reserve+settle
@@ -438,7 +438,7 @@ class TestLangGraphFramework(unittest.TestCase):
             pred = hunter.run()
 
             # 1. Verify all 4 specialist roles executed & Prefix Cache stayed immutable across chain_investigator turns!
-            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator", "chain_investigator", "chain_investigator", "precision_auditor", "precision_auditor", "tactic_mapper"])
+            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator_flagship", "chain_investigator_flagship", "chain_investigator_flagship", "precision_auditor", "precision_auditor", "tactic_mapper"])
             self.assertGreaterEqual(len(seen_prefixes), 2)
             self.assertEqual(seen_prefixes[0][0], seen_prefixes[1][0])
             self.assertEqual(seen_prefixes[0][1], seen_prefixes[1][1])
@@ -458,10 +458,11 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("triage_scout"), ("glm-5.3", "low"))
         self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "low"))
-        self.assertEqual(c.resolve_for_role("precision_auditor"), ("deepseek-v4.1-flash", "low"))
-        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("chain_investigator_flagship"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "medium"))
+        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "medium"))
         from submission_agent.local_tools import (
             get_adjudicator_tool_schemas,
             get_chain_investigator_tool_schemas,
@@ -1166,8 +1167,10 @@ class TestLangGraphFramework(unittest.TestCase):
         from submission_agent.local_tools import LocalToolExecutor, ProvenanceGraph
         from submission_agent.log_store import ScenarioLogStore
 
-        # 1. P1 #1: Default budget cap respects README's 5.0 RMB limit even for >= 4 scenarios
-        self.assertLessEqual(runner_mod.AGENT_MAX_COST_RMB, 5.0)
+        # 1. P1 #1: Default budget cap respects A-board 5 RMB limit and B-board 20 RMB limit
+        self.assertLessEqual(runner_mod.AGENT_A_BOARD_MAX_COST_RMB, 5.0)
+        self.assertLessEqual(runner_mod.AGENT_MAX_COST_RMB, 20.0)
+        self.assertGreaterEqual(runner_mod.AGENT_MAX_COST_RMB, 15.0)
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -1561,6 +1564,93 @@ class TestLangGraphFramework(unittest.TestCase):
                 self.assertEqual(hits("B33"), {"pr-stage-read", "pr-drop-conn", "pr-zconn-drop", "pr-zhttp-drop", "pr-5156-drop"})
             finally:
                 conn.close()
+
+    def test_15_v21_bboard_budget_and_flagship_fallback(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from submission_agent.budget_ledger import BudgetLedger
+        from submission_agent.langgraph_agent import LangGraphThreatHunter
+        from submission_agent.log_store import ScenarioLogStore
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1. Ordered graceful fallback: glm-5.3 reserve fails -> falls back to deepseek-v4.1-flash first (NOT hy4-flash)
+            ledger = BudgetLedger(root / "l.db", run_id="r21", hard_limit_rmb=0.06, mode="global", total_scenarios=1)
+            client = CompetitionLLMClient(
+                base_url="http://localhost:9999/v1",
+                api_key="test",
+                available_models=["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"],
+                budget_ledger=ledger,
+            )
+            called_models: list[str] = []
+
+            class DummyCompletions:
+                def create(self, **kwargs):
+                    called_models.append(kwargs["model"])
+                    return SimpleNamespace(
+                        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok", tool_calls=[]))],
+                        usage=SimpleNamespace(prompt_tokens=100, completion_tokens=20),
+                    )
+
+            dummy_client = SimpleNamespace(chat=SimpleNamespace(completions=DummyCompletions()))
+            with patch.object(client, "_get_client", return_value=dummy_client):
+                client.chat_completion(
+                    messages=[{"role": "user", "content": "hi" * 200}],
+                    max_tokens=4096,
+                    role="precision_auditor",
+                    scenario_id="s1",
+                )
+            self.assertEqual(called_models, ["deepseek-v4.1-flash"])
+            ledger.close()
+
+            # 2. Zero-Tier1 scenario with >= 0.75 RMB remaining uses chain_investigator_flagship; Tier1-matched uses chain_investigator
+            _, idx_p, data_d = _create_synthetic_scenario(root)
+            ls = ScenarioLogStore("v21_scen", idx_p, data_d)
+            ledger2 = BudgetLedger(root / "l2.db", run_id="r21b", hard_limit_rmb=18.8, mode="global", total_scenarios=4)
+
+            h_zero = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
+                workdir=root / "h_zero",
+                run_id="r21_z",
+                budget_ledger=ledger2,
+            )
+            seen_roles: list[str] = []
+
+            def fake_chat(**kwargs):
+                seen_roles.append(kwargs["role"])
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="done", tool_calls=[]))],
+                    usage=None,
+                )
+
+            with patch.object(h_zero.llm_client, "chat_completion", side_effect=fake_chat):
+                h_zero.node_core_hunter({"messages": [], "turn_idx": 0})
+            self.assertEqual(seen_roles, ["chain_investigator_flagship"])
+            h_zero.evidence_store.close()
+
+            h_t1 = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
+                workdir=root / "h_t1",
+                run_id="r21_t",
+                budget_ledger=ledger2,
+            )
+            h_t1._tier1_ev_ids = ["E001"]
+            seen_roles_t1: list[str] = []
+
+            def fake_chat_t1(**kwargs):
+                seen_roles_t1.append(kwargs["role"])
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="done", tool_calls=[]))],
+                    usage=None,
+                )
+
+            with patch.object(h_t1.llm_client, "chat_completion", side_effect=fake_chat_t1):
+                h_t1.node_core_hunter({"messages": [], "turn_idx": 0})
+            self.assertEqual(seen_roles_t1, ["chain_investigator"])
+            h_t1.evidence_store.close()
+            ledger2.close()
 
 
 if __name__ == "__main__":
