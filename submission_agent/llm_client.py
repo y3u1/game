@@ -341,7 +341,7 @@ class CompetitionLLMClient:
                 rem = deadline_monotonic - time.monotonic()
                 if rem <= 0.5:
                     raise TimeoutError(f"Deadline exceeded before LLM call (scenario={scen_key})")
-                kwargs["timeout"] = max(5.0, min(self.timeout_seconds, rem))
+                kwargs["timeout"] = max(0.5, min(self.timeout_seconds, rem))
 
             res_id: str | None = None
             reserved_rmb: float = 0.0
