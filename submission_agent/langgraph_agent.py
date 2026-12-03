@@ -189,6 +189,7 @@ class LangGraphThreatHunter:
         )
         self.ta_subset_sync = ta_subset_sync
         self.use_langgraph_checkpointer = use_langgraph_checkpointer
+        self._investigator_role: str | None = None
 
         self._start_mono = time.monotonic()
         db_ver = hashlib.sha256(
@@ -708,7 +709,7 @@ class LangGraphThreatHunter:
                 resp = self.llm_client.chat_completion(
                     messages=msgs,
                     tools=triage_tools,
-                    max_tokens=2048,
+                    max_tokens=3072,
                     temperature=0.0,
                     role="triage_scout",
                     reasoning_effort=None,
@@ -831,9 +832,16 @@ class LangGraphThreatHunter:
         return {"messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected}
 
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Role 2: Chain Investigator (glm-5.3-flash, eff=low, max_tokens=4096)."""
+        """[LLM] Role 2: Chain Investigator (flagship glm-5.3 on zero-Tier1 scenarios, deepseek-v4.1-flash otherwise)."""
         msgs = list(state.get("messages") or [])
         turn_idx = int(state.get("turn_idx") or 0)
+        if self._investigator_role is None:
+            if not self._tier1_ev_ids and self._budget_remaining() >= 0.75:
+                self._investigator_role = "chain_investigator_flagship"
+            else:
+                self._investigator_role = "chain_investigator"
+        elif self._investigator_role == "chain_investigator_flagship" and self._budget_remaining() < 0.35:
+            self._investigator_role = "chain_investigator"
 
         try:
             resp = self.llm_client.chat_completion(
@@ -841,7 +849,7 @@ class LangGraphThreatHunter:
                 tools=self.investigator_tools,
                 max_tokens=4096,
                 temperature=0.0,
-                role="chain_investigator",
+                role=self._investigator_role,
                 reasoning_effort=None,
                 scenario_id=self.scenario_id,
                 deadline_monotonic=self._llm_deadline(),
@@ -1063,7 +1071,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=adj_tools,
-                        max_tokens=3072,
+                        max_tokens=4096,
                         temperature=0.0,
                         role="precision_auditor",
                         reasoning_effort=None,
@@ -1188,7 +1196,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=ta_tools,
-                        max_tokens=2048,
+                        max_tokens=3072,
                         temperature=0.0,
                         role="tactic_mapper",
                         reasoning_effort=None,

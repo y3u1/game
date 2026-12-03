@@ -74,20 +74,24 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
         "low",
     ),
     "triage_scout": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "glm-5.3", "hy4"),
+        ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
         "low",
     ),
     "chain_investigator": (
         ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "glm-5.3", "hy4"),
         "low",
     ),
-    "precision_auditor": (
-        ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "glm-5.3", "hy4"),
+    "chain_investigator_flagship": (
+        ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
         "low",
+    ),
+    "precision_auditor": (
+        ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
+        "medium",
     ),
     "tactic_mapper": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
-        "low",
+        "medium",
     ),
 }
 
@@ -354,23 +358,29 @@ class CompetitionLLMClient:
                     max_tokens=kwargs["max_tokens"],
                 )
                 if res_id is None:
-                    cheapest = select_model(
-                        self.available_models,
-                        preference_order=("hy4-flash", "glm-5.3-flash", "deepseek-v4.1-flash"),
-                    )
                     downgraded_max = min(kwargs["max_tokens"], 2048)
-                    res_id, reserved_rmb = self.budget_ledger.reserve(
-                        scenario_id=scen_key,
-                        model=cheapest,
-                        est_prompt_tokens=est_prompt_tokens,
-                        max_tokens=downgraded_max,
-                    )
-                    if res_id is None:
+                    fallback_candidates = [
+                        m for m in ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash")
+                        if (not self.available_models or m in self.available_models)
+                        and not (m == target_model and downgraded_max == kwargs["max_tokens"])
+                    ]
+                    chosen_fallback: str | None = None
+                    for cand in fallback_candidates:
+                        res_id, reserved_rmb = self.budget_ledger.reserve(
+                            scenario_id=scen_key,
+                            model=cand,
+                            est_prompt_tokens=est_prompt_tokens,
+                            max_tokens=downgraded_max,
+                        )
+                        if res_id is not None:
+                            chosen_fallback = cand
+                            break
+                    if res_id is None or chosen_fallback is None:
                         raise BudgetExceededError(
                             f"BudgetLedger hard cap reached for scenario={scen_key} (needed ~{reserved_rmb:.4f} RMB)"
                         )
-                    target_model = cheapest
-                    kwargs["model"] = cheapest
+                    target_model = chosen_fallback
+                    kwargs["model"] = chosen_fallback
                     kwargs["max_tokens"] = downgraded_max
                     effort = (
                         None
