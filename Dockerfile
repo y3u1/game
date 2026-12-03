@@ -60,6 +60,7 @@ COPY third_party/zircolite/templates /opt/zircolite/templates
 COPY submission_agent /opt/contest/submission_agent
 COPY rules/final_rules.json /opt/contest/rules/final_rules.json
 COPY rules/curated/unified_rules.json /opt/contest/rules/curated/unified_rules.json
+COPY rules/curated/behavioral_unified_rules.json /opt/contest/rules/curated/behavioral_unified_rules.json
 COPY rules/curated/unified_fields.json /opt/contest/rules/curated/unified_fields.json
 COPY rules/curated/sigma_high_precision.json /opt/contest/rules/curated/sigma_high_precision.json
 COPY data_kb /opt/contest/data_kb

@@ -545,6 +545,9 @@ class UnifiedZircoliteEngine:
         elif (self.rules_dir / "zircolite-a-rules" / "rules_a_board.json").is_file():
             rules.append(self.rules_dir / "zircolite-a-rules" / "rules_a_board.json")
 
+        if (curated_dir / "behavioral_unified_rules.json").is_file():
+            rules.append(curated_dir / "behavioral_unified_rules.json")
+
         for candidate in (
             curated_dir / "unified_fields.json",
             self.rules_dir / "zircolite-a-rules" / "fields.json",

@@ -1,0 +1,218 @@
+[
+  {
+    "id": "b1000001-0001-4000-8000-000000000001",
+    "title": "B01 Webshell upload corroborated by web server child shell spawn",
+    "status": "test",
+    "description": "Detects successful HTTP POST/PUT requests followed by a web server process spawning a command shell on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'web' AND e.dmethod IN ('POST', 'PUT') AND e.dstatus LIKE '2%' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon') AND p.dhost = e.dhost AND p.dkind = 'start' AND p.dparent IN ('nginx', 'apache2', 'httpd', 'php-fpm', 'w3wp.exe', 'tomcat', 'java', 'node') AND (p.dimg LIKE '%/sh' OR p.dimg LIKE '%/bash' OR p.dimg LIKE '%cmd.exe' OR p.dimg LIKE '%powershell.exe') AND p.dms BETWEEN e.dms - 5000 AND e.dms + 120000)"
+    ]
+  },
+  {
+    "id": "b1000001-0002-4000-8000-000000000002",
+    "title": "B02 LSASS MiniDump or Mimikatz credential dumping command",
+    "status": "test",
+    "description": "Detects comsvcs.dll MiniDump, procdump on lsass, or Mimikatz credential dumping commands.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND ((e.dcmd LIKE '%comsvcs.dll%' AND e.dcmd LIKE '%minidump%') OR (e.dcmd LIKE '%procdump%' AND e.dcmd LIKE '%lsass%') OR e.dcmd LIKE '%sekurlsa::%' OR e.dcmd LIKE '%lsadump::%')"
+    ]
+  },
+  {
+    "id": "b1000001-0003-4000-8000-000000000003",
+    "title": "B03 Active Directory DCSync replication rights abuse",
+    "status": "test",
+    "description": "Detects Security 4662 events requesting DS-Replication-Get-Changes GUIDs from a non-machine account.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'security' AND e.deid = '4662' AND (e.dcmd LIKE '%1131f6aa-9c07-11d1-f79f-00c04fc2dcd2%' OR e.dcmd LIKE '%1131f6ad-9c07-11d1-f79f-00c04fc2dcd2%') AND COALESCE(e.duser, '') NOT LIKE '%$'"
+    ]
+  },
+  {
+    "id": "b1000001-0004-4000-8000-000000000004",
+    "title": "B04 Linux interactive reverse shell execution",
+    "status": "test",
+    "description": "Detects common Linux reverse shell patterns (/dev/tcp, bash -i, nc -e, ncat -e, python pty.spawn).",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'bash_history') AND (e.dcmd LIKE '%/dev/tcp/%' OR e.dcmd LIKE '%bash -i >&%' OR e.dcmd LIKE '%nc -e %' OR e.dcmd LIKE '%ncat -e %' OR e.dcmd LIKE '%pty.spawn(%')"
+    ]
+  },
+  {
+    "id": "b1000001-0005-4000-8000-000000000005",
+    "title": "B05 Suspicious remote service install corroborated by network logon",
+    "status": "test",
+    "description": "Detects suspicious service creation from temp/public paths or shell commands within 60s of a type-3 network logon on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE ((e.dsource = 'security' AND e.deid IN ('7045', '4697')) OR e.dkind = 'service_install') AND (e.dcmd LIKE '%\\temp\\%' OR e.dcmd LIKE '%\\users\\public\\%' OR e.dcmd LIKE '%\\programdata\\%' OR e.dcmd LIKE '%cmd.exe /c%' OR e.dcmd LIKE '%powershell%') AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND l.deid = '4624' AND l.dlogontype = '3' AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
+    ]
+  },
+  {
+    "id": "b1000001-0006-4000-8000-000000000006",
+    "title": "B06 Windows Security Audit Log Cleared",
+    "status": "test",
+    "description": "Detects Windows Security log clearing via EventID 1102 or wevtutil cl.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'security' AND e.deid = '1102') OR (e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND e.dcmd LIKE '%wevtutil%' AND e.dcmd LIKE '% cl %')"
+    ]
+  },
+  {
+    "id": "b1000001-0007-4000-8000-000000000007",
+    "title": "B07 WMI or WinRM lateral shell spawn corroborated by remote logon",
+    "status": "test",
+    "description": "Detects wmiprvse.exe or wsmprovhost.exe spawning a shell/script corroborated within 60s by Security 4624 Type 3/10 or 4648 logon on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND (e.dparent LIKE '%wmiprvse.exe' OR e.dparent LIKE '%wsmprovhost.exe') AND (e.dimg LIKE '%\\cmd.exe' OR e.dimg LIKE '%\\powershell.exe' OR e.dimg LIKE '%\\pwsh.exe' OR e.dimg LIKE '%\\mshta.exe' OR e.dimg LIKE '%\\rundll32.exe') AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND (l.deid = '4648' OR (l.deid = '4624' AND l.dlogontype IN ('3', '10'))) AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
+    ]
+  },
+  {
+    "id": "b1000001-0008-4000-8000-000000000008",
+    "title": "B08 Remote scheduled task creation corroborated by network logon",
+    "status": "test",
+    "description": "Detects Security 4698 or schtasks /create corroborated within 60s by Security 4624 Type 3 logon on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE ((e.dsource = 'security' AND e.deid = '4698') OR (e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND e.dcmd LIKE '%schtasks%' AND e.dcmd LIKE '%/create%')) AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND l.deid = '4624' AND l.dlogontype = '3' AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
+    ]
+  },
+  {
+    "id": "b1000001-0009-4000-8000-000000000009",
+    "title": "B09 Linux SSH brute force followed by successful login",
+    "status": "test",
+    "description": "Detects an SSH login accepted on a host from a source IP that generated >=5 login_fail events within the preceding 5 minutes.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0006",
+      "attack.ta0008"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'syslog' AND e.dkind = 'login' AND COALESCE(e.dsrcip, '') != '' AND (SELECT COUNT(*) FROM logs AS f WHERE f.dsource = 'syslog' AND f.dkind = 'login_fail' AND f.dhost = e.dhost AND f.dsrcip = e.dsrcip AND f.dms BETWEEN e.dms - 300000 AND e.dms) >= 5"
+    ]
+  },
+  {
+    "id": "b1000001-0010-4000-8000-000000000010",
+    "title": "B10 Sysmon EID 10 LSASS memory access with credential dump mask",
+    "status": "test",
+    "description": "Detects non-system processes opening lsass.exe with high-risk memory read/dump GrantedAccess masks.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'sysmon' AND e.deid = '10' AND e.dfile LIKE '%\\lsass.exe' AND lower(COALESCE(e.dgrantedaccess, '')) IN ('0x1010', '0x1410', '0x1438', '0x143a', '0x1fffff', '0x1f0fff') AND COALESCE(e.dimg, '') NOT LIKE 'c:\\windows\\system32\\%' AND COALESCE(e.dimg, '') NOT LIKE 'c:\\program files\\windows defender\\%' AND COALESCE(e.dimg, '') NOT LIKE 'c:\\programdata\\microsoft\\windows defender\\%'"
+    ]
+  },
+  {
+    "id": "b1000001-0011-4000-8000-000000000011",
+    "title": "B11 Active Directory Kerberoasting RC4 TGS request",
+    "status": "test",
+    "description": "Detects Kerberoasting burst: >=4 distinct application SPN 4769 RC4 (0x17) requests by the same non-machine user within 60s.",
+    "level": "high",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'security' AND e.deid = '4769' AND lower(COALESCE(e.dticketenc, '')) = '0x17' AND COALESCE(e.duser, '') != '' AND e.duser NOT LIKE '%$' AND COALESCE(e.dfile, '') != '' AND e.dfile NOT LIKE '%$' AND (lower(e.dfile) LIKE 'mssqlsvc/%' OR lower(e.dfile) LIKE 'http/%' OR lower(e.dfile) LIKE 'ftp/%' OR lower(e.dfile) LIKE 'smtp/%') AND (SELECT COUNT(DISTINCT s.dfile) FROM logs AS s WHERE s.dsource = 'security' AND s.deid = '4769' AND lower(COALESCE(s.dticketenc, '')) = '0x17' AND s.duser = e.duser AND s.dms BETWEEN e.dms - 60000 AND e.dms + 60000) >= 4"
+    ]
+  },
+  {
+    "id": "b1000001-0012-4000-8000-000000000012",
+    "title": "B12 NTDS or SAM offline credential database dump",
+    "status": "test",
+    "description": "Detects ntdsutil IFM export, reg save of SAM/SYSTEM/SECURITY hives, or vssadmin shadow copy of ntds.dit.",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'start' AND ((e.dcmd LIKE '%ntdsutil%' AND e.dcmd LIKE '%ifm%') OR (e.dcmd LIKE '%reg%' AND e.dcmd LIKE '%save%' AND (e.dcmd LIKE '%hklm\\sam%' OR e.dcmd LIKE '%hklm\\system%' OR e.dcmd LIKE '%hklm\\security%')) OR e.dcmd LIKE '%ntds.dit%')"
+    ]
+  },
+  {
+    "id": "b1000001-0013-4000-8000-000000000013",
+    "title": "B13 Generalized non-Java staging/script outbound TLS to self-signed IP-CN endpoint",
+    "status": "test",
+    "description": "Detects outbound TCP 443 connections from staging paths or script interpreters to servers presenting self-signed IP-CN X.509 certificates.",
+    "level": "high",
+    "tags": [
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon') AND e.dkind = 'connect' AND e.dprotocol = 'tcp' AND e.ddport = '443' AND COALESCE(e.dimg, '') != '/usr/bin/java' AND (e.dimg LIKE '/tmp/%' OR e.dimg LIKE '/dev/shm/%' OR e.dimg LIKE '%\\temp\\%' OR e.dimg LIKE '%\\users\\public\\%' OR e.dimg LIKE '%\\downloads\\%' OR e.dimg LIKE '%\\powershell.exe' OR e.dimg LIKE '%\\rundll32.exe' OR e.dimg LIKE '%\\mshta.exe' OR e.dimg LIKE '%/python%') AND e.ddstip IN (SELECT substr(x.dquery, 4) FROM logs AS x WHERE x.dsource = 'zeek_x509' AND x.dquery = x.dfile AND x.dquery LIKE 'cn=%.%.%.%' AND x.dquery NOT LIKE '%,%')"
+    ]
+  },
+  {
+    "id": "b1000001-0014-4000-8000-000000000014",
+    "title": "B14 High-asymmetry outbound exfiltration corroborated by archive or transfer tool",
+    "status": "test",
+    "description": "Detects large asymmetric outbound Zeek connections (>5MB sent, >=5x response bytes) within [-120s,+60s] of archive/transfer tool execution.",
+    "level": "high",
+    "tags": [
+      "attack.ta0010"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'zeek_conn' AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > 5000000 AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > CAST(COALESCE(e.drespbytes, '0') AS INTEGER) * 5 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon', 'bash_history') AND (p.dcmd LIKE '%tar %' OR p.dcmd LIKE '%7z %' OR p.dcmd LIKE '%compress-archive%' OR p.dcmd LIKE '%scp %' OR p.dcmd LIKE '%rclone %' OR (p.dcmd LIKE '%curl %' AND (p.dcmd LIKE '% -T %' OR p.dcmd LIKE '% -F %' OR p.dcmd LIKE '%--upload-file%'))) AND p.dms BETWEEN e.dms - 120000 AND e.dms + 60000)"
+    ]
+  },
+  {
+    "id": "b1000001-0015-4000-8000-000000000015",
+    "title": "B15 Shadow copy deletion or Linux anti-forensics history wipe",
+    "status": "test",
+    "description": "Detects vssadmin/wbadmin backup deletion or explicit bash_history wiping commands.",
+    "level": "high",
+    "tags": [
+      "attack.ta0040",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'sysmon', 'bash_history') AND ((e.dcmd LIKE '%vssadmin%' AND e.dcmd LIKE '%delete%' AND e.dcmd LIKE '%shadows%') OR (e.dcmd LIKE '%wbadmin%' AND e.dcmd LIKE '%delete%' AND e.dcmd LIKE '%catalog%') OR (e.dcmd LIKE '%bcdedit%' AND e.dcmd LIKE '%recoveryenabled no%') OR e.dcmd LIKE '%history -c%' OR e.dcmd LIKE '%unset histfile%' OR (e.dcmd LIKE '%rm %' AND e.dcmd LIKE '%.bash_history%'))"
+    ]
+  },
+  {
+    "id": "b1000001-0016-4000-8000-000000000016",
+    "title": "B16 Linux covert persistence modification",
+    "status": "test",
+    "description": "Detects writes or commands targeting cron, systemd service units, authorized_keys, or ld.so.preload.",
+    "level": "high",
+    "tags": [
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'bash_history') AND (COALESCE(e.dfile, '') LIKE '/etc/cron%' OR COALESCE(e.dfile, '') LIKE '/var/spool/cron%' OR COALESCE(e.dfile, '') LIKE '/etc/systemd/system/%.service' OR COALESCE(e.dfile, '') LIKE '%/.ssh/authorized_keys' OR COALESCE(e.dfile, '') = '/etc/ld.so.preload' OR COALESCE(e.dcmd, '') LIKE '%/etc/systemd/system/%.service%' OR COALESCE(e.dcmd, '') LIKE '%/.ssh/authorized_keys%' OR COALESCE(e.dcmd, '') LIKE '%/etc/ld.so.preload%')"
+    ]
+  }
+]
