@@ -198,13 +198,16 @@ def discover_rulesets(rules_dir: Path | None = None) -> list[Path]:
         return []
 
     # 1. Prefer verified 0-FP generalizable final_rules.json (SigmaHQ + Zircolite),
-    #    then fallback to curated/sigma_high_precision.json.
+    #    merged with curated/sigma_high_precision.json when both exist.
+    merged: list[Path] = []
     for preferred in (
         root / "final_rules.json",
         root / "curated" / "sigma_high_precision.json",
     ):
         if preferred.is_file() and is_zircolite_ruleset_json(preferred):
-            return [preferred]
+            merged.append(preferred)
+    if merged:
+        return merged
 
     # 2. Otherwise discover valid non-unified Zircolite JSON rulesets
     json_rulesets: list[Path] = []
@@ -240,7 +243,7 @@ _ROUTED_RULESET_CACHE: dict[tuple[str, ...], dict[str, Path]] = {}
 
 
 def classify_sigma_rule_bucket(rule: dict[str, Any]) -> list[str]:
-    """Classify a compiled Zircolite JSON rule into log-type bucket(s) by logsource & channel."""
+    """Classify a compiled Zircolite JSON rule into 10 active log-type buckets by logsource & channel."""
     ls = rule.get("logsource") or {}
     product = str(ls.get("product") or "").strip().lower()
     category = str(ls.get("category") or "").strip().lower()
@@ -253,6 +256,8 @@ def classify_sigma_rule_bucket(rule: dict[str, Any]) -> list[str]:
     if product == "windows":
         return ["sysmon"]
     if product == "linux":
+        if service in ("auth", "sshd", "sudo", "syslog"):
+            return ["linux_auth"]
         return ["linux"]
     if category == "webserver":
         return ["web"]
@@ -263,12 +268,18 @@ def classify_sigma_rule_bucket(rule: dict[str, Any]) -> list[str]:
     if service == "http":
         return ["zeek_http"]
     if product == "zeek":
+        if service in ("ssl", "x509"):
+            return ["zeek_ssl_x509"]
+        if service == "smtp":
+            return ["zeek_smtp"]
+        if service in ("files", "pe"):
+            return ["zeek_files_pe"]
         return [f"zeek_{service or 'other'}"]
     return ["sysmon"]
 
 
 def split_rulesets_by_log_type(ruleset_paths: list[Path], out_dir: Path) -> dict[str, Path]:
-    """Split compiled Zircolite JSON rulesets once into per-log-type bucket files."""
+    """Split compiled Zircolite JSON rulesets once into deduplicated per-log-type bucket files."""
     cache_key = tuple(str(p.resolve()) for p in ruleset_paths) + (str(out_dir.resolve()),)
     with _ROUTED_CACHE_LOCK:
         cached = _ROUTED_RULESET_CACHE.get(cache_key)
@@ -276,6 +287,7 @@ def split_rulesets_by_log_type(ruleset_paths: list[Path], out_dir: Path) -> dict
             return dict(cached)
 
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    seen_keys: set[tuple[str, str]] = set()
     for rs in ruleset_paths:
         try:
             data = json.loads(rs.read_text(encoding="utf-8"))
@@ -286,7 +298,13 @@ def split_rulesets_by_log_type(ruleset_paths: list[Path], out_dir: Path) -> dict
         for rule in data:
             if not isinstance(rule, dict):
                 continue
+            r_id = str(rule.get("id") or rule.get("title") or "")
             for b in classify_sigma_rule_bucket(rule):
+                dedup_key = (b, r_id)
+                if r_id and dedup_key in seen_keys:
+                    continue
+                if r_id:
+                    seen_keys.add(dedup_key)
                 buckets[b].append(rule)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -728,6 +746,46 @@ class ZircoliteRunner:
                     count += 1
         return count
 
+    def _stage_syslog_bucket_jsonl(self, rel_files: list[str], out_path: Path) -> int:
+        """Stage syslog.log lines into ONE Sigma-compatible JSONL bucket for linux_auth rules."""
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        rfc5424_re = re.compile(r"<\d+>\d+ \S+ (\S+) (\S+) \S+ \S+ \S+ (.*)")
+        rfc3164_re = re.compile(r"^[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+(\S+)\s+([^\s:\[]+)(?:\[\d+\])?:\s*(.*)$")
+        count = 0
+        with out_path.open("w", encoding="utf-8") as out:
+            for rel_fp in rel_files:
+                abs_path = self.log_store.rel_to_abs[rel_fp]
+                lines = self.log_store._cached_lines(abs_path)
+                line_map = self.log_store.file_line_to_id[rel_fp]
+                parts = Path(rel_fp).parts
+                host_guess = parts[1] if len(parts) >= 3 and parts[0] == "data" else (parts[0] if parts else "")
+                for ln, pid in sorted(line_map.items()):
+                    if ln - 1 >= len(lines):
+                        continue
+                    raw = lines[ln - 1].rstrip("\r\n")
+                    if not raw.strip():
+                        continue
+                    host, app, msg = host_guess, "", raw
+                    m5 = rfc5424_re.fullmatch(raw)
+                    if m5:
+                        host, app, msg = m5.groups()
+                    else:
+                        m3 = rfc3164_re.match(raw)
+                        if m3:
+                            host, app, msg = m3.groups()
+                    rec = {
+                        "host": host or host_guess,
+                        "app": app,
+                        "message": msg,
+                        "raw": raw[:600],
+                        "physical_record_id": pid,
+                        "__source_filepath__": rel_fp,
+                        "__source_linenumber__": ln,
+                    }
+                    out.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    count += 1
+        return count
+
     def _stage_zeek_bucket_jsonl(self, rel_files: list[str], out_path: Path, *, is_http: bool = False) -> int:
         """Merge Zeek dns.json or http.json into ONE Sigma-compatible JSONL bucket."""
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -918,8 +976,12 @@ class ZircoliteRunner:
                     ecar_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "ecar.json"]
                     bash_files = [i.filepath for i in self.log_store.files if i.suffix == ".bash_history"]
                     web_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "web_access.log"]
+                    syslog_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "syslog.log"]
                     dns_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "dns.json"]
                     http_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "http.json"]
+                    ssl_x509_files = [i.filepath for i in self.log_store.files if i.abs_path.name in ("ssl.json", "x509.json")]
+                    smtp_files = [i.filepath for i in self.log_store.files if i.abs_path.name == "smtp.json"]
+                    files_pe_files = [i.filepath for i in self.log_store.files if i.abs_path.name in ("files.json", "pe.json")]
 
                     jobs: list[tuple[str, Path, Path, list[str]]] = []
                     if sysmon_xmls and "sysmon" in bucket_rules:
@@ -938,6 +1000,10 @@ class ZircoliteRunner:
                             jobs.append(("ecar_win", pw, bucket_rules["sysmon"], ecar_files))
                         if lc > 0 and "linux" in bucket_rules:
                             jobs.append(("ecar_linux", pl, bucket_rules["linux"], ecar_files + bash_files))
+                    if syslog_files and "linux_auth" in bucket_rules:
+                        p = stage_dir / "bucket_linux_auth.jsonl"
+                        if self._stage_syslog_bucket_jsonl(syslog_files, p) > 0:
+                            jobs.append(("linux_auth", p, bucket_rules["linux_auth"], syslog_files))
                     if web_files and "web" in bucket_rules:
                         p = stage_dir / "bucket_web.jsonl"
                         if self._stage_web_bucket_jsonl(web_files, p) > 0:
@@ -950,6 +1016,18 @@ class ZircoliteRunner:
                         p = stage_dir / "bucket_zeek_http.jsonl"
                         if self._stage_zeek_bucket_jsonl(http_files, p, is_http=True) > 0:
                             jobs.append(("zeek_http", p, bucket_rules["zeek_http"], http_files))
+                    if ssl_x509_files and "zeek_ssl_x509" in bucket_rules:
+                        p = stage_dir / "bucket_zeek_ssl_x509.jsonl"
+                        if self._stage_zeek_bucket_jsonl(ssl_x509_files, p, is_http=False) > 0:
+                            jobs.append(("zeek_ssl_x509", p, bucket_rules["zeek_ssl_x509"], ssl_x509_files))
+                    if smtp_files and "zeek_smtp" in bucket_rules:
+                        p = stage_dir / "bucket_zeek_smtp.jsonl"
+                        if self._stage_zeek_bucket_jsonl(smtp_files, p, is_http=False) > 0:
+                            jobs.append(("zeek_smtp", p, bucket_rules["zeek_smtp"], smtp_files))
+                    if files_pe_files and "zeek_files_pe" in bucket_rules:
+                        p = stage_dir / "bucket_zeek_files_pe.jsonl"
+                        if self._stage_zeek_bucket_jsonl(files_pe_files, p, is_http=False) > 0:
+                            jobs.append(("zeek_files_pe", p, bucket_rules["zeek_files_pe"], files_pe_files))
 
                     def _run_bucket_job(b_name: str, ev_path: Path, r_path: Path, src_files: list[str]) -> tuple[str, Path, int, str, list[str]]:
                         out_j = run_dir / f"detected_{b_name}.json"

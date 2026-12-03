@@ -52,6 +52,12 @@ from submission_agent.incremental_predictor import (
     atomic_submit_prediction,
     build_and_validate_prediction,
 )
+from submission_agent.judgment_helpers import (
+    audit_ta_evidence_consistency,
+    compute_chain_gap_hints,
+    compute_evidence_risk_diagnostics,
+    has_unexplained_stage0_leads,
+)
 from submission_agent.llm_client import BudgetExceededError, CompetitionLLMClient
 from submission_agent.local_tools import (
     LocalToolExecutor,
@@ -95,6 +101,7 @@ class HuntState(TypedDict, total=False):
     pending_tool_calls: list[dict[str, Any]]
     triage_brief: dict[str, Any]
     skip_investigation: bool
+    gap_hint_injected: bool
     critic_triggered: bool
     critic_reason: str
     pending_critic_ops: list[dict[str, Any]]
@@ -208,6 +215,8 @@ class LangGraphThreatHunter:
         self.fixed_tools = get_fixed_tool_schemas()
         self.investigator_tools = get_chain_investigator_tool_schemas()
         self._last_isolation_report: dict[str, Any] = {}
+        self._last_risk_diagnostics: dict[str, Any] = {}
+        self._last_ta_warnings: list[dict[str, Any]] = []
         self._tier1_ev_ids: list[str] = []
         self._tier1_tas: list[str] = []
         self._tier1_ta_map: dict[str, list[str]] = {}
@@ -614,6 +623,7 @@ class LangGraphThreatHunter:
             "pending_tool_calls": [],
             "triage_brief": {},
             "skip_investigation": False,
+            "gap_hint_injected": False,
             "critic_triggered": False,
             "tactic_triggered": False,
             "pending_tactic_ops": [],
@@ -630,7 +640,8 @@ class LangGraphThreatHunter:
     def node_triage_scout(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 1: Triage Scout (glm-5.3-flash, low, <= 2 turns, 3 tools)."""
         assert self.executor is not None
-        msgs = build_triage_scout_messages(self.stage0_profile)
+        has_unexplained, unexplained_list = has_unexplained_stage0_leads(self.stage0_profile, self._tier1_ev_ids)
+        msgs = build_triage_scout_messages(self.stage0_profile, unexplained_leads=unexplained_list)
         triage_tools = get_triage_scout_tool_schemas()
         allowed_triage = {t["function"]["name"] for t in triage_tools}
         brief: dict[str, Any] = {}
@@ -707,6 +718,7 @@ class LangGraphThreatHunter:
             and brief.get("tier1_clean_only") is True
             and anchors
             and all(a in tier1_set for a in anchors)
+            and not has_unexplained
         )
         return {"triage_brief": brief, "skip_investigation": skip_inv}
 
@@ -721,11 +733,21 @@ class LangGraphThreatHunter:
         max_turns = int(state.get("max_turns") or self.max_turns)
         active_skill = str(state.get("active_skill") or "host_hunting")
 
+        gap_hints = compute_chain_gap_hints(self.db_path, self.evidence_store)
+        gap_injected = bool(state.get("gap_hint_injected"))
+
         if not msgs:
             triage_brief = dict(state.get("triage_brief") or {})
             msgs = [
                 {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": build_chain_investigator_initial_message(self.stage0_profile, triage_brief)},
+                {
+                    "role": "user",
+                    "content": build_chain_investigator_initial_message(
+                        self.stage0_profile,
+                        triage_brief,
+                        chain_gap_hints=gap_hints,
+                    ),
+                },
             ]
         else:
             msgs, epoch, did_reset = maybe_reset_epoch(
@@ -737,6 +759,17 @@ class LangGraphThreatHunter:
             )
             if did_reset:
                 print(f"[ctx-lg] scenario={self.scenario_id} deterministic Epoch->{epoch} reset", file=sys.stderr)
+            if turn_idx >= 2 and gap_hints and not gap_injected and turn_idx < max_turns - 1:
+                gap_injected = True
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "CHAIN GAP CHECK: "
+                            + json.dumps(gap_hints[:3], ensure_ascii=False, separators=(",", ":"))
+                        ),
+                    }
+                )
             # Last-turn soft convergence nudge (appended ONLY, never mutates prior messages!)
             if turn_idx == max_turns - 1:
                 msgs.append(
@@ -749,7 +782,7 @@ class LangGraphThreatHunter:
                     }
                 )
 
-        return {"messages": msgs, "epoch": epoch}
+        return {"messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected}
 
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 2: Chain Investigator (glm-5.3-flash, eff=low, max_tokens=4096)."""
@@ -926,6 +959,12 @@ class LangGraphThreatHunter:
         for comp in iso_rep.get("components", []):
             comp["ev_ids"] = [self.evidence_store.resolve_did_to_ev_id(d) or d for d in comp.get("dids", [])]
         self._last_isolation_report = iso_rep
+        self._last_risk_diagnostics = compute_evidence_risk_diagnostics(
+            self.db_path,
+            self.evidence_store,
+            iso_rep,
+            self._tier1_ev_ids,
+        )
 
         is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
         confirmed_evs = [e["ev_id"] for e in confirmed]
@@ -934,7 +973,8 @@ class LangGraphThreatHunter:
             for k, v in sorted(self.evidence_store.get_ta_claims().items())
         }
         drifted_from_tier1 = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (current_ta_map != self._tier1_ta_map)
-        if is_blind or (confirmed and drifted_from_tier1):
+        high_risk = bool(self._last_risk_diagnostics.get("has_high_risk_non_tier1"))
+        if is_blind or (confirmed and (drifted_from_tier1 or high_risk)):
             reason = "blind_scenario_adjudication" if is_blind else "precision_and_ta_adjudication"
             return {"critic_triggered": True, "critic_reason": reason}
         return {"critic_triggered": False, "critic_reason": "tier1_baseline_intact" if confirmed else "no_confirmed_and_not_blind"}
@@ -955,6 +995,7 @@ class LangGraphThreatHunter:
                 sources_profile=self.sources_count,
                 dossier=self.stage0_profile.get("soc_hunting_dossier") or {},
                 tier1_ev_ids=self._tier1_ev_ids,
+                risk_diagnostics=self._last_risk_diagnostics,
             )
             adj_tools = get_adjudicator_tool_schemas()
             allowed_adj = {t["function"]["name"] for t in adj_tools}
@@ -1061,8 +1102,9 @@ class LangGraphThreatHunter:
             k: list(v.get("top_ev_ids") or [])[:3]
             for k, v in sorted(self.evidence_store.get_ta_claims().items())
         }
+        self._last_ta_warnings = audit_ta_evidence_consistency(self.evidence_store, self.db_path)
         drifted = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (current_ta_map != self._tier1_ta_map)
-        if is_blind or drifted or not current_ta_map:
+        if is_blind or drifted or not current_ta_map or bool(self._last_ta_warnings):
             return {"tactic_triggered": True}
         return {"tactic_triggered": False}
 
@@ -1078,6 +1120,7 @@ class LangGraphThreatHunter:
                 scenario_id=self.scenario_id,
                 evidence_store=self.evidence_store,
                 tier1_tas=self._tier1_tas,
+                ta_consistency_warnings=self._last_ta_warnings,
             )
             ta_tools = get_tactic_mapper_tool_schemas()
             allowed_ta = {t["function"]["name"] for t in ta_tools}
