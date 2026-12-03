@@ -146,6 +146,7 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
             dgrantedaccess=fields.get("GrantedAccess"),
             dsigned=fields.get("Signed"),
             dsignature=fields.get("Signature"),
+            ddetails=fields.get("Details"),
         )
     elif source == "security" and channel == "Security":
         row.update(
@@ -225,6 +226,7 @@ def _parse_ecar_event(event: dict[str, Any]) -> dict[str, Any]:
         "dsport": props.get("src_port"),
         "ddport": props.get("dst_port"),
         "dprotocol": props.get("protocol"),
+        "ddetails": props.get("value") or props.get("data"),
     }
 
 

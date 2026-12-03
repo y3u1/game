@@ -214,5 +214,166 @@
     "rule": [
       "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'bash_history') AND (COALESCE(e.dfile, '') LIKE '/etc/cron%' OR COALESCE(e.dfile, '') LIKE '/var/spool/cron%' OR COALESCE(e.dfile, '') LIKE '/etc/systemd/system/%.service' OR COALESCE(e.dfile, '') LIKE '%/.ssh/authorized_keys' OR COALESCE(e.dfile, '') = '/etc/ld.so.preload' OR COALESCE(e.dcmd, '') LIKE '%/etc/systemd/system/%.service%' OR COALESCE(e.dcmd, '') LIKE '%/.ssh/authorized_keys%' OR COALESCE(e.dcmd, '') LIKE '%/etc/ld.so.preload%')"
     ]
+  },
+  {
+    "id": "b1000001-0017-4000-8000-000000000017",
+    "title": "B17 (G01) Windows remote logon followed by remote execution or writable-path persistence",
+    "status": "test",
+    "description": "Remote authentication followed by remote execution or writable-path persistence on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "WITH a AS MATERIALIZED (SELECT * FROM logs WHERE dsource='security' AND ((deid='4624' AND dlogontype IN ('3','10')) OR deid='4648') AND duser<>'' AND duser NOT LIKE '%$' AND dsrcip NOT IN ('','-','::','::1','0.0.0.0') AND dsrcip NOT LIKE '127.%' AND dsrcip NOT LIKE '::ffff:127.%' AND (dhost,dsrcip) NOT IN (SELECT h.dhost,h.dsrcip FROM logs h WHERE h.dkind='connect' AND h.dhost<>'' AND h.dsrcip<>'')), b AS MATERIALIZED (SELECT * FROM logs WHERE ((dkind='start' AND (dparent='wmiprvse.exe' OR dparent LIKE '%\\wmiprvse.exe' OR dparent LIKE '%/wmiprvse.exe' OR dparent='wsmprovhost.exe' OR dparent LIKE '%\\wsmprovhost.exe' OR dparent LIKE '%/wsmprovhost.exe') AND ((dimg='sh' OR dimg LIKE '%\\sh' OR dimg LIKE '%/sh' OR dimg='bash' OR dimg LIKE '%\\bash' OR dimg LIKE '%/bash' OR dimg='dash' OR dimg LIKE '%\\dash' OR dimg LIKE '%/dash' OR dimg='zsh' OR dimg LIKE '%\\zsh' OR dimg LIKE '%/zsh' OR dimg='cmd.exe' OR dimg LIKE '%\\cmd.exe' OR dimg LIKE '%/cmd.exe' OR dimg='powershell.exe' OR dimg LIKE '%\\powershell.exe' OR dimg LIKE '%/powershell.exe' OR dimg='pwsh.exe' OR dimg LIKE '%\\pwsh.exe' OR dimg LIKE '%/pwsh.exe' OR dimg='wscript.exe' OR dimg LIKE '%\\wscript.exe' OR dimg LIKE '%/wscript.exe' OR dimg='cscript.exe' OR dimg LIKE '%\\cscript.exe' OR dimg LIKE '%/cscript.exe' OR dimg='python.exe' OR dimg LIKE '%\\python.exe' OR dimg LIKE '%/python.exe' OR dimg='python' OR dimg LIKE '%\\python' OR dimg LIKE '%/python' OR dimg='python3' OR dimg LIKE '%\\python3' OR dimg LIKE '%/python3' OR dimg='perl' OR dimg LIKE '%\\perl' OR dimg LIKE '%/perl' OR dimg='ruby' OR dimg LIKE '%\\ruby' OR dimg LIKE '%/ruby') OR (dimg LIKE '%\\appdata\\%' OR dimg LIKE '%\\users\\public\\%' OR dimg LIKE '%\\downloads\\%' OR dimg LIKE '%\\programdata\\%' OR dimg LIKE '%\\temp\\%' OR dimg LIKE '%\\%temp%\\%' OR dimg LIKE '%/tmp/%' OR dimg LIKE '%/dev/shm/%'))) OR (dkind IN ('service_install','sched_task') AND ((dimg LIKE '%\\appdata\\%' OR dimg LIKE '%\\users\\public\\%' OR dimg LIKE '%\\downloads\\%' OR dimg LIKE '%\\programdata\\%' OR dimg LIKE '%\\temp\\%' OR dimg LIKE '%\\%temp%\\%' OR dimg LIKE '%/tmp/%' OR dimg LIKE '%/dev/shm/%') OR (dcmd LIKE '%\\appdata\\%' OR dcmd LIKE '%\\users\\public\\%' OR dcmd LIKE '%\\downloads\\%' OR dcmd LIKE '%\\programdata\\%' OR dcmd LIKE '%\\temp\\%' OR dcmd LIKE '%\\%temp%\\%' OR dcmd LIKE '%/tmp/%' OR dcmd LIKE '%/dev/shm/%'))))), hits AS (SELECT a.did FROM a WHERE EXISTS (SELECT 1 FROM b WHERE a.dhost=b.dhost AND b.dms BETWEEN a.dms AND a.dms+60000) UNION SELECT b.did FROM b WHERE EXISTS (SELECT 1 FROM a WHERE a.dhost=b.dhost AND b.dms BETWEEN a.dms AND a.dms+60000)) SELECT e.* FROM logs AS e WHERE e.did IN (SELECT did FROM hits)"
+    ]
+  },
+  {
+    "id": "b1000001-0018-4000-8000-000000000018",
+    "title": "B18 (G02) Linux accepted remote SSH followed by suspicious execution",
+    "status": "test",
+    "description": "Accepted remote SSH followed by high-risk execution on the receiving host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0008",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "WITH a AS MATERIALIZED (SELECT * FROM logs WHERE dsource='syslog' AND dkind='login' AND dcmd LIKE 'accepted %' AND dsrcip NOT IN ('','-','::','::1','0.0.0.0') AND dsrcip NOT LIKE '127.%' AND dsrcip NOT LIKE '::ffff:127.%' AND (dhost,dsrcip) NOT IN (SELECT h.dhost,h.dsrcip FROM logs h WHERE h.dkind='connect' AND h.dhost<>'' AND h.dsrcip<>'')), b AS MATERIALIZED (SELECT * FROM logs WHERE ((dkind='start' AND (dimg LIKE '/tmp/%' OR dimg LIKE '/var/tmp/%' OR dimg LIKE '/dev/shm/%')) OR (dkind IN ('start','sudo','bash') AND ((dcmd LIKE '%/dev/tcp/%' OR dcmd LIKE '%/dev/udp/%') OR (dkind='sudo' AND (dcmd LIKE '%\\appdata\\%' OR dcmd LIKE '%\\users\\public\\%' OR dcmd LIKE '%\\downloads\\%' OR dcmd LIKE '%\\programdata\\%' OR dcmd LIKE '%\\temp\\%' OR dcmd LIKE '%\\%temp%\\%' OR dcmd LIKE '%/tmp/%' OR dcmd LIKE '%/dev/shm/%')))))), hits AS (SELECT a.did FROM a WHERE EXISTS (SELECT 1 FROM b WHERE a.dhost=b.dhost AND b.dms BETWEEN a.dms AND a.dms+60000) UNION SELECT b.did FROM b WHERE EXISTS (SELECT 1 FROM a WHERE a.dhost=b.dhost AND b.dms BETWEEN a.dms AND a.dms+60000)) SELECT e.* FROM logs AS e WHERE e.did IN (SELECT did FROM hits)"
+    ]
+  },
+  {
+    "id": "b1000001-0019-4000-8000-000000000019",
+    "title": "B19 (G04) Kerberoasting RC4 burst across arbitrary non-machine SPNs",
+    "status": "test",
+    "description": "RC4 service ticket issued to a user for a non-machine service.",
+    "level": "high",
+    "tags": [
+      "attack.ta0006"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource='security' AND e.deid='4769' AND e.dticketenc='0x17' AND e.dservice<>'' AND e.dservice NOT LIKE '%$' AND e.dservice<>'krbtgt' AND e.duser<>'' AND e.duser NOT LIKE '%$' AND e.dsrcip<>'' AND (SELECT count(DISTINCT b.dservice) FROM logs b WHERE b.dsource='security' AND b.dkind='kerberos_tgs' AND b.duser=e.duser AND b.dsrcip=e.dsrcip AND b.dticketenc='0x17' AND b.dservice<>'' AND b.dservice NOT LIKE '%$' AND b.dservice<>'krbtgt' AND b.dms BETWEEN e.dms-30000 AND e.dms+30000)>=5"
+    ]
+  },
+  {
+    "id": "b1000001-0020-4000-8000-000000000020",
+    "title": "B20 (G06) Web server child shell or downloader corroborated by HTTP or Zeek HTTP",
+    "status": "test",
+    "description": "Web-server child shell or downloader corroborated by an anomalous HTTP request.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "WITH a AS MATERIALIZED (SELECT * FROM logs WHERE dkind='start' AND (dparent='nginx' OR dparent LIKE '%\\nginx' OR dparent LIKE '%/nginx' OR dparent='apache2' OR dparent LIKE '%\\apache2' OR dparent LIKE '%/apache2' OR dparent='httpd' OR dparent LIKE '%\\httpd' OR dparent LIKE '%/httpd' OR dparent='tomcat' OR dparent LIKE '%\\tomcat' OR dparent LIKE '%/tomcat' OR dparent='w3wp.exe' OR dparent LIKE '%\\w3wp.exe' OR dparent LIKE '%/w3wp.exe' OR dparent='php-fpm' OR dparent LIKE '%\\php-fpm' OR dparent LIKE '%/php-fpm' OR dparent='java' OR dparent LIKE '%\\java' OR dparent LIKE '%/java' OR dparent='java.exe' OR dparent LIKE '%\\java.exe' OR dparent LIKE '%/java.exe' OR dparent='node' OR dparent LIKE '%\\node' OR dparent LIKE '%/node' OR dparent='node.exe' OR dparent LIKE '%\\node.exe' OR dparent LIKE '%/node.exe') AND ((dimg='sh' OR dimg LIKE '%\\sh' OR dimg LIKE '%/sh' OR dimg='bash' OR dimg LIKE '%\\bash' OR dimg LIKE '%/bash' OR dimg='dash' OR dimg LIKE '%\\dash' OR dimg LIKE '%/dash' OR dimg='zsh' OR dimg LIKE '%\\zsh' OR dimg LIKE '%/zsh' OR dimg='cmd.exe' OR dimg LIKE '%\\cmd.exe' OR dimg LIKE '%/cmd.exe' OR dimg='powershell.exe' OR dimg LIKE '%\\powershell.exe' OR dimg LIKE '%/powershell.exe' OR dimg='pwsh.exe' OR dimg LIKE '%\\pwsh.exe' OR dimg LIKE '%/pwsh.exe' OR dimg='wscript.exe' OR dimg LIKE '%\\wscript.exe' OR dimg LIKE '%/wscript.exe' OR dimg='cscript.exe' OR dimg LIKE '%\\cscript.exe' OR dimg LIKE '%/cscript.exe' OR dimg='python.exe' OR dimg LIKE '%\\python.exe' OR dimg LIKE '%/python.exe' OR dimg='python' OR dimg LIKE '%\\python' OR dimg LIKE '%/python' OR dimg='python3' OR dimg LIKE '%\\python3' OR dimg LIKE '%/python3' OR dimg='perl' OR dimg LIKE '%\\perl' OR dimg LIKE '%/perl' OR dimg='ruby' OR dimg LIKE '%\\ruby' OR dimg LIKE '%/ruby' OR dimg='curl' OR dimg LIKE '%\\curl' OR dimg LIKE '%/curl' OR dimg='curl.exe' OR dimg LIKE '%\\curl.exe' OR dimg LIKE '%/curl.exe' OR dimg='wget' OR dimg LIKE '%\\wget' OR dimg LIKE '%/wget' OR dimg='wget.exe' OR dimg LIKE '%\\wget.exe' OR dimg LIKE '%/wget.exe') OR dimg GLOB '*/python[0-9]*')), b AS MATERIALIZED (SELECT * FROM logs WHERE dsource IN ('web','zeek_http') AND ((dmethod='post' AND (duri LIKE '%.php%' OR duri LIKE '%.jsp%' OR duri LIKE '%.jspx%' OR duri LIKE '%.asp%' OR duri LIKE '%.aspx%' OR duri LIKE '%.ashx%')) OR (duri LIKE '%../%' OR duri LIKE '%..%2f%' OR duri LIKE '%%2e%2e%' OR duri LIKE '%jndi:%' OR duri LIKE '%union%select%' OR duri LIKE '%/etc/passwd%' OR duri LIKE '%cmd=%'))), hits AS (SELECT a.did FROM a WHERE EXISTS (SELECT 1 FROM b WHERE (a.dhost=b.dhost OR (b.dsource='zeek_http' AND EXISTS (SELECT 1 FROM logs h WHERE h.dkind='connect' AND h.dhost=a.dhost AND h.dsrcip=b.ddstip AND h.dms BETWEEN b.dms-300000 AND b.dms+300000))) AND b.dms BETWEEN a.dms-30000 AND a.dms+10000) UNION SELECT b.did FROM b WHERE EXISTS (SELECT 1 FROM a WHERE (a.dhost=b.dhost OR (b.dsource='zeek_http' AND EXISTS (SELECT 1 FROM logs h WHERE h.dkind='connect' AND h.dhost=a.dhost AND h.dsrcip=b.ddstip AND h.dms BETWEEN b.dms-300000 AND b.dms+300000))) AND b.dms BETWEEN a.dms-30000 AND a.dms+10000)) SELECT e.* FROM logs AS e WHERE e.did IN (SELECT did FROM hits)"
+    ]
+  },
+  {
+    "id": "b1000001-0021-4000-8000-000000000021",
+    "title": "B21 (G07) Webshell script write followed by HTTP access or execution",
+    "status": "test",
+    "description": "Web-server script write followed by access to the same script or execution.",
+    "level": "high",
+    "tags": [
+      "attack.ta0003",
+      "attack.ta0002"
+    ],
+    "rule": [
+      "WITH a AS MATERIALIZED (SELECT * FROM logs WHERE dkind='write' AND (dimg='nginx' OR dimg LIKE '%\\nginx' OR dimg LIKE '%/nginx' OR dimg='apache2' OR dimg LIKE '%\\apache2' OR dimg LIKE '%/apache2' OR dimg='httpd' OR dimg LIKE '%\\httpd' OR dimg LIKE '%/httpd' OR dimg='tomcat' OR dimg LIKE '%\\tomcat' OR dimg LIKE '%/tomcat' OR dimg='w3wp.exe' OR dimg LIKE '%\\w3wp.exe' OR dimg LIKE '%/w3wp.exe' OR dimg='php-fpm' OR dimg LIKE '%\\php-fpm' OR dimg LIKE '%/php-fpm' OR dimg='java' OR dimg LIKE '%\\java' OR dimg LIKE '%/java' OR dimg='java.exe' OR dimg LIKE '%\\java.exe' OR dimg LIKE '%/java.exe' OR dimg='node' OR dimg LIKE '%\\node' OR dimg LIKE '%/node' OR dimg='node.exe' OR dimg LIKE '%\\node.exe' OR dimg LIKE '%/node.exe') AND (dfile LIKE '%.php' OR dfile LIKE '%.jsp' OR dfile LIKE '%.jspx' OR dfile LIKE '%.asp' OR dfile LIKE '%.aspx' OR dfile LIKE '%.ashx')), b AS MATERIALIZED (SELECT * FROM logs WHERE (dsource IN ('web','zeek_http') OR dkind='start')), hits AS (SELECT a.did FROM a WHERE EXISTS (SELECT 1 FROM b WHERE b.dms BETWEEN a.dms AND a.dms+300000 AND (a.dhost=b.dhost OR (b.dsource='zeek_http' AND EXISTS (SELECT 1 FROM logs h WHERE h.dkind='connect' AND h.dhost=a.dhost AND h.dsrcip=b.ddstip AND h.dms BETWEEN b.dms-300000 AND b.dms+300000))) AND ((b.duri IS NOT NULL AND instr(b.duri,'/')=1 AND substr(b.duri,1,2)<>'//' AND length(substr(b.duri,1,instr(b.duri||'?','?')-1))>1 AND replace(a.dfile,'\\','/') LIKE '%' || rtrim(substr(b.duri,1,instr(b.duri||'?','?')-1),'/')) OR (b.dkind='start' AND (b.dimg=a.dfile OR instr(b.dcmd,a.dfile)>0)))) UNION SELECT b.did FROM b WHERE EXISTS (SELECT 1 FROM a WHERE b.dms BETWEEN a.dms AND a.dms+300000 AND (a.dhost=b.dhost OR (b.dsource='zeek_http' AND EXISTS (SELECT 1 FROM logs h WHERE h.dkind='connect' AND h.dhost=a.dhost AND h.dsrcip=b.ddstip AND h.dms BETWEEN b.dms-300000 AND b.dms+300000))) AND ((b.duri IS NOT NULL AND instr(b.duri,'/')=1 AND substr(b.duri,1,2)<>'//' AND length(substr(b.duri,1,instr(b.duri||'?','?')-1))>1 AND replace(a.dfile,'\\','/') LIKE '%' || rtrim(substr(b.duri,1,instr(b.duri||'?','?')-1),'/')) OR (b.dkind='start' AND (b.dimg=a.dfile OR instr(b.dcmd,a.dfile)>0))))) SELECT e.* FROM logs AS e WHERE e.did IN (SELECT did FROM hits)"
+    ]
+  },
+  {
+    "id": "b1000001-0022-4000-8000-000000000022",
+    "title": "B22 (G10) Asymmetric external upload corroborated by same-process archive access",
+    "status": "test",
+    "description": "External asymmetric upload with five-tuple corroboration and archive access by the same host process before transfer.",
+    "level": "high",
+    "tags": [
+      "attack.ta0010"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource='zeek_conn' AND (e.ddstip NOT IN ('','-','::','::1','0.0.0.0') AND e.ddstip NOT LIKE '10.%' AND e.ddstip NOT LIKE '127.%' AND e.ddstip NOT LIKE '192.168.%' AND e.ddstip NOT LIKE '169.254.%' AND e.ddstip NOT LIKE '172.16.%' AND e.ddstip NOT LIKE '172.17.%' AND e.ddstip NOT LIKE '172.18.%' AND e.ddstip NOT LIKE '172.19.%' AND e.ddstip NOT LIKE '172.2_.%' AND e.ddstip NOT LIKE '172.30.%' AND e.ddstip NOT LIKE '172.31.%' AND e.ddstip NOT LIKE 'fe80:%' AND e.ddstip NOT LIKE 'fc%' AND e.ddstip NOT LIKE 'fd%') AND cast(e.dorigbytes AS INTEGER)>=500000 AND cast(e.dorigbytes AS INTEGER)>=5*cast(e.drespbytes AS INTEGER) AND EXISTS (SELECT 1 FROM logs h WHERE h.dkind='connect' AND h.dimg<>'' AND e.dsrcip=h.dsrcip AND e.dsport=h.dsport AND e.ddstip=h.ddstip AND e.ddport=h.ddport AND e.dprotocol=h.dprotocol AND h.dms BETWEEN e.dms-5000 AND e.dms+5000 AND EXISTS (SELECT 1 FROM logs f WHERE f.dhost=h.dhost AND f.dpid=h.dpid AND f.dimg=h.dimg AND f.dkind IN ('read','write') AND f.dms BETWEEN h.dms-120000 AND h.dms AND (f.dfile LIKE '%.zip' OR f.dfile LIKE '%.7z' OR f.dfile LIKE '%.rar' OR f.dfile LIKE '%.tar.gz' OR f.dfile LIKE '%.tgz' OR f.dfile LIKE '%.cab')))"
+    ]
+  },
+  {
+    "id": "b1000001-0023-4000-8000-000000000023",
+    "title": "B23 (G11) DLL written to writable staging path then loaded",
+    "status": "test",
+    "description": "DLL written to a writable directory then loaded on the same host.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "WITH a AS MATERIALIZED (SELECT * FROM logs WHERE dkind='write' AND dfile LIKE '%.dll' AND (dfile LIKE '%\\appdata\\%' OR dfile LIKE '%\\users\\public\\%' OR dfile LIKE '%\\downloads\\%' OR dfile LIKE '%\\programdata\\%' OR dfile LIKE '%\\temp\\%' OR dfile LIKE '%\\%temp%\\%' OR dfile LIKE '%/tmp/%' OR dfile LIKE '%/dev/shm/%')), b AS MATERIALIZED (SELECT * FROM logs WHERE dkind='load' AND dfile LIKE '%.dll' AND (dfile LIKE '%\\appdata\\%' OR dfile LIKE '%\\users\\public\\%' OR dfile LIKE '%\\downloads\\%' OR dfile LIKE '%\\programdata\\%' OR dfile LIKE '%\\temp\\%' OR dfile LIKE '%\\%temp%\\%' OR dfile LIKE '%/tmp/%' OR dfile LIKE '%/dev/shm/%')), hits AS (SELECT a.did FROM a WHERE EXISTS (SELECT 1 FROM b WHERE a.dhost=b.dhost AND a.dfile=b.dfile AND b.dms BETWEEN a.dms AND a.dms+300000) UNION SELECT b.did FROM b WHERE EXISTS (SELECT 1 FROM a WHERE a.dhost=b.dhost AND a.dfile=b.dfile AND b.dms BETWEEN a.dms AND a.dms+300000)) SELECT e.* FROM logs AS e WHERE e.did IN (SELECT did FROM hits)"
+    ]
+  },
+  {
+    "id": "b1000001-0024-4000-8000-000000000024",
+    "title": "B24 (G12) Audit policy disable or Defender exclusion tampering",
+    "status": "test",
+    "description": "Incremental anti-forensics: auditpol disable, Add/Set-MpPreference exclusion, or regset Defender exclusions.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dkind IN ('start','bash','sudo') AND (e.dcmd LIKE '%auditpol%/set%/success:disable%' OR e.dcmd LIKE '%auditpol%/set%/failure:disable%' OR e.dcmd LIKE '%add-mppreference%exclusion%' OR e.dcmd LIKE '%set-mppreference%exclusion%')) OR (e.dkind='regset' AND e.dfile LIKE '%\\windows defender\\exclusions\\%')"
+    ]
+  },
+  {
+    "id": "b1000001-0025-4000-8000-000000000025",
+    "title": "B25 (G13a) Windows Run or RunOnce registry persistence pointing to writable path",
+    "status": "test",
+    "description": "Detects Run/RunOnce registry modifications whose Details/value points to a writable staging path.",
+    "level": "high",
+    "tags": [
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dkind='regset' AND (e.dfile LIKE '%\\currentversion\\run\\%' OR e.dfile LIKE '%\\currentversion\\runonce\\%') AND (e.ddetails LIKE '%\\appdata\\%' OR e.ddetails LIKE '%\\users\\public\\%' OR e.ddetails LIKE '%\\downloads\\%' OR e.ddetails LIKE '%\\programdata\\%' OR e.ddetails LIKE '%\\temp\\%' OR e.ddetails LIKE '%\\%temp%\\%' OR e.ddetails LIKE '%/tmp/%' OR e.ddetails LIKE '%/dev/shm/%')"
+    ]
+  },
+  {
+    "id": "b1000001-0026-4000-8000-000000000026",
+    "title": "B26 (G13b) Scheduled task or service install referencing writable path",
+    "status": "test",
+    "description": "Detects scheduled tasks or service installations whose image or command line references a writable staging path.",
+    "level": "high",
+    "tags": [
+      "attack.ta0003"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dkind IN ('sched_task','service_install') AND ((e.dimg LIKE '%\\appdata\\%' OR e.dimg LIKE '%\\users\\public\\%' OR e.dimg LIKE '%\\downloads\\%' OR e.dimg LIKE '%\\programdata\\%' OR e.dimg LIKE '%\\temp\\%' OR e.dimg LIKE '%\\%temp%\\%' OR e.dimg LIKE '%/tmp/%' OR e.dimg LIKE '%/dev/shm/%') OR (e.dcmd LIKE '%\\appdata\\%' OR e.dcmd LIKE '%\\users\\public\\%' OR e.dcmd LIKE '%\\downloads\\%' OR e.dcmd LIKE '%\\programdata\\%' OR e.dcmd LIKE '%\\temp\\%' OR e.dcmd LIKE '%\\%temp%\\%' OR e.dcmd LIKE '%/tmp/%' OR e.dcmd LIKE '%/dev/shm/%'))"
+    ]
+  },
+  {
+    "id": "b1000001-0027-4000-8000-000000000027",
+    "title": "B27 (G14) Browser-delivered binary establishing Startup shortcut persistence",
+    "status": "test",
+    "description": "Host observations from a browser-written image launched by the same browser and subsequently seen writing a Startup shortcut. Bound the process lifetime by host, image, PID, event time and exit.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0003"
+    ],
+    "rule": [
+      "WITH launches AS MATERIALIZED (\n SELECT DISTINCT s.dhost AS host, s.dpid AS pid, s.dimg AS image, s.dms AS started\n FROM logs s\n WHERE s.dkind='start' AND s.dpid<>'' AND s.dhost<>'' AND s.dms IS NOT NULL\n   AND (s.dimg LIKE '%\\appdata\\%' OR s.dimg LIKE '%\\downloads\\%' OR s.dimg LIKE '%\\temp\\%' OR s.dimg LIKE '%\\users\\public\\%')\n   AND (s.dparent LIKE '%\\iexplore.exe' OR s.dparent LIKE '%\\msedge.exe' OR s.dparent LIKE '%\\chrome.exe' OR s.dparent LIKE '%\\firefox.exe' OR s.dparent LIKE '%\\brave.exe' OR s.dparent LIKE '%\\opera.exe')\n   AND EXISTS (SELECT 1 FROM logs w WHERE w.dkind='write' AND w.dhost=s.dhost AND w.dimg=s.dparent AND w.dfile=s.dimg AND w.dms BETWEEN s.dms-60000 AND s.dms)\n   AND EXISTS (SELECT 1 FROM logs p WHERE p.dkind='write' AND p.dhost=s.dhost AND p.dpid=s.dpid AND p.dimg=s.dimg AND p.dfile LIKE '%\\startup\\%.lnk' AND p.dms BETWEEN s.dms AND s.dms+1800000)\n), activity AS MATERIALIZED (\n SELECT DISTINCT h.did,h.dkind,h.dms,h.dsrcip,h.dsport,h.ddstip,h.ddport,h.dprotocol\n FROM launches a JOIN logs h ON h.dhost=a.host AND h.dpid=a.pid AND h.dimg=a.image\n WHERE h.dms BETWEEN a.started-2000 AND a.started+7200000\n   AND h.dkind IN ('start','read','write','connect')\n   AND NOT EXISTS (SELECT 1 FROM logs t WHERE t.dkind='stop' AND t.dhost=a.host AND t.dpid=a.pid AND t.dimg=a.image AND t.dms BETWEEN a.started AND h.dms-2001)\n) SELECT e.* FROM logs e WHERE e.did IN (SELECT did FROM activity)"
+    ]
+  },
+  {
+    "id": "b1000001-0028-4000-8000-000000000028",
+    "title": "B28 (G15) Zeek flows attributable to confirmed browser-delivered persistent process",
+    "status": "test",
+    "description": "Zeek connections and transaction records attributable to the verified process by exact five-tuple and time, followed by sensor-scoped connection UID.",
+    "level": "high",
+    "tags": [
+      "attack.ta0011"
+    ],
+    "rule": [
+      "WITH launches AS MATERIALIZED (\n SELECT DISTINCT s.dhost AS host, s.dpid AS pid, s.dimg AS image, s.dms AS started\n FROM logs s\n WHERE s.dkind='start' AND s.dpid<>'' AND s.dhost<>'' AND s.dms IS NOT NULL\n   AND (s.dimg LIKE '%\\appdata\\%' OR s.dimg LIKE '%\\downloads\\%' OR s.dimg LIKE '%\\temp\\%' OR s.dimg LIKE '%\\users\\public\\%')\n   AND (s.dparent LIKE '%\\iexplore.exe' OR s.dparent LIKE '%\\msedge.exe' OR s.dparent LIKE '%\\chrome.exe' OR s.dparent LIKE '%\\firefox.exe' OR s.dparent LIKE '%\\brave.exe' OR s.dparent LIKE '%\\opera.exe')\n   AND EXISTS (SELECT 1 FROM logs w WHERE w.dkind='write' AND w.dhost=s.dhost AND w.dimg=s.dparent AND w.dfile=s.dimg AND w.dms BETWEEN s.dms-60000 AND s.dms)\n   AND EXISTS (SELECT 1 FROM logs p WHERE p.dkind='write' AND p.dhost=s.dhost AND p.dpid=s.dpid AND p.dimg=s.dimg AND p.dfile LIKE '%\\startup\\%.lnk' AND p.dms BETWEEN s.dms AND s.dms+1800000)\n), activity AS MATERIALIZED (\n SELECT DISTINCT h.did,h.dkind,h.dms,h.dsrcip,h.dsport,h.ddstip,h.ddport,h.dprotocol\n FROM launches a JOIN logs h ON h.dhost=a.host AND h.dpid=a.pid AND h.dimg=a.image\n WHERE h.dms BETWEEN a.started-2000 AND a.started+7200000\n   AND h.dkind IN ('start','read','write','connect')\n   AND NOT EXISTS (SELECT 1 FROM logs t WHERE t.dkind='stop' AND t.dhost=a.host AND t.dpid=a.pid AND t.dimg=a.image AND t.dms BETWEEN a.started AND h.dms-2001)\n), flows AS MATERIALIZED (\n SELECT DISTINCT c.did,c.dsensor,c.duid FROM activity h JOIN logs c\n ON c.dsource='zeek_conn' AND c.dsrcip=h.dsrcip AND c.dsport=h.dsport AND c.ddstip=h.ddstip AND c.ddport=h.ddport AND c.dprotocol=h.dprotocol\n WHERE h.dkind='connect' AND c.dms BETWEEN h.dms-2000 AND h.dms+2000\n) SELECT e.* FROM logs e WHERE e.did IN (SELECT did FROM flows UNION SELECT t.did FROM flows f JOIN logs t ON t.duid=f.duid AND t.dsensor=f.dsensor WHERE t.dsource IN ('zeek_http','zeek_ssl'))"
+    ]
   }
 ]
