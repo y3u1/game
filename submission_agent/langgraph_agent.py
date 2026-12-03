@@ -75,6 +75,7 @@ from submission_agent.local_tools import (
 )
 from submission_agent.log_store import ScenarioLogStore
 from submission_agent.skills import load_skill_delta
+from submission_agent.unified_engine import UnifiedScanResult
 from submission_agent.zircolite_tool import ZircoliteRunner
 
 
@@ -245,7 +246,7 @@ class LangGraphThreatHunter:
 
     def node_stage0(self, state: HuntState) -> dict[str, Any]:
         """[Python] Normalize 16 log formats -> unified.db + Zircolite + 3 local suites."""
-        if self._time_remaining() <= 1.0:
+        if self._time_remaining() < 2.0:
             print(f"[stage0-lg] deadline exhausted before scan ({self.scenario_id}); skipping Stage 0", file=sys.stderr)
             self.stage0_profile = {
                 "scenario": self.scenario_id,
@@ -289,13 +290,19 @@ class LangGraphThreatHunter:
 
         # 1 & 2. Run Tier-1 unified_engine + Routed Tier-2 Sigma scan CONCURRENTLY!
         def _run_unified() -> Any:
-            u_timeout = max(10, min(180, int(self._time_remaining() * 0.75)))
+            rem = self._time_remaining()
+            if rem <= 0.5:
+                return UnifiedScanResult(warnings=["Skipped unified scan due to exhausted deadline"])
+            u_timeout = max(1, min(180, int(rem * 0.75)))
             if self.zero_a_rules:
                 return zr.unified_engine.run(timeout_seconds=u_timeout, skip_rules=True)
             return zr.unified_engine.run(timeout_seconds=u_timeout)
 
         def _run_sigma() -> list[dict[str, Any]]:
-            s_timeout = max(10, min(150, int(self._time_remaining() * 0.65)))
+            rem = self._time_remaining()
+            if rem <= 0.5:
+                return []
+            s_timeout = max(1, min(150, int(rem * 0.65)))
             try:
                 sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=s_timeout)
                 return list(sigma_res.detections)

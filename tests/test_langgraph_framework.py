@@ -967,7 +967,7 @@ class TestLangGraphFramework(unittest.TestCase):
                     (did, dsource, dhost, dkind, deid, dimg, dparent, dcmd, dfile, dquery, duser, dmethod, dstatus, dlogontype, dsrcip, ddstip, ddport, dprotocol, dgrantedaccess, dticketenc, dorigbytes, drespbytes, dms, dpid, duri, dsport, dsensor, duid, dservice, ddetails),
                 )
             # B01
-            ins('b1_w','web','h1','web','','','','','','','','POST','200','','','','','','','','','',1000)
+            ins('b1_w','web','h1','web','','','','','','','','post','200','','','','','','','','','',1000)
             ins('b1_p','ecar','h1','start','','/bin/bash','nginx','bash -c id','','','','','','','','','','','','','','',2000)
             # B02
             ins('b2','ecar','h1','start','','rundll32.exe','','rundll32 comsvcs.dll, minidump 123 out.dmp','','','','','','','','','','','','','','',3000)
@@ -1005,7 +1005,8 @@ class TestLangGraphFramework(unittest.TestCase):
             ins('b13_c','ecar','wks2','connect','','/tmp/implant','','','','','','','','','','203.0.113.88','443','tcp','','','','',15100)
             # B14
             ins('b14_p','ecar','lnx3','start','','/usr/bin/tar','','tar czf /tmp/out.tgz /etc','','','','','','','','','','','','','','',16000)
-            ins('b14_z','zeek_conn','net1','conn','','','','','','','','','','','','198.51.100.88','443','tcp','','','9000000','10000',16500)
+            ins('b14_c','ecar','lnx3','connect','','/usr/bin/curl','','','','','','','','','10.0.0.14','198.51.100.88','443','tcp','','','','',16100)
+            ins('b14_z','zeek_conn','net1','conn','','','','','','','','','','','10.0.0.14','198.51.100.88','443','tcp','','','9000000','10000',16500)
             # B15
             ins('b15','bash_history','lnx3','bash','','','','history -c','','','','','','','','','','','','','','',17000)
             # B16
@@ -1250,6 +1251,182 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertEqual(st0["done_reason"], "deadline_exhausted_before_stage0")
             self.assertIsNone(hunter0.db_path)
             hunter0.evidence_store.close()
+
+    def test_13_v19_rule_normalization_and_timeout_fixes(self) -> None:
+        from unittest.mock import patch
+        from submission_agent.langgraph_agent import LangGraphThreatHunter
+        from submission_agent.llm_client import CompetitionLLMClient
+        from submission_agent.log_store import ScenarioLogStore
+        from submission_agent.unified_engine import UnifiedScanResult, UnifiedZircoliteEngine
+        from submission_agent.zircolite_tool import ZircoliteRunResult
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            data_dir = root / "data"
+            for rel, content in {
+                "HOSTA/web_access.log": (
+                    '198.51.100.5 - - [01/Jan/2024:00:00:10 +0000] "POST /upload.php HTTP/1.1" 200 123 "-" "curl/8.0"\n'
+                ),
+                "HOSTA/ecar.json": (
+                    json.dumps({
+                        "hostname": "HOSTA", "timestamp_ms": 1704067215000,
+                        "object": "PROCESS", "action": "CREATE",
+                        "objectID": "proc-sh", "actorID": "proc-ng", "pid": "101", "ppid": "100",
+                        "properties": {"image_path": "/bin/sh", "parent_image_path": "/usr/sbin/nginx", "command_line": "sh -c id"},
+                    }) + "\n"
+                    + json.dumps({
+                        "hostname": "HOSTA", "timestamp_ms": 1704067220000,
+                        "object": "PROCESS", "action": "CREATE",
+                        "objectID": "proc-tar", "actorID": "proc-sh", "pid": "102", "ppid": "101",
+                        "properties": {"image_path": "/usr/bin/tar", "command_line": "tar czf /tmp/a.tgz /etc"},
+                    }) + "\n"
+                    + json.dumps({
+                        "hostname": "HOSTA", "timestamp_ms": 1704067225000,
+                        "object": "FLOW", "action": "CONNECT",
+                        "actorID": "proc-tar", "pid": "102",
+                        "properties": {"src_ip": "10.0.0.10", "dst_ip": "203.0.113.50", "src_port": 55555, "dst_port": 443, "protocol": "tcp"},
+                    }) + "\n"
+                    + json.dumps({
+                        "hostname": "HOSTA", "timestamp_ms": 1704067230000,
+                        "object": "FILE", "action": "READ",
+                        "actorID": "proc-sh", "pid": "101",
+                        "properties": {"file_path": "/etc/systemd/system/example.service"},
+                    }) + "\n"
+                    + json.dumps({
+                        "hostname": "HOSTA", "timestamp_ms": 1704067235000,
+                        "object": "FILE", "action": "WRITE",
+                        "actorID": "proc-sh", "pid": "101",
+                        "properties": {"file_path": "/etc/systemd/system/evil.service"},
+                    }) + "\n"
+                ),
+                "HOSTA/bash_history/root.bash_history": (
+                    "#1704067231\n"
+                    "cat /etc/systemd/system/example.service\n"
+                    "#1704067236\n"
+                    "echo ssh-rsa AAA >> /root/.ssh/authorized_keys\n"
+                ),
+                "HOSTB/ecar.json": (
+                    json.dumps({
+                        "hostname": "HOSTB", "timestamp_ms": 1704067226000,
+                        "object": "FLOW", "action": "CONNECT",
+                        "actorID": "proc-b", "pid": "202",
+                        "properties": {"src_ip": "10.0.0.20", "dst_ip": "203.0.113.60", "src_port": 55556, "dst_port": 443, "protocol": "tcp"},
+                    }) + "\n"
+                ),
+                "NET1/conn.json": (
+                    json.dumps({
+                        "ts": 1704067228.0, "uid": "CexfilB",
+                        "id.orig_h": "10.0.0.20", "id.resp_h": "203.0.113.60",
+                        "id.orig_p": 55556, "id.resp_p": 443, "proto": "tcp",
+                        "orig_bytes": 6000000, "resp_bytes": 1000, "conn_state": "SF",
+                    }) + "\n"
+                    + json.dumps({
+                        "ts": 1704067229.0, "uid": "CexfilA",
+                        "id.orig_h": "10.0.0.10", "id.resp_h": "203.0.113.50",
+                        "id.orig_p": 55555, "id.resp_p": 443, "proto": "tcp",
+                        "orig_bytes": 6000000, "resp_bytes": 1000, "conn_state": "SF",
+                    }) + "\n"
+                ),
+                "DC1/windows_event_security.xml": (
+                    "<Events>\n"
+                    '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>4662</EventID><TimeCreated SystemTime="2024-01-01T00:00:40Z"/><Computer>DC1.corp</Computer></System><EventData><Data Name="SubjectUserName">eviladmin</Data><Data Name="Properties">{1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}</Data></EventData></Event>\n'
+                    '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>4624</EventID><TimeCreated SystemTime="2024-01-01T00:00:50Z"/><Computer>SRV1.corp</Computer></System><EventData><Data Name="TargetUserName">admin</Data><Data Name="LogonType">3</Data></EventData></Event>\n'
+                    '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>4697</EventID><TimeCreated SystemTime="2024-01-01T00:00:55Z"/><Computer>SRV1.corp</Computer></System><EventData><Data Name="ServiceName">EvilSvc</Data><Data Name="ServiceFileName">C:\\Temp\\service.exe</Data></EventData></Event>\n'
+                    "</Events>\n"
+                ),
+            }.items():
+                p = data_dir / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            idx = {
+                "pr-web": {"filepath": "data/HOSTA/web_access.log", "linenumber": 1},
+                "pr-sh": {"filepath": "data/HOSTA/ecar.json", "linenumber": 1},
+                "pr-tar": {"filepath": "data/HOSTA/ecar.json", "linenumber": 2},
+                "pr-connA": {"filepath": "data/HOSTA/ecar.json", "linenumber": 3},
+                "pr-read": {"filepath": "data/HOSTA/ecar.json", "linenumber": 4},
+                "pr-write": {"filepath": "data/HOSTA/ecar.json", "linenumber": 5},
+                "pr-cat": {"filepath": "data/HOSTA/bash_history/root.bash_history", "linenumber": 1},
+                "pr-ssh": {"filepath": "data/HOSTA/bash_history/root.bash_history", "linenumber": 2},
+                "pr-connB": {"filepath": "data/HOSTB/ecar.json", "linenumber": 1},
+                "pr-zB": {"filepath": "data/NET1/conn.json", "linenumber": 1},
+                "pr-zA": {"filepath": "data/NET1/conn.json", "linenumber": 2},
+                "pr-4662": {"filepath": "data/DC1/windows_event_security.xml", "linenumber": 1},
+                "pr-4624": {"filepath": "data/DC1/windows_event_security.xml", "linenumber": 2},
+                "pr-4697": {"filepath": "data/DC1/windows_event_security.xml", "linenumber": 3},
+            }
+            idx_path = root / "Label_Index.json"
+            idx_path.write_text(json.dumps(idx), encoding="utf-8")
+
+            ls = ScenarioLogStore("v19_scen", idx_path, data_dir)
+            eng = UnifiedZircoliteEngine(ls, root / "u")
+            res = eng.run(skip_rules=True)
+            self.assertIsNotNone(res.db_path)
+
+            b_rules = {
+                r["title"].split()[0]: r["rule"][0]
+                for r in json.loads(
+                    (Path(__file__).resolve().parent.parent / "rules" / "curated" / "behavioral_unified_rules.json").read_text(encoding="utf-8")
+                )
+            }
+            conn = sqlite3.connect(str(res.db_path))
+            conn.row_factory = sqlite3.Row
+            try:
+                def hit_ids(key: str) -> set[str]:
+                    return {row["did"] for row in conn.execute(b_rules[key]).fetchall()}
+
+                # B01: lowercase 'post' + '/usr/sbin/nginx' parent
+                self.assertEqual(hit_ids("B01"), {"pr-web"})
+                # B03: Security 4662 XML Properties preserved in dcmd
+                self.assertEqual(hit_ids("B03"), {"pr-4662"})
+                # B05: Security 4697 ServiceFileName in dimg
+                self.assertEqual(hit_ids("B05"), {"pr-4697"})
+                # B14: Host B upload must NOT match Host A tar; Host A upload MUST match
+                self.assertEqual(hit_ids("B14"), {"pr-zA"})
+                # B16: FILE/READ and 'cat' must NOT match; FILE/WRITE and '>> authorized_keys' MUST match
+                self.assertEqual(hit_ids("B16"), {"pr-write", "pr-ssh"})
+            finally:
+                conn.close()
+
+            # Stage 0 timeout boundary: <= 2s skips Stage 0 directly
+            hunter2 = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(available_models=[]),
+                workdir=root / "h2s",
+                run_id="r2s",
+                time_budget_seconds=1.9,
+            )
+            st2 = hunter2.node_stage0({})
+            self.assertEqual(st2["done_reason"], "deadline_exhausted_before_stage0")
+            self.assertIsNone(hunter2.db_path)
+            hunter2.evidence_store.close()
+
+            # Stage 0 timeout cap: when remaining=4.0s, timeouts passed to unified & sigma are strictly <= 3s (never 10s)
+            recorded_timeouts: list[tuple[str, int]] = []
+
+            def fake_unified_run(self_eng, timeout_seconds=180, skip_rules=False):
+                recorded_timeouts.append(("unified", timeout_seconds))
+                return UnifiedScanResult(db_path=res.db_path)
+
+            def fake_sigma_scan(self_zr, **kwargs):
+                recorded_timeouts.append(("sigma", kwargs.get("timeout_seconds")))
+                return ZircoliteRunResult()
+
+            hunter4 = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(available_models=[]),
+                workdir=root / "h4s",
+                run_id="r4s",
+                time_budget_seconds=4.0,
+            )
+            with patch.object(UnifiedZircoliteEngine, "run", fake_unified_run), \
+                 patch("submission_agent.langgraph_agent.ZircoliteRunner.scan", fake_sigma_scan):
+                hunter4.node_stage0({})
+            hunter4.evidence_store.close()
+            self.assertEqual(len(recorded_timeouts), 2)
+            for name, tout in recorded_timeouts:
+                self.assertLessEqual(tout, 3, f"{name} timeout {tout} exceeded remaining budget")
+                self.assertGreaterEqual(tout, 1)
 
 
 if __name__ == "__main__":

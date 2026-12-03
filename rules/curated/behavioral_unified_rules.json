@@ -10,7 +10,7 @@
       "attack.ta0002"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE e.dsource = 'web' AND e.dmethod IN ('POST', 'PUT') AND e.dstatus LIKE '2%' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon') AND p.dhost = e.dhost AND p.dkind = 'start' AND p.dparent IN ('nginx', 'apache2', 'httpd', 'php-fpm', 'w3wp.exe', 'tomcat', 'java', 'node') AND (p.dimg LIKE '%/sh' OR p.dimg LIKE '%/bash' OR p.dimg LIKE '%cmd.exe' OR p.dimg LIKE '%powershell.exe') AND p.dms BETWEEN e.dms - 5000 AND e.dms + 120000)"
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'web' AND lower(COALESCE(e.dmethod, '')) IN ('post', 'put') AND e.dstatus LIKE '2%' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon') AND p.dhost = e.dhost AND p.dkind = 'start' AND (p.dparent IN ('nginx', 'apache2', 'httpd', 'php-fpm', 'w3wp.exe', 'tomcat', 'java', 'node') OR p.dparent LIKE '%/nginx' OR p.dparent LIKE '%/apache2' OR p.dparent LIKE '%/httpd' OR p.dparent LIKE '%/php-fpm%' OR p.dparent LIKE '%\\w3wp.exe' OR p.dparent LIKE '%/tomcat%' OR p.dparent LIKE '%/java' OR p.dparent LIKE '%\\java.exe' OR p.dparent LIKE '%/node' OR p.dparent LIKE '%\\node.exe') AND (p.dimg LIKE '%/sh' OR p.dimg LIKE '%/bash' OR p.dimg LIKE '%cmd.exe' OR p.dimg LIKE '%powershell.exe') AND p.dms BETWEEN e.dms - 5000 AND e.dms + 120000)"
     ]
   },
   {
@@ -36,7 +36,7 @@
       "attack.ta0006"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE e.dsource = 'security' AND e.deid = '4662' AND (e.dcmd LIKE '%1131f6aa-9c07-11d1-f79f-00c04fc2dcd2%' OR e.dcmd LIKE '%1131f6ad-9c07-11d1-f79f-00c04fc2dcd2%') AND COALESCE(e.duser, '') NOT LIKE '%$'"
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'security' AND e.deid = '4662' AND (e.dcmd LIKE '%1131f6aa-9c07-11d1-f79f-00c04fc2dcd2%' OR e.dcmd LIKE '%1131f6ad-9c07-11d1-f79f-00c04fc2dcd2%' OR e.dcmd LIKE '%89e95b76-444d-4c62-991a-0facbeda640c%') AND COALESCE(e.duser, '') NOT LIKE '%$'"
     ]
   },
   {
@@ -64,7 +64,7 @@
       "attack.ta0003"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE ((e.dsource = 'security' AND e.deid IN ('7045', '4697')) OR e.dkind = 'service_install') AND (e.dcmd LIKE '%\\temp\\%' OR e.dcmd LIKE '%\\users\\public\\%' OR e.dcmd LIKE '%\\programdata\\%' OR e.dcmd LIKE '%cmd.exe /c%' OR e.dcmd LIKE '%powershell%') AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND l.deid = '4624' AND l.dlogontype = '3' AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
+      "SELECT e.* FROM logs AS e WHERE ((e.dsource = 'security' AND e.deid IN ('7045', '4697')) OR e.dkind = 'service_install') AND (COALESCE(e.dcmd, '') LIKE '%\\temp\\%' OR COALESCE(e.dcmd, '') LIKE '%\\users\\public\\%' OR COALESCE(e.dcmd, '') LIKE '%\\programdata\\%' OR COALESCE(e.dcmd, '') LIKE '%cmd.exe /c%' OR COALESCE(e.dcmd, '') LIKE '%powershell%' OR COALESCE(e.dimg, '') LIKE '%\\temp\\%' OR COALESCE(e.dimg, '') LIKE '%\\users\\public\\%' OR COALESCE(e.dimg, '') LIKE '%\\programdata\\%' OR COALESCE(e.dimg, '') LIKE '%cmd.exe /c%' OR COALESCE(e.dimg, '') LIKE '%powershell%') AND EXISTS (SELECT 1 FROM logs AS l WHERE l.dsource = 'security' AND l.deid = '4624' AND l.dlogontype = '3' AND l.dhost = e.dhost AND l.dms BETWEEN e.dms - 60000 AND e.dms + 60000)"
     ]
   },
   {
@@ -185,7 +185,7 @@
       "attack.ta0010"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE e.dsource = 'zeek_conn' AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > 5000000 AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > CAST(COALESCE(e.drespbytes, '0') AS INTEGER) * 5 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource IN ('ecar', 'sysmon', 'bash_history') AND (p.dcmd LIKE '%tar %' OR p.dcmd LIKE '%7z %' OR p.dcmd LIKE '%compress-archive%' OR p.dcmd LIKE '%scp %' OR p.dcmd LIKE '%rclone %' OR (p.dcmd LIKE '%curl %' AND (p.dcmd LIKE '% -T %' OR p.dcmd LIKE '% -F %' OR p.dcmd LIKE '%--upload-file%'))) AND p.dms BETWEEN e.dms - 120000 AND e.dms + 60000)"
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'zeek_conn' AND COALESCE(e.dsrcip, '') != '' AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > 5000000 AND CAST(COALESCE(e.dorigbytes, '0') AS INTEGER) > CAST(COALESCE(e.drespbytes, '0') AS INTEGER) * 5 AND EXISTS (SELECT 1 FROM logs AS p WHERE ((p.dsource IN ('ecar', 'sysmon') AND p.dkind = 'start') OR p.dsource = 'bash_history') AND COALESCE(p.dhost, '') != '' AND (p.dcmd LIKE '%tar %' OR p.dcmd LIKE '%7z %' OR p.dcmd LIKE '%compress-archive%' OR p.dcmd LIKE '%scp %' OR p.dcmd LIKE '%rclone %' OR (p.dcmd LIKE '%curl %' AND (p.dcmd LIKE '% -T %' OR p.dcmd LIKE '% -F %' OR p.dcmd LIKE '%--upload-file%'))) AND p.dms BETWEEN e.dms - 120000 AND e.dms + 60000 AND (EXISTS (SELECT 1 FROM logs AS h WHERE h.dkind = 'connect' AND h.dhost = p.dhost AND h.dsrcip = e.dsrcip AND h.dms BETWEEN e.dms - 300000 AND e.dms + 300000) OR EXISTS (SELECT 1 FROM logs AS h WHERE h.dsource = 'zeek_dhcp' AND h.dhost = p.dhost AND h.dsrcip = e.dsrcip)))"
     ]
   },
   {
@@ -212,7 +212,7 @@
       "attack.ta0003"
     ],
     "rule": [
-      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('ecar', 'bash_history') AND (COALESCE(e.dfile, '') LIKE '/etc/cron%' OR COALESCE(e.dfile, '') LIKE '/var/spool/cron%' OR COALESCE(e.dfile, '') LIKE '/etc/systemd/system/%.service' OR COALESCE(e.dfile, '') LIKE '%/.ssh/authorized_keys' OR COALESCE(e.dfile, '') = '/etc/ld.so.preload' OR COALESCE(e.dcmd, '') LIKE '%/etc/systemd/system/%.service%' OR COALESCE(e.dcmd, '') LIKE '%/.ssh/authorized_keys%' OR COALESCE(e.dcmd, '') LIKE '%/etc/ld.so.preload%')"
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'ecar' AND e.dkind = 'write' AND (COALESCE(e.dfile, '') LIKE '/etc/cron%' OR COALESCE(e.dfile, '') LIKE '/var/spool/cron%' OR COALESCE(e.dfile, '') LIKE '/etc/systemd/system/%.service' OR COALESCE(e.dfile, '') LIKE '%/.ssh/authorized_keys' OR COALESCE(e.dfile, '') = '/etc/ld.so.preload')) OR (((e.dsource = 'ecar' AND e.dkind = 'start') OR e.dsource = 'bash_history') AND (COALESCE(e.dcmd, '') LIKE '%/etc/cron%' OR COALESCE(e.dcmd, '') LIKE '%/var/spool/cron%' OR COALESCE(e.dcmd, '') LIKE '%/etc/systemd/system/%.service%' OR COALESCE(e.dcmd, '') LIKE '%/.ssh/authorized_keys%' OR COALESCE(e.dcmd, '') LIKE '%/etc/ld.so.preload%') AND (e.dcmd LIKE '%>%' OR e.dcmd LIKE '%tee %' OR e.dcmd LIKE '%cp %' OR e.dcmd LIKE '%mv %' OR e.dcmd LIKE '%install %' OR e.dcmd LIKE '%sed -i%' OR e.dcmd LIKE '%crontab %'))"
     ]
   },
   {
