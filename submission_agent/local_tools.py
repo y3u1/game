@@ -1406,7 +1406,8 @@ class ProvenanceGraph:
                 dms = int(rd.get("dms") or 0)
                 src = str(rd.get("dsource") or "")
                 kind = str(rd.get("dkind") or "")
-                proc = str(rd.get("dkey") or rd.get("dproc") or "")
+                proc = str(rd.get("dproc") or "")
+                dkey_raw = str(rd.get("dkey") or "")
                 pproc = str(rd.get("dparentproc") or "")
                 img = str(rd.get("dimg") or "")
                 fpath = str(rd.get("dfile") or "")
@@ -1420,9 +1421,17 @@ class ProvenanceGraph:
                 query = str(rd.get("dquery") or "").lower()
                 cmd = str(rd.get("dcmd") or "")
 
+                def _canon_proc(raw_val: str) -> str:
+                    if not raw_val:
+                        return ""
+                    prefix = f"{src}:{host}:"
+                    return raw_val[len(prefix):] if raw_val.startswith(prefix) else raw_val
+
+                proc_tok = proc or _canon_proc(dkey_raw)
+                pproc_tok = _canon_proc(pproc)
                 summary = f"{host}:{src}/{kind} {img or fpath or query or dip} {cmd[:60]}".strip()[:140]
-                proc_node = f"proc:{host}:{proc}" if proc else (f"img:{host}:{self._norm_file(img)}" if img else "")
-                parent_node = f"proc:{host}:{pproc}" if pproc else ""
+                proc_node = f"proc:{host}:{src}:{proc_tok}" if proc_tok else (f"img:{host}:{self._norm_file(img)}" if img else "")
+                parent_node = f"proc:{host}:{src}:{pproc_tok}" if pproc_tok else ""
 
                 # 1. Parent -> Child process creation
                 if parent_node and proc_node:
@@ -1435,13 +1444,14 @@ class ProvenanceGraph:
                 if proc_node and fpath:
                     f_node = f"file:{host}:{self._norm_file(fpath)}"
                     self._add_edge(proc_node, f_node, did, dms, src, kind, host, summary)
-                # 4. Process -> Network 3-tuple (bridges Host <-> Zeek!)
+                # 4. Process -> Network flow (include sip when present so unrelated hosts never merge)
                 if proc_node and dip and dport:
-                    net_node = f"net:{dip}:{dport}"
+                    net_node = f"flow:{sip}:{dip}:{dport}" if sip else f"net:{dip}:{dport}"
                     self._add_edge(proc_node, net_node, did, dms, src, kind, host, summary)
                 # 5. Zeek UID / FUID / Flow bridges
                 if uid and dip and dport:
-                    self._add_edge(f"uid:{uid}", f"net:{dip}:{dport}", did, dms, src, kind, host, summary)
+                    flow_node = f"flow:{sip}:{dip}:{dport}" if sip else f"net:{dip}:{dport}"
+                    self._add_edge(f"uid:{uid}", flow_node, did, dms, src, kind, host, summary)
                 if uid and sip:
                     self._add_edge(f"uid:{uid}", f"ip:{sip}", did, dms, src, kind, host, summary)
                 if fuid and uid:
@@ -2352,7 +2362,7 @@ class LocalToolExecutor:
             empty = {"twins": [], "count": 0}
             return empty, empty, 0
 
-        sel = [c for c in ("did", "dhost", "dms", "dsource", "dkind", "dkey", "dproc", "dimg", "dfile", "dcmd", "dsrcip", "ddstip", "ddport", "duid", "dfuid", "dquery") if c in cols]
+        sel = [c for c in ("did", "dhost", "dms", "dsource", "dkind", "dkey", "dproc", "dimg", "dfile", "dcmd", "dsrcip", "dsport", "ddstip", "ddport", "duid", "dfuid", "dquery") if c in cols]
         twins: dict[str, dict[str, Any]] = {}
         try:
             ph = ",".join("?" for _ in dids)
@@ -2364,6 +2374,8 @@ class LocalToolExecutor:
                 dkey = sd.get("dkey")
                 dimg = sd.get("dimg")
                 dfile = sd.get("dfile")
+                dsrcip = sd.get("dsrcip")
+                dsport = sd.get("dsport")
                 ddstip = sd.get("ddstip")
                 ddport = sd.get("ddport")
                 duid = sd.get("duid")
@@ -2420,15 +2432,32 @@ class LocalToolExecutor:
                         ).fetchall(),
                         "same_img_3s",
                     )
-                # 4. Exact network 3-tuple (ddstip, ddport) within +-5s bridging Host <-> Zeek!
+                # 4. Exact network flow (strict 4-tuple/3-tuple with dsrcip when available) within +-5s bridging Host <-> Zeek
                 if ddstip and ddport and isinstance(dms, int) and {"ddstip", "ddport", "dms"}.issubset(cols):
-                    _add(
-                        conn.execute(
-                            f"SELECT {', '.join(sel)} FROM logs WHERE ddstip = ? AND ddport = ? AND dms BETWEEN ? AND ? LIMIT 15",
-                            (ddstip, ddport, dms - 5000, dms + 5000),
-                        ).fetchall(),
-                        "same_flow_5s",
-                    )
+                    if dsrcip and dsport and {"dsrcip", "dsport"}.issubset(cols):
+                        _add(
+                            conn.execute(
+                                f"SELECT {', '.join(sel)} FROM logs WHERE dsrcip = ? AND dsport = ? AND ddstip = ? AND ddport = ? AND dms BETWEEN ? AND ? LIMIT 15",
+                                (dsrcip, dsport, ddstip, ddport, dms - 5000, dms + 5000),
+                            ).fetchall(),
+                            "same_flow_5s",
+                        )
+                    elif dsrcip and "dsrcip" in cols:
+                        _add(
+                            conn.execute(
+                                f"SELECT {', '.join(sel)} FROM logs WHERE dsrcip = ? AND ddstip = ? AND ddport = ? AND dms BETWEEN ? AND ? LIMIT 15",
+                                (dsrcip, ddstip, ddport, dms - 5000, dms + 5000),
+                            ).fetchall(),
+                            "same_flow_5s",
+                        )
+                    else:
+                        _add(
+                            conn.execute(
+                                f"SELECT {', '.join(sel)} FROM logs WHERE ddstip = ? AND ddport = ? AND dms BETWEEN ? AND ? LIMIT 15",
+                                (ddstip, ddport, dms - 5000, dms + 5000),
+                            ).fetchall(),
+                            "same_flow_5s",
+                        )
                 # 5. Exact Zeek UID / FUID links (conn <-> ssl <-> x509 <-> files <-> pe)
                 if duid and "duid" in cols:
                     q_uid = f"SELECT {', '.join(sel)} FROM logs WHERE duid = ?" + (" OR instr(COALESCE(dconnuids,''), ?) > 0" if "dconnuids" in cols else "") + " LIMIT 15"
@@ -2493,10 +2522,20 @@ class LocalToolExecutor:
                     if k == "did":
                         continue
                     digest[k] = str(v)[:140] if isinstance(v, str) else v
-                # Auto-attach decoded Base64 command if present
-                cmd_val = str(nd.get("dcmd") or "")
-                if re.search(r"-(?:e|en|enc|encodedcommand)\s+", cmd_val, re.I):
-                    deob = _deobfuscate_command(cmd_val)
+                # Auto-attach decoded Base64 command using original-case raw record (unified.db casefolds dcmd)
+                raw_cmd = ""
+                if isinstance(raw_obj, dict):
+                    raw_cmd = str(
+                        raw_obj.get("CommandLine")
+                        or raw_obj.get("command")
+                        or raw_obj.get("cmd")
+                        or raw_obj.get("dcmd")
+                        or ""
+                    )
+                if not raw_cmd:
+                    raw_cmd = raw_txt if re.search(r"-(?:e|en|enc|encodedcommand)\s+", raw_txt, re.I) else str(nd.get("dcmd") or "")
+                if re.search(r"-(?:e|en|enc|encodedcommand)\s+", raw_cmd, re.I):
+                    deob = _deobfuscate_command(raw_cmd)
                     b64s = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
                     if b64s:
                         digest["decoded_cmd"] = b64s[-1][:140]

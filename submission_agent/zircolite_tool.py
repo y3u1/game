@@ -1114,7 +1114,15 @@ class ZircoliteRunner:
                                 enriched["linenumber"] = ln
                                 bucket["matches"].append(enriched)
 
-                for det in merged_by_rule.values():
+                for rule_key in sorted(merged_by_rule.keys()):
+                    det = merged_by_rule[rule_key]
+                    det["matches"].sort(
+                        key=lambda m: (
+                            str(m.get("physical_record_id") or ""),
+                            str(m.get("filepath") or ""),
+                            int(m.get("linenumber") or 0),
+                        )
+                    )
                     det["count"] = len(det["matches"])
                     result.sigma_detections.append(det)
 

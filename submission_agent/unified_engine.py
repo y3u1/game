@@ -21,7 +21,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -41,6 +41,7 @@ WEB_ACCESS_RE = re.compile(
 TA_TAG_RE = re.compile(r"attack\.(ta\d{4})", re.IGNORECASE)
 
 UNIFIED_INDEX_COLUMNS: tuple[str, ...] = (
+    "dsource",
     "dkey",
     "dimg",
     "dlogon",
@@ -75,6 +76,14 @@ def _milliseconds(value: str | None) -> int | None:
             return int(datetime.strptime(value, fmt).timestamp() * 1000)
         except ValueError:
             continue
+    # RFC3164 syslog timestamp without year: e.g. "Mar  4 12:34:56"
+    collapsed = re.sub(r"\s+", " ", value.strip())
+    try:
+        year = datetime.now(timezone.utc).year
+        dt = datetime.strptime(f"{year} {collapsed}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
+    except ValueError:
+        pass
     return None
 
 
@@ -367,22 +376,40 @@ def _parse_web_access_line(line: str, fallback_host: str = "") -> dict[str, Any]
     return row
 
 
-def _iter_file_normalized(file: Path, host_hint: str = "") -> Iterator[tuple[str, dict[str, Any]]]:
+def _iter_file_normalized(
+    file: Path,
+    host_hint: str = "",
+    warnings: list[str] | None = None,
+    line_map: dict[int, str] | None = None,
+) -> Iterator[tuple[str, dict[str, Any]]]:
+    if not file.is_file():
+        if warnings is not None:
+            warnings.append(f"Missing log file skipped: {file}")
+        return
     if file.suffix == ".xml":
         source = {
             "windows_event_sysmon.xml": "sysmon",
             "windows_event_security.xml": "security",
         }.get(file.name, "xml")
         stack: list[ET.Element] = []
-        for phase, element in ET.iterparse(file, events=("start", "end")):
-            if phase == "start":
-                stack.append(element)
-                continue
-            if element.tag.rsplit("}", 1)[-1] == "Event":
-                yield source, _parse_windows_xml_event(element, source) if source != "xml" else {}
-                if len(stack) > 1:
-                    stack[-2].remove(element)
-            stack.pop()
+        try:
+            for phase, element in ET.iterparse(file, events=("start", "end")):
+                if phase == "start":
+                    stack.append(element)
+                    continue
+                if element.tag.rsplit("}", 1)[-1] == "Event":
+                    try:
+                        yield source, _parse_windows_xml_event(element, source) if source != "xml" else {}
+                    except Exception as exc:
+                        if warnings is not None:
+                            warnings.append(f"XML event parse error in {file.name}: {exc}")
+                        yield source, {}
+                    if len(stack) > 1:
+                        stack[-2].remove(element)
+                stack.pop()
+        except ET.ParseError as exc:
+            if warnings is not None:
+                warnings.append(f"XML truncated/corrupt in {file.name}: {exc}")
         return
 
     with file.open(encoding="utf-8", errors="replace") as handle:
@@ -425,12 +452,30 @@ def _iter_file_normalized(file: Path, host_hint: str = "") -> Iterator[tuple[str
                 }
             return
 
-        for line in handle:
+        for pos, line in enumerate(handle, 1):
             if file.name == "ecar.json":
-                yield "ecar", _parse_ecar_event(json.loads(line)) if line.strip() else {}
+                if not line.strip():
+                    yield "ecar", {}
+                    continue
+                try:
+                    yield "ecar", _parse_ecar_event(json.loads(line))
+                except Exception as exc:
+                    if warnings is not None:
+                        pid = line_map.get(pos) if line_map else None
+                        warnings.append(f"Bad JSON in {file.name} line={pos} did={pid}: {exc}")
+                    yield "ecar", {}
             elif file.suffix == ".json":
                 source = f"zeek_{file.stem}"
-                yield source, _parse_zeek_event(json.loads(line), source) if line.strip() else {}
+                if not line.strip():
+                    yield source, {}
+                    continue
+                try:
+                    yield source, _parse_zeek_event(json.loads(line), source)
+                except Exception as exc:
+                    if warnings is not None:
+                        pid = line_map.get(pos) if line_map else None
+                        warnings.append(f"Bad JSON in {file.name} line={pos} did={pid}: {exc}")
+                    yield source, {}
             elif file.name == "syslog.log":
                 yield "syslog", _parse_syslog_line(line, fallback_host=host_hint)
             elif file.name == "web_access.log":
@@ -514,6 +559,7 @@ class UnifiedZircoliteEngine:
         output.parent.mkdir(parents=True, exist_ok=True)
         temp = output.with_name(output.name + ".tmp")
         count = 0
+        prep_warnings: list[str] = []
         with temp.open("w", encoding="utf-8") as handle:
             for info in self.log_store.files:
                 line_map = self.log_store.file_line_to_id[info.filepath]
@@ -521,31 +567,38 @@ class UnifiedZircoliteEngine:
                 if rel.parts[:1] == ("data",):
                     rel = Path(*rel.parts[1:])
                 host_hint = _host_name(rel.parts[0]) if rel.parts else ""
-                for position, (source, row) in enumerate(_iter_file_normalized(info.abs_path, host_hint=host_hint), 1):
-                    pid = line_map.get(position)
-                    if pid is None:
-                        continue
-                    result: dict[str, Any] = {"did": pid, "dsource": source}
-                    for key, value in row.items():
-                        if value is None or value == "":
+                try:
+                    for position, (source, row) in enumerate(
+                        _iter_file_normalized(info.abs_path, host_hint=host_hint, warnings=prep_warnings, line_map=line_map),
+                        1,
+                    ):
+                        pid = line_map.get(position)
+                        if pid is None or not row:
                             continue
-                        if key in {"dpid", "dppid", "dsport", "ddport", "dsession", "dlogontype", "deid", "dstatus"}:
-                            value = str(value)
-                        if isinstance(value, str) and key not in {"duid", "dfuid", "dconnuids"}:
-                            value = value.casefold()
-                        result[key] = value
-                    if source.startswith("zeek_"):
-                        result["dsensor"] = rel.parent.as_posix()
-                    if source == "security" and result.get("dpid") and result.get("dlogon"):
-                        process = f'{result["dlogon"]}:{result["dpid"]}'
-                    else:
-                        process = result.get("dproc")
-                    if process and result.get("dhost"):
-                        result["dkey"] = f'{source}:{result["dhost"]}:{process}'
-                    handle.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
-                    count += 1
+                        result: dict[str, Any] = {"did": pid, "dsource": source}
+                        for key, value in row.items():
+                            if value is None or value == "":
+                                continue
+                            if key in {"dpid", "dppid", "dsport", "ddport", "dsession", "dlogontype", "deid", "dstatus"}:
+                                value = str(value)
+                            if isinstance(value, str) and key not in {"duid", "dfuid", "dconnuids"}:
+                                value = value.casefold()
+                            result[key] = value
+                        if source.startswith("zeek_"):
+                            result["dsensor"] = rel.parent.as_posix()
+                        if source == "security" and result.get("dpid") and result.get("dlogon"):
+                            process = f'{result["dlogon"]}:{result["dpid"]}'
+                        else:
+                            process = result.get("dproc")
+                        if process and result.get("dhost"):
+                            result["dkey"] = f'{source}:{result["dhost"]}:{process}'
+                        handle.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
+                        count += 1
+                except Exception as exc:
+                    prep_warnings.append(f"File normalization error in {info.filepath}: {exc}")
         temp.replace(output)
         self.ndjson_path = output
+        self.prep_warnings = prep_warnings
         return count
 
     @staticmethod
@@ -610,6 +663,8 @@ class UnifiedZircoliteEngine:
 
         try:
             res.events_count = self.prepare_ndjson(ndjson_path)
+            if getattr(self, "prep_warnings", None):
+                res.warnings.extend(self.prep_warnings[:20])
         except Exception as exc:
             res.warnings.append(f"Unified preparation failed: {exc}")
             return res

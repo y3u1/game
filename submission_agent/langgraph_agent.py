@@ -156,6 +156,7 @@ class LangGraphThreatHunter:
         zero_a_rules: bool | None = None,
         ta_subset_sync: bool | None = None,
         use_langgraph_checkpointer: bool = True,
+        deadline_monotonic: float | None = None,
     ) -> None:
         self.log_store = log_store
         self.llm_client = llm_client
@@ -209,9 +210,20 @@ class LangGraphThreatHunter:
         self._last_isolation_report: dict[str, Any] = {}
         self._tier1_ev_ids: list[str] = []
         self._tier1_tas: list[str] = []
+        self._tier1_ta_map: dict[str, list[str]] = {}
+        self.deadline_monotonic = deadline_monotonic
 
     def _time_remaining(self) -> float:
-        return max(0.0, self.time_budget_seconds - (time.monotonic() - self._start_mono))
+        rem = self.time_budget_seconds - (time.monotonic() - self._start_mono)
+        if self.deadline_monotonic is not None:
+            rem = min(rem, self.deadline_monotonic - time.monotonic())
+        return max(0.0, rem)
+
+    def _llm_deadline(self) -> float:
+        d = time.monotonic() + self._time_remaining()
+        if self.deadline_monotonic is not None:
+            d = min(d, self.deadline_monotonic)
+        return d
 
     def _budget_remaining(self) -> float:
         if self.budget_ledger is not None:
@@ -229,13 +241,15 @@ class LangGraphThreatHunter:
 
         # 1 & 2. Run Tier-1 unified_engine + Routed Tier-2 Sigma scan CONCURRENTLY!
         def _run_unified() -> Any:
+            u_timeout = max(10, min(180, int(self._time_remaining() * 0.75)))
             if self.zero_a_rules:
-                return zr.unified_engine.run(timeout_seconds=180, skip_rules=True)
-            return zr.unified_engine.run(timeout_seconds=180)
+                return zr.unified_engine.run(timeout_seconds=u_timeout, skip_rules=True)
+            return zr.unified_engine.run(timeout_seconds=u_timeout)
 
         def _run_sigma() -> list[dict[str, Any]]:
+            s_timeout = max(10, min(150, int(self._time_remaining() * 0.65)))
             try:
-                sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=150)
+                sigma_res = zr.scan(include_unified=False, include_sigma=True, timeout_seconds=s_timeout)
                 return list(sigma_res.detections)
             except Exception as exc:
                 print(f"[stage0] sigma scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
@@ -522,7 +536,7 @@ class LangGraphThreatHunter:
             rita_seeds.append({"ev_id": ev, "cat": h.get("category"), "target": h.get("dst_ip") or h.get("apex") or h.get("dquery")})
 
         linux_web_seeds: list[dict[str, Any]] = []
-        for h in (web_hits + linux_hits + zeek_hits)[:10]:
+        for h in (web_hits[:4] + linux_hits[:4] + zeek_hits[:4]):
             did = str(h.get("physical_record_id") or "")
             if did not in self.log_store.id_to_loc:
                 continue
@@ -539,6 +553,7 @@ class LangGraphThreatHunter:
         self.fallback_stage0_tas = dict(fb_tas)
         self._tier1_ev_ids = list(preconfirm_evs)
         self._tier1_tas = sorted(preconfirm_ta_evs.keys())
+        self._tier1_ta_map = {ta: list(evs)[:3] for ta, evs in sorted(preconfirm_ta_evs.items())}
         self.system_prompt = build_chain_investigator_system_prompt(self.available_columns)
         self.stage0_profile = {
             "scenario": self.scenario_id,
@@ -550,14 +565,32 @@ class LangGraphThreatHunter:
             "pre_confirmed_count": len(preconfirm_evs),
             "pre_confirmed_tas": self._tier1_tas,
             "tier1_pre_confirmed": tier1_seeds[:12],
-            "tier2_sigma_seeds": tier2_seeds[:8] if not tier1_dets else [],
+            "tier2_sigma_seeds": tier2_seeds[:8],
             "hijack_lolbas_seeds": hijack_seeds[:8],
             "peer_outliers": peer_seeds[:10],
             "rita_hits": rita_seeds[:6],
             "winsec_high_signal": winsec_seeds[:8],
-            "web_linux_zeek_hits": linux_web_seeds[:8],
+            "web_linux_zeek_hits": linux_web_seeds[:12],
             "soc_hunting_dossier": soc_dossier,
         }
+
+        if self.output_path is not None:
+            try:
+                ckpt_pred, ckpt_rep = build_and_validate_prediction(
+                    evidence_store=self.evidence_store,
+                    log_store=self.log_store,
+                    fallback_stage0_tas=self.fallback_stage0_tas,
+                    fallback_stage0_ids=self.fallback_stage0_ids,
+                    ta_subset_sync=self.ta_subset_sync,
+                )
+                atomic_submit_prediction(
+                    prediction=ckpt_pred,
+                    validation_report=ckpt_rep,
+                    evidence_store=self.evidence_store,
+                    output_path=self.output_path,
+                )
+            except Exception as exc:
+                print(f"[stage0-lg] checkpoint write warning ({self.scenario_id}): {exc}", file=sys.stderr)
 
         elapsed = time.monotonic() - t0
         print(
@@ -599,6 +632,7 @@ class LangGraphThreatHunter:
         assert self.executor is not None
         msgs = build_triage_scout_messages(self.stage0_profile)
         triage_tools = get_triage_scout_tool_schemas()
+        allowed_triage = {t["function"]["name"] for t in triage_tools}
         brief: dict[str, Any] = {}
 
         for t_turn in range(2):
@@ -622,6 +656,7 @@ class LangGraphThreatHunter:
                     role="triage_scout",
                     reasoning_effort=None,
                     scenario_id=self.scenario_id,
+                    deadline_monotonic=self._llm_deadline(),
                 )
             except Exception as exc:
                 print(f"[lg-triage] turn={t_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
@@ -638,6 +673,15 @@ class LangGraphThreatHunter:
                 parsed, err = _parse_tool_args(tc["function"]["arguments"])
                 if err or parsed is None:
                     msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                    continue
+                if name not in allowed_triage:
+                    msgs.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc_id,
+                            "content": json.dumps({"error": f"Tool {name!r} is not permitted for triage_scout"}),
+                        }
+                    )
                     continue
                 if name == "submit_triage_brief":
                     brief = dict(parsed)
@@ -656,11 +700,12 @@ class LangGraphThreatHunter:
             if done_triage:
                 break
 
-        anchors = [str(x) for x in (brief.get("anchor_ev_ids") or []) if str(x)]
-        tier1_set = set(self._tier1_ev_ids)
+        anchors = [str(x).strip().upper() for x in (brief.get("anchor_ev_ids") or []) if str(x).strip()]
+        tier1_set = {str(x).upper() for x in self._tier1_ev_ids}
         skip_inv = bool(
             self._tier1_ev_ids
             and brief.get("tier1_clean_only") is True
+            and anchors
             and all(a in tier1_set for a in anchors)
         )
         return {"triage_brief": brief, "skip_investigation": skip_inv}
@@ -720,6 +765,7 @@ class LangGraphThreatHunter:
                 role="chain_investigator",
                 reasoning_effort=None,
                 scenario_id=self.scenario_id,
+                deadline_monotonic=self._llm_deadline(),
             )
         except BudgetExceededError as exc:
             print(f"[lg-hunter] budget ceiling reached ({self.scenario_id}): {exc}", file=sys.stderr)
@@ -802,6 +848,7 @@ class LangGraphThreatHunter:
         consec_sql = int(state.get("consecutive_sql_turns") or 0)
         turn_tool_names: list[str] = []
 
+        allowed_inv = {t["function"]["name"] for t in self.investigator_tools}
         for tc in tcs:
             tc_id = str(tc["id"])
             name = str(tc["function"]["name"])
@@ -810,6 +857,9 @@ class LangGraphThreatHunter:
             if err or parsed_args is None:
                 tool_out = json.dumps({"error": err or "Invalid arguments"})
                 effects: dict[str, Any] = {}
+            elif name not in allowed_inv:
+                tool_out = json.dumps({"error": f"Tool {name!r} is not permitted for chain_investigator"})
+                effects = {}
             else:
                 op_id = make_op_id(self.thread_id, turn_idx, tc_id)
                 tool_out, effects = self.executor.execute(
@@ -879,8 +929,11 @@ class LangGraphThreatHunter:
 
         is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
         confirmed_evs = [e["ev_id"] for e in confirmed]
-        claimed_tas = sorted(self.evidence_store.get_ta_claims().keys())
-        drifted_from_tier1 = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (set(claimed_tas) != set(self._tier1_tas))
+        current_ta_map = {
+            k: list(v.get("top_ev_ids") or [])[:3]
+            for k, v in sorted(self.evidence_store.get_ta_claims().items())
+        }
+        drifted_from_tier1 = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (current_ta_map != self._tier1_ta_map)
         if is_blind or (confirmed and drifted_from_tier1):
             reason = "blind_scenario_adjudication" if is_blind else "precision_and_ta_adjudication"
             return {"critic_triggered": True, "critic_reason": reason}
@@ -892,77 +945,91 @@ class LangGraphThreatHunter:
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 3: Precision Auditor (glm-5.3-flash, low, <= 2 turns, 5 tools)."""
         assert self.executor is not None
-        msgs = build_precision_auditor_messages(
-            scenario_id=self.scenario_id,
-            evidence_store=self.evidence_store,
-            isolation_report=self._last_isolation_report,
-            hosts_profile=self.hosts_list,
-            sources_profile=self.sources_count,
-            dossier=self.stage0_profile.get("soc_hunting_dossier") or {},
-            tier1_ev_ids=self._tier1_ev_ids,
-        )
-        adj_tools = get_adjudicator_tool_schemas()
         collected_ops: list[dict[str, Any]] = []
+        try:
+            msgs = build_precision_auditor_messages(
+                scenario_id=self.scenario_id,
+                evidence_store=self.evidence_store,
+                isolation_report=self._last_isolation_report,
+                hosts_profile=self.hosts_list,
+                sources_profile=self.sources_count,
+                dossier=self.stage0_profile.get("soc_hunting_dossier") or {},
+                tier1_ev_ids=self._tier1_ev_ids,
+            )
+            adj_tools = get_adjudicator_tool_schemas()
+            allowed_adj = {t["function"]["name"] for t in adj_tools}
 
-        for adj_turn in range(2):
-            if self._budget_remaining() < 0.008 or self._time_remaining() < 15.0:
-                break
-            if adj_turn == 1:
-                msgs.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "FINAL ADJUDICATION TURN: Call `update_prediction_patch(..., finish=true)` NOW with your final "
-                            "retractions/confirmations/TA fixes (or `ops=[]` if the draft is already optimal)."
-                        ),
-                    }
-                )
-            try:
-                resp = self.llm_client.chat_completion(
-                    messages=msgs,
-                    tools=adj_tools,
-                    max_tokens=3072,
-                    temperature=0.0,
-                    role="precision_auditor",
-                    reasoning_effort=None,
-                    scenario_id=self.scenario_id,
-                )
-            except Exception as exc:
-                print(f"[lg-adjudicator] turn={adj_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
-                break
-
-            fr, content, tcs = _extract_choice_info(resp)
-            if fr == "length" or not tcs:
-                break
-
-            msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
-            done_adj = False
-            for tc in tcs:
-                tc_id = str(tc["id"])
-                name = str(tc["function"]["name"])
-                parsed, err = _parse_tool_args(tc["function"]["arguments"])
-                if err or parsed is None:
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
-                    continue
-                if name == "update_prediction_patch":
-                    ops = parsed.get("ops") or []
-                    if isinstance(ops, list):
-                        collected_ops.extend(ops)
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ops": len(ops)})})
-                    if bool(parsed.get("finish")) or len(tcs) == 1:
-                        done_adj = True
-                else:
-                    op_id = make_op_id(self.thread_id, 900 + adj_turn, tc_id)
-                    tool_out, _ = self.executor.execute(
-                        name,
-                        parsed,
-                        epoch=99,
-                        op_id=op_id,
-                        actor="independent_critic",
+            for adj_turn in range(2):
+                if self._budget_remaining() < 0.008 or self._time_remaining() < 15.0:
+                    break
+                if adj_turn == 1:
+                    msgs.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "FINAL ADJUDICATION TURN: Call `update_prediction_patch(..., finish=true)` NOW with your final "
+                                "retractions/confirmations/TA fixes (or `ops=[]` if the draft is already optimal)."
+                            ),
+                        }
                     )
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
-            if done_adj:
-                break
+                try:
+                    resp = self.llm_client.chat_completion(
+                        messages=msgs,
+                        tools=adj_tools,
+                        max_tokens=3072,
+                        temperature=0.0,
+                        role="precision_auditor",
+                        reasoning_effort=None,
+                        scenario_id=self.scenario_id,
+                        deadline_monotonic=self._llm_deadline(),
+                    )
+                except Exception as exc:
+                    print(f"[lg-adjudicator] turn={adj_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
+                    break
+
+                fr, content, tcs = _extract_choice_info(resp)
+                if fr == "length" or not tcs:
+                    break
+
+                msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+                done_adj = False
+                for tc in tcs:
+                    tc_id = str(tc["id"])
+                    name = str(tc["function"]["name"])
+                    parsed, err = _parse_tool_args(tc["function"]["arguments"])
+                    if err or parsed is None:
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                        continue
+                    if name not in allowed_adj:
+                        msgs.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc_id,
+                                "content": json.dumps({"error": f"Tool {name!r} is not permitted for precision_auditor"}),
+                            }
+                        )
+                        continue
+                    if name == "update_prediction_patch":
+                        ops = parsed.get("ops") or []
+                        if isinstance(ops, list):
+                            collected_ops.extend(ops)
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ops": len(ops)})})
+                        if bool(parsed.get("finish")) or len(tcs) == 1:
+                            done_adj = True
+                    else:
+                        op_id = make_op_id(self.thread_id, 900 + adj_turn, tc_id)
+                        tool_out, _ = self.executor.execute(
+                            name,
+                            parsed,
+                            epoch=99,
+                            op_id=op_id,
+                            actor="independent_critic",
+                        )
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+                if done_adj:
+                    break
+        except Exception as exc:
+            print(f"[lg-adjudicator] optional role failed gracefully ({self.scenario_id}): {exc}", file=sys.stderr)
 
         return {"pending_critic_ops": collected_ops}
 
@@ -990,9 +1057,12 @@ class LangGraphThreatHunter:
             return {"tactic_triggered": False}
         is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
         confirmed_evs = [e["ev_id"] for e in confirmed]
-        claimed_tas = sorted(self.evidence_store.get_ta_claims().keys())
-        drifted = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (set(claimed_tas) != set(self._tier1_tas))
-        if is_blind or drifted or not claimed_tas:
+        current_ta_map = {
+            k: list(v.get("top_ev_ids") or [])[:3]
+            for k, v in sorted(self.evidence_store.get_ta_claims().items())
+        }
+        drifted = (set(confirmed_evs) != set(self._tier1_ev_ids)) or (current_ta_map != self._tier1_ta_map)
+        if is_blind or drifted or not current_ta_map:
             return {"tactic_triggered": True}
         return {"tactic_triggered": False}
 
@@ -1002,74 +1072,88 @@ class LangGraphThreatHunter:
     def node_tactic_mapper(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 4: ATT&CK Tactic Mapper (glm-5.3, low, <= 2 turns, TA-only ops)."""
         assert self.executor is not None
-        msgs = build_tactic_mapper_messages(
-            scenario_id=self.scenario_id,
-            evidence_store=self.evidence_store,
-            tier1_tas=self._tier1_tas,
-        )
-        ta_tools = get_tactic_mapper_tool_schemas()
         collected_ops: list[dict[str, Any]] = []
+        try:
+            msgs = build_tactic_mapper_messages(
+                scenario_id=self.scenario_id,
+                evidence_store=self.evidence_store,
+                tier1_tas=self._tier1_tas,
+            )
+            ta_tools = get_tactic_mapper_tool_schemas()
+            allowed_ta = {t["function"]["name"] for t in ta_tools}
 
-        for ta_turn in range(2):
-            if self._budget_remaining() < 0.02 or self._time_remaining() < 10.0:
-                break
-            if ta_turn == 1:
-                msgs.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "FINAL TACTIC MAPPING TURN: Call `update_prediction_patch(..., finish=true)` NOW with your "
-                            "`set_ta` / `remove_ta` ops (or `ops=[]` if current TAs are already exact)."
-                        ),
-                    }
-                )
-            try:
-                resp = self.llm_client.chat_completion(
-                    messages=msgs,
-                    tools=ta_tools,
-                    max_tokens=2048,
-                    temperature=0.0,
-                    role="tactic_mapper",
-                    reasoning_effort=None,
-                    scenario_id=self.scenario_id,
-                )
-            except Exception as exc:
-                print(f"[lg-tactic] turn={ta_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
-                break
-
-            fr, content, tcs = _extract_choice_info(resp)
-            if fr == "length" or not tcs:
-                break
-            msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
-            done_ta = False
-            for tc in tcs:
-                tc_id = str(tc["id"])
-                name = str(tc["function"]["name"])
-                parsed, err = _parse_tool_args(tc["function"]["arguments"])
-                if err or parsed is None:
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
-                    continue
-                if name == "update_prediction_patch":
-                    ops = parsed.get("ops") or []
-                    if isinstance(ops, list):
-                        # Strict guardrail: Tactic Mapper may ONLY emit set_ta / remove_ta
-                        ta_only = [op for op in ops if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")]
-                        collected_ops.extend(ta_only)
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ta_ops": len(ops)})})
-                    if bool(parsed.get("finish")) or len(tcs) == 1:
-                        done_ta = True
-                else:
-                    op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
-                    tool_out, _ = self.executor.execute(
-                        name,
-                        parsed,
-                        epoch=98,
-                        op_id=op_id,
-                        actor="tactic_mapper",
+            for ta_turn in range(2):
+                if self._budget_remaining() < 0.02 or self._time_remaining() < 10.0:
+                    break
+                if ta_turn == 1:
+                    msgs.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "FINAL TACTIC MAPPING TURN: Call `update_prediction_patch(..., finish=true)` NOW with your "
+                                "`set_ta` / `remove_ta` ops (or `ops=[]` if current TAs are already exact)."
+                            ),
+                        }
                     )
-                    msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
-            if done_ta:
-                break
+                try:
+                    resp = self.llm_client.chat_completion(
+                        messages=msgs,
+                        tools=ta_tools,
+                        max_tokens=2048,
+                        temperature=0.0,
+                        role="tactic_mapper",
+                        reasoning_effort=None,
+                        scenario_id=self.scenario_id,
+                        deadline_monotonic=self._llm_deadline(),
+                    )
+                except Exception as exc:
+                    print(f"[lg-tactic] turn={ta_turn} error ({self.scenario_id}): {exc}", file=sys.stderr)
+                    break
+
+                fr, content, tcs = _extract_choice_info(resp)
+                if fr == "length" or not tcs:
+                    break
+                msgs.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+                done_ta = False
+                for tc in tcs:
+                    tc_id = str(tc["id"])
+                    name = str(tc["function"]["name"])
+                    parsed, err = _parse_tool_args(tc["function"]["arguments"])
+                    if err or parsed is None:
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"error": err or "Invalid args"})})
+                        continue
+                    if name not in allowed_ta:
+                        msgs.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc_id,
+                                "content": json.dumps({"error": f"Tool {name!r} is not permitted for tactic_mapper"}),
+                            }
+                        )
+                        continue
+                    if name == "update_prediction_patch":
+                        ops = parsed.get("ops") or []
+                        if isinstance(ops, list):
+                            # Strict guardrail: Tactic Mapper may ONLY emit set_ta / remove_ta
+                            ta_only = [op for op in ops if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")]
+                            collected_ops.extend(ta_only)
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ta_ops": len(ops)})})
+                        if bool(parsed.get("finish")) or len(tcs) == 1:
+                            done_ta = True
+                    else:
+                        op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
+                        tool_out, _ = self.executor.execute(
+                            name,
+                            parsed,
+                            epoch=98,
+                            op_id=op_id,
+                            actor="tactic_mapper",
+                        )
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
+                if done_ta:
+                    break
+        except Exception as exc:
+            print(f"[lg-tactic] optional role failed gracefully ({self.scenario_id}): {exc}", file=sys.stderr)
 
         return {"pending_tactic_ops": collected_ops}
 

@@ -302,7 +302,14 @@ def build_chain_investigator_initial_message(
     triage_brief: dict[str, Any],
 ) -> str:
     """Compact Turn-0 briefing for Chain Investigator combining Triage Brief + Stage 0 profile."""
-    brief_block = json.dumps(triage_brief or {}, ensure_ascii=False, separators=(",", ":"), default=str)[:1400]
+    compact_brief = {
+        "tier1_clean_only": bool((triage_brief or {}).get("tier1_clean_only", False)),
+        "anchor_ev_ids": list((triage_brief or {}).get("anchor_ev_ids") or [])[:12],
+        "suspect_hosts": list((triage_brief or {}).get("suspect_hosts") or [])[:12],
+        "open_hypotheses": [str(h)[:240] for h in list((triage_brief or {}).get("open_hypotheses") or [])[:8]],
+        "notes": str((triage_brief or {}).get("notes") or "")[:400],
+    }
+    brief_block = json.dumps(compact_brief, ensure_ascii=False, separators=(",", ":"), default=str)
     return (
         f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n\n"
         f"{build_initial_user_message(stage0_profile)}\n"
@@ -340,7 +347,24 @@ def build_tactic_mapper_messages(
     tier1_tas: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Role 4: ATT&CK Tactic Mapper (<= 2 turns, ~1.5k-2.5k tokens) — dedicated 30% TA_F1 optimization."""
-    confirmed = evidence_store.list_evidence(status="confirmed", limit=45)
+    confirmed = evidence_store.list_evidence(status="confirmed", limit=None)
+    ta_claims = evidence_store.get_ta_claims()
+    anchor_ev_ids: list[str] = []
+    for claim in ta_claims.values():
+        for ref in claim.get("top_ev_ids") or []:
+            sref = str(ref)
+            if sref not in anchor_ev_ids:
+                anchor_ev_ids.append(sref)
+    steps = evidence_store.get_attack_steps()
+    for s in steps:
+        for ref in s.get("linked_ev_ids") or []:
+            sref = str(ref)
+            if sref not in anchor_ev_ids:
+                anchor_ev_ids.append(sref)
+    anchor_set = set(anchor_ev_ids)
+    prioritized = [e for e in confirmed if e["ev_id"] in anchor_set] + [
+        e for e in confirmed if e["ev_id"] not in anchor_set
+    ]
     compact_ev = [
         {
             "ev_id": e["ev_id"],
@@ -349,17 +373,44 @@ def build_tactic_mapper_messages(
             "kind": e.get("kind") or "",
             "sum": str(e.get("summary") or "")[:120],
         }
-        for e in confirmed
+        for e in prioritized[:45]
     ]
-    steps = evidence_store.get_attack_steps()
-    ta_claims = evidence_store.get_ta_claims()
-    payload = {
-        "scenario": scenario_id,
-        "tier1_protected_tas": list(tier1_tas or []),
-        "confirmed_evidence": compact_ev,
-        "attack_steps": [{"step": s["step_name"], "title": s["title"], "ev_ids": s["ev_ids"][:6]} for s in steps[:12]],
-        "current_ta_claims": {k: v.get("top_ev_ids", []) for k, v in sorted(ta_claims.items())},
-    }
+    step_items = [
+        {
+            "step": s.get("step_id") or "",
+            "title": str(s.get("title") or "")[:80],
+            "ev_ids": list(s.get("linked_ev_ids") or [])[:6],
+        }
+        for s in steps[:12]
+    ]
+    claims_map = {k: list(v.get("top_ev_ids") or [])[:3] for k, v in sorted(ta_claims.items())}
+
+    def _make_payload(ev_list: list[dict[str, Any]], step_list: list[dict[str, Any]], om_count: int) -> dict[str, Any]:
+        obj: dict[str, Any] = {
+            "scenario": scenario_id,
+            "tier1_protected_tas": list(tier1_tas or []),
+            "confirmed_evidence": ev_list,
+            "attack_steps": step_list,
+            "current_ta_claims": claims_map,
+        }
+        if om_count > 0:
+            obj["omitted_confirmed_count"] = om_count
+            obj["paging_hint"] = "Use read_tool_result or get_records_by_ids if you need omitted confirmed items."
+        return obj
+
+    max_chars = 7000
+    ev_slice = list(compact_ev)
+    step_slice = list(step_items)
+    payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    while len(user_json) > max_chars and ev_slice:
+        ev_slice.pop()
+        payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    while len(user_json) > max_chars and step_slice:
+        step_slice.pop()
+        payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
+        user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     sys_msg = (
         "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 2 turns.\n"
         "You have 3 tools: `lookup_tactic_guidance`, `get_records_by_ids`, and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
@@ -370,7 +421,6 @@ def build_tactic_mapper_messages(
         "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
         "4. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
     )
-    user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)[:7000]
     return [
         {"role": "system", "content": sys_msg},
         {"role": "user", "content": user_json},
