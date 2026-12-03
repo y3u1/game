@@ -2340,10 +2340,12 @@ class LocalToolExecutor:
             return err, err, 0
         try:
             exec_sql = sql
-            # Auto-inject `did` on non-aggregate SELECT queries so returned rows ALWAYS get E00x refs
+            # Auto-inject `did` on non-aggregate, non-DISTINCT SELECT queries so returned rows get E00x refs without altering DISTINCT semantics
+            is_select = bool(re.match(r"^\s*SELECT\b", exec_sql, re.IGNORECASE))
+            is_distinct = bool(re.match(r"^\s*SELECT\s+DISTINCT\b", exec_sql, re.IGNORECASE))
             is_agg = bool(re.search(r"\b(?:GROUP\s+BY|COUNT\s*\(|SUM\s*\(|MIN\s*\(|MAX\s*\(|AVG\s*\()", exec_sql, re.IGNORECASE))
-            if not is_agg and "did" in cols and not re.search(r"\bdid\b|\*", exec_sql.split("FROM")[0], re.IGNORECASE):
-                exec_sql = re.sub(r"^(\s*SELECT\s+(?:DISTINCT\s+)?)", r"\1did, ", exec_sql, count=1, flags=re.IGNORECASE)
+            if is_select and not is_agg and not is_distinct and "did" in cols and not re.search(r"\bdid\b|\*", exec_sql.split("FROM")[0], re.IGNORECASE):
+                exec_sql = re.sub(r"^(\s*SELECT\s+)", r"\1did, ", exec_sql, count=1, flags=re.IGNORECASE)
             # Fix `OFFSET` without `LIMIT` (invalid SQLite syntax)
             if re.search(r"\bOFFSET\s+\d+", exec_sql, re.IGNORECASE) and not re.search(r"\bLIMIT\s+\d+", exec_sql, re.IGNORECASE):
                 exec_sql = re.sub(r"\bOFFSET\b", "LIMIT 100 OFFSET", exec_sql, count=1, flags=re.IGNORECASE)

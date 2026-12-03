@@ -44,7 +44,7 @@ MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "7"))
 MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "2"))))
 AGENT_ENGINE = os.environ.get("AGENT_ENGINE", "langgraph").strip().lower()
 AGENT_BUDGET_MODE = os.environ.get("AGENT_BUDGET_MODE", "global").strip().lower()
-AGENT_MAX_COST_RMB = float(os.environ.get("AGENT_MAX_COST_RMB", "18.5"))
+AGENT_MAX_COST_RMB = float(os.environ.get("AGENT_MAX_COST_RMB", "4.85"))
 
 
 def analyze_scenario(

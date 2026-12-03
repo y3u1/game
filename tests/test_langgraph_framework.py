@@ -451,6 +451,7 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertIn("TA0005", pred["ta_physical_ids"])
             self.assertIn("TA0011", pred["ta_physical_ids"])
             self.assertLessEqual(ledger.summary()["total_cost_rmb"], 3.0)
+            hunter.evidence_store.close()
             ledger.close()
 
     def test_7_v7_dossier_sql_fixes_glm53_cache_and_flagship_routing(self) -> None:
@@ -779,6 +780,7 @@ class TestLangGraphFramework(unittest.TestCase):
             t_out = h2.node_triage_scout({})
             self.assertFalse(t_out["skip_investigation"])
             self.assertEqual(h2.evidence_store.latest_rev_id(), rev_before)
+            h2.evidence_store.close()
 
             # P1 #3: Behavioral A18/A19/A20 rules match novel IP 203.0.113.99 via self-signed IP-CN cert
             ur = json.loads((Path(__file__).resolve().parent.parent / "rules" / "curated" / "unified_rules.json").read_text(encoding="utf-8"))
@@ -1089,6 +1091,101 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertTrue(any(f["signal"] == "ad_object_guid" and f["ta"] == "TA0006" for f in items_by_did["pr-0003"]))
             self.assertTrue(any(f["signal"] == "security_event_id" and f["event_id"] == "4662" for f in items_by_did["pr-0003"]))
             self.assertTrue(any(f["signal"] == "zeek_conn_state" and f["state"] == "S0" for f in items_by_did["pr-0004"]))
+
+    def test_12_v17_review_bugfixes(self) -> None:
+        from submission_agent import runner as runner_mod
+        from submission_agent.evidence_store import EvidenceStore
+        from submission_agent.incremental_predictor import build_and_validate_prediction
+        from submission_agent.langgraph_agent import LangGraphThreatHunter
+        from submission_agent.llm_client import CompetitionLLMClient
+        from submission_agent.local_tools import LocalToolExecutor, ProvenanceGraph
+        from submission_agent.log_store import ScenarioLogStore
+
+        # 1. P1 #1: Default budget cap respects README's 5.0 RMB limit even for >= 4 scenarios
+        self.assertLessEqual(runner_mod.AGENT_MAX_COST_RMB, 5.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, idx_p, data_d = _create_synthetic_scenario(root)
+            ls = ScenarioLogStore("v17_fix", idx_p, data_d)
+            ev = EvidenceStore(root / "ev17.db", scenario_id="v17_fix", run_id="r17")
+
+            # 2. P1 #2: Retracting the last confirmed evidence must NOT be resurrected via TA claims
+            ev.apply_patch_ops(
+                op_id="op_c1",
+                actor="chain_investigator",
+                ops=[
+                    {"op": "confirm_ev", "ev_ids": ["pr-0001"], "reason": "init"},
+                    {"op": "set_ta", "ta": "TA0002", "top_ev_ids": ["pr-0001"], "reason": "exec"},
+                ],
+                valid_did_checker=lambda d: d in ls.id_to_loc,
+            )
+            ev.apply_patch_ops(
+                op_id="op_r1",
+                actor="precision_auditor",
+                ops=[{"op": "retract_ev", "ev_ids": ["pr-0001"], "reason": "benign"}],
+                valid_did_checker=lambda d: d in ls.id_to_loc,
+            )
+            pred_after_retract, _ = build_and_validate_prediction(evidence_store=ev, log_store=ls)
+            self.assertEqual(pred_after_retract["physical_id_set"], [])
+            self.assertEqual(pred_after_retract["ta_physical_ids"], {})
+
+            # 3. P1 #3 + P2 #5: SQL cache preserves case-sensitive literals & SELECT DISTINCT preserves projection
+            udb = root / "u17.db"
+            conn = sqlite3.connect(str(udb))
+            conn.execute("CREATE TABLE logs (did TEXT, dhost TEXT, duid TEXT)")
+            conn.execute("INSERT INTO logs VALUES ('pr-0001', 'wks-01', 'AbC')")
+            conn.execute("INSERT INTO logs VALUES ('pr-0002', 'wks-01', 'abc')")
+            conn.commit()
+            conn.close()
+            pg = ProvenanceGraph(None)
+            ex = LocalToolExecutor(
+                log_store=ls,
+                evidence_store=ev,
+                db_path=udb,
+                provenance_graph=pg,
+                available_columns=["did", "dhost", "duid"],
+            )
+            out1, _ = ex.execute("query_unified_sql", {"sql": "SELECT did FROM logs WHERE duid = 'AbC'"}, epoch=1, op_id="q1")
+            out2, _ = ex.execute("query_unified_sql", {"sql": "SELECT did FROM logs WHERE duid = 'abc'"}, epoch=1, op_id="q2")
+            r1 = json.loads(out1)
+            r2 = json.loads(out2)
+            self.assertFalse(r2.get("cache_hit", False))
+            self.assertNotEqual(r1["rows"][0]["ev_id"], r2["rows"][0]["ev_id"])
+
+            out_dist, _ = ex.execute("query_unified_sql", {"sql": "SELECT DISTINCT dhost FROM logs"}, epoch=1, op_id="q3")
+            r_dist = json.loads(out_dist)
+            self.assertEqual(r_dist["total_rows"], 1)
+            self.assertEqual(r_dist["rows"], [{"dhost": "wks-01"}])
+
+            # 4. P2 #4: Failed apply_patch_ops batch rolls back atomically (nothing leaks on later audit write)
+            with self.assertRaises(ValueError):
+                ev.apply_patch_ops(
+                    op_id="op_bad_batch",
+                    actor="chain_investigator",
+                    ops=[
+                        {"op": "confirm_ev", "ev_ids": ["pr-0002"], "reason": "should rollback"},
+                        {"op": "add_step", "step_id": "S99", "order_idx": "not_an_int", "ev_ids": ["pr-0002"]},
+                    ],
+                    valid_did_checker=lambda d: d in ls.id_to_loc,
+                )
+            ev.log_audit("unrelated_event", {"ok": True})
+            self.assertEqual(ev.list_evidence(status="confirmed", limit=None), [])
+            ev.close()
+
+            # 5. P2 #6: Expired deadline skips Stage 0 scans completely
+            hunter0 = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(available_models=[]),
+                workdir=root / "h0",
+                run_id="r0",
+                time_budget_seconds=0.0,
+                deadline_monotonic=0.0,
+            )
+            st0 = hunter0.node_stage0({})
+            self.assertEqual(st0["done_reason"], "deadline_exhausted_before_stage0")
+            self.assertIsNone(hunter0.db_path)
+            hunter0.evidence_store.close()
 
 
 if __name__ == "__main__":
