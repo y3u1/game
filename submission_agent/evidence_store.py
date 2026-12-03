@@ -127,9 +127,8 @@ def canonical_json(obj: Any) -> str:
 
 
 def normalize_sql_for_fingerprint(sql: str) -> str:
-    """Collapse whitespace and trailing semicolons for SQL deduplication."""
-    cleaned = re.sub(r"\s+", " ", (sql or "").strip()).rstrip(";").strip()
-    return cleaned.casefold()
+    """Trim outer whitespace and trailing semicolons while preserving case-sensitive SQL literals."""
+    return (sql or "").strip().rstrip(";").strip()
 
 
 def make_query_fingerprint(tool_name: str, args: dict[str, Any], db_version: str) -> str:
@@ -607,117 +606,121 @@ class EvidenceStore:
                 }
 
             warnings: list[str] = []
-            for raw_op in ops:
-                if not isinstance(raw_op, dict):
-                    warnings.append("Ignored non-dict patch op")
-                    continue
-                kind = str(raw_op.get("op") or "").strip().lower()
-                if kind in ("confirm_ev", "retract_ev"):
-                    target_status = "confirmed" if kind == "confirm_ev" else "retracted"
-                    step_id = str(raw_op.get("step") or raw_op.get("step_id") or "").strip()
-                    reason = str(raw_op.get("reason") or "").strip()[:300]
-                    refs = raw_op.get("ev_ids") or raw_op.get("ids") or []
-                    if isinstance(refs, str):
-                        refs = [refs]
-                    for ref in refs:
-                        ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
-                        if not ev_id:
+            try:
+                for raw_op in ops:
+                    if not isinstance(raw_op, dict):
+                        warnings.append("Ignored non-dict patch op")
+                        continue
+                    kind = str(raw_op.get("op") or "").strip().lower()
+                    if kind in ("confirm_ev", "retract_ev"):
+                        target_status = "confirmed" if kind == "confirm_ev" else "retracted"
+                        step_id = str(raw_op.get("step") or raw_op.get("step_id") or "").strip()
+                        reason = str(raw_op.get("reason") or "").strip()[:300]
+                        refs = raw_op.get("ev_ids") or raw_op.get("ids") or []
+                        if isinstance(refs, str):
+                            refs = [refs]
+                        for ref in refs:
+                            ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
+                            if not ev_id:
+                                continue
+                            self._conn.execute(
+                                """
+                                UPDATE evidence_items
+                                SET status = ?,
+                                    step_id = CASE WHEN ? != '' THEN ? ELSE step_id END,
+                                    rationale = CASE WHEN ? != '' THEN ? ELSE rationale END,
+                                    updated_at = ?
+                                WHERE ev_id = ?
+                                """,
+                                (target_status, step_id, step_id, reason, reason, now, ev_id),
+                            )
+                    elif kind == "set_ta":
+                        ta_id = str(raw_op.get("ta") or raw_op.get("ta_id") or "").strip().upper()
+                        if not re.fullmatch(r"TA\d{4}", ta_id):
+                            warnings.append(f"Rejected invalid TA format: {ta_id!r}")
                             continue
+                        refs = raw_op.get("top_ev_ids") or raw_op.get("ev_ids") or []
+                        if isinstance(refs, str):
+                            refs = [refs]
+                        resolved_evs: list[str] = []
+                        for ref in refs:
+                            ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
+                            if ev_id and ev_id not in resolved_evs:
+                                resolved_evs.append(ev_id)
+                            if len(resolved_evs) >= 3:
+                                break
+                        if not resolved_evs:
+                            warnings.append(f"set_ta {ta_id} had no valid ev_ids; skipped")
+                            continue
+                        reason = str(raw_op.get("reason") or "").strip()[:300]
                         self._conn.execute(
                             """
-                            UPDATE evidence_items
-                            SET status = ?,
-                                step_id = CASE WHEN ? != '' THEN ? ELSE step_id END,
-                                rationale = CASE WHEN ? != '' THEN ? ELSE rationale END,
-                                updated_at = ?
-                            WHERE ev_id = ?
+                            INSERT INTO ta_claims(ta_id, top_ev_ids, status, justification, updated_at)
+                            VALUES (?, ?, 'confirmed', ?, ?)
+                            ON CONFLICT(ta_id) DO UPDATE SET
+                                top_ev_ids = excluded.top_ev_ids,
+                                status = 'confirmed',
+                                justification = excluded.justification,
+                                updated_at = excluded.updated_at
                             """,
-                            (target_status, step_id, step_id, reason, reason, now, ev_id),
+                            (ta_id, json.dumps(resolved_evs), reason, now),
                         )
-                elif kind == "set_ta":
-                    ta_id = str(raw_op.get("ta") or raw_op.get("ta_id") or "").strip().upper()
-                    if not re.fullmatch(r"TA\d{4}", ta_id):
-                        warnings.append(f"Rejected invalid TA format: {ta_id!r}")
-                        continue
-                    refs = raw_op.get("top_ev_ids") or raw_op.get("ev_ids") or []
-                    if isinstance(refs, str):
-                        refs = [refs]
-                    resolved_evs: list[str] = []
-                    for ref in refs:
-                        ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
-                        if ev_id and ev_id not in resolved_evs:
-                            resolved_evs.append(ev_id)
-                        if len(resolved_evs) >= 3:
-                            break
-                    if not resolved_evs:
-                        warnings.append(f"set_ta {ta_id} had no valid ev_ids; skipped")
-                        continue
-                    reason = str(raw_op.get("reason") or "").strip()[:300]
-                    self._conn.execute(
-                        """
-                        INSERT INTO ta_claims(ta_id, top_ev_ids, status, justification, updated_at)
-                        VALUES (?, ?, 'confirmed', ?, ?)
-                        ON CONFLICT(ta_id) DO UPDATE SET
-                            top_ev_ids = excluded.top_ev_ids,
-                            status = 'confirmed',
-                            justification = excluded.justification,
-                            updated_at = excluded.updated_at
-                        """,
-                        (ta_id, json.dumps(resolved_evs), reason, now),
-                    )
-                elif kind == "remove_ta":
-                    ta_id = str(raw_op.get("ta") or raw_op.get("ta_id") or "").strip().upper()
-                    self._conn.execute("DELETE FROM ta_claims WHERE ta_id = ?", (ta_id,))
-                elif kind == "add_step":
-                    step_id = str(raw_op.get("step_id") or raw_op.get("step") or "").strip() or f"S{int(now) % 1000}"
-                    title = str(raw_op.get("title") or step_id)[:180]
-                    order_idx = int(raw_op.get("order_idx") or 0)
-                    refs = raw_op.get("ev_ids") or []
-                    resolved_evs = []
-                    for ref in refs:
-                        ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
-                        if ev_id and ev_id not in resolved_evs:
-                            resolved_evs.append(ev_id)
-                    hosts = sorted({str(h) for h in (raw_op.get("hosts") or []) if h})
-                    self._conn.execute(
-                        """
-                        INSERT INTO attack_steps(step_id, order_idx, title, host_set, linked_ev_ids, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(step_id) DO UPDATE SET
-                            order_idx = excluded.order_idx,
-                            title = excluded.title,
-                            host_set = excluded.host_set,
-                            linked_ev_ids = excluded.linked_ev_ids,
-                            updated_at = excluded.updated_at
-                        """,
-                        (step_id, order_idx, title, json.dumps(hosts), json.dumps(resolved_evs), now),
-                    )
-                else:
-                    warnings.append(f"Unknown patch op: {kind!r}")
+                    elif kind == "remove_ta":
+                        ta_id = str(raw_op.get("ta") or raw_op.get("ta_id") or "").strip().upper()
+                        self._conn.execute("DELETE FROM ta_claims WHERE ta_id = ?", (ta_id,))
+                    elif kind == "add_step":
+                        step_id = str(raw_op.get("step_id") or raw_op.get("step") or "").strip() or f"S{int(now) % 1000}"
+                        title = str(raw_op.get("title") or step_id)[:180]
+                        order_idx = int(raw_op.get("order_idx") or 0)
+                        refs = raw_op.get("ev_ids") or []
+                        resolved_evs = []
+                        for ref in refs:
+                            ev_id = self._ensure_ev_locked(str(ref), valid_did_checker, warnings)
+                            if ev_id and ev_id not in resolved_evs:
+                                resolved_evs.append(ev_id)
+                        hosts = sorted({str(h) for h in (raw_op.get("hosts") or []) if h})
+                        self._conn.execute(
+                            """
+                            INSERT INTO attack_steps(step_id, order_idx, title, host_set, linked_ev_ids, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(step_id) DO UPDATE SET
+                                order_idx = excluded.order_idx,
+                                title = excluded.title,
+                                host_set = excluded.host_set,
+                                linked_ev_ids = excluded.linked_ev_ids,
+                                updated_at = excluded.updated_at
+                            """,
+                            (step_id, order_idx, title, json.dumps(hosts), json.dumps(resolved_evs), now),
+                        )
+                    else:
+                        warnings.append(f"Unknown patch op: {kind!r}")
 
-            confirmed_count = int(
-                self._conn.execute("SELECT COUNT(*) FROM evidence_items WHERE status = 'confirmed'").fetchone()[0]
-            )
-            ta_count = int(
-                self._conn.execute("SELECT COUNT(*) FROM ta_claims WHERE status = 'confirmed'").fetchone()[0]
-            )
-            cur = self._conn.execute(
-                """
-                INSERT INTO prediction_revisions(op_id, actor, patch_ops_json, confirmed_count, ta_count, warnings_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    op_id,
-                    actor,
-                    json.dumps(ops, ensure_ascii=False, default=str),
-                    confirmed_count,
-                    ta_count,
-                    json.dumps(warnings, ensure_ascii=False),
-                    now,
-                ),
-            )
-            rev_id = int(cur.lastrowid)
-            self._conn.commit()
+                confirmed_count = int(
+                    self._conn.execute("SELECT COUNT(*) FROM evidence_items WHERE status = 'confirmed'").fetchone()[0]
+                )
+                ta_count = int(
+                    self._conn.execute("SELECT COUNT(*) FROM ta_claims WHERE status = 'confirmed'").fetchone()[0]
+                )
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO prediction_revisions(op_id, actor, patch_ops_json, confirmed_count, ta_count, warnings_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        op_id,
+                        actor,
+                        json.dumps(ops, ensure_ascii=False, default=str),
+                        confirmed_count,
+                        ta_count,
+                        json.dumps(warnings, ensure_ascii=False),
+                        now,
+                    ),
+                )
+                rev_id = int(cur.lastrowid)
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
             return {
                 "rev_id": rev_id,
                 "idempotent_replay": False,

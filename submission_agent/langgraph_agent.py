@@ -175,7 +175,7 @@ class LangGraphThreatHunter:
         self.budget_ledger = budget_ledger
         self.output_path = output_path
         self.max_turns = max(1, int(max_turns))
-        self.time_budget_seconds = max(30.0, float(time_budget_seconds))
+        self.time_budget_seconds = max(0.0, float(time_budget_seconds))
         self.enable_critic = (
             enable_critic
             if enable_critic is not None
@@ -245,6 +245,45 @@ class LangGraphThreatHunter:
 
     def node_stage0(self, state: HuntState) -> dict[str, Any]:
         """[Python] Normalize 16 log formats -> unified.db + Zircolite + 3 local suites."""
+        if self._time_remaining() <= 1.0:
+            print(f"[stage0-lg] deadline exhausted before scan ({self.scenario_id}); skipping Stage 0", file=sys.stderr)
+            self.stage0_profile = {
+                "scenario": self.scenario_id,
+                "total_indexed_records": len(self.log_store.id_to_loc),
+                "hosts": [],
+                "sources": {},
+                "surfaces": {},
+                "zero_a_rules_mode": self.zero_a_rules,
+                "pre_confirmed_count": 0,
+                "pre_confirmed_tas": [],
+                "tier1_pre_confirmed": [],
+                "tier2_sigma_seeds": [],
+                "hijack_lolbas_seeds": [],
+                "peer_outliers": [],
+                "rita_hits": [],
+                "winsec_high_signal": [],
+                "web_linux_zeek_hits": [],
+                "soc_hunting_dossier": {},
+            }
+            return {
+                "epoch": 1,
+                "turn_idx": 0,
+                "active_skill": "host_hunting",
+                "covered_surfaces": {},
+                "latest_rev_id": self.evidence_store.latest_rev_id(),
+                "truncation_retries": 0,
+                "consecutive_sql_turns": 0,
+                "finish_requested": False,
+                "done_reason": "deadline_exhausted_before_stage0",
+                "messages": [],
+                "pending_tool_calls": [],
+                "triage_brief": {},
+                "skip_investigation": False,
+                "gap_hint_injected": False,
+                "critic_triggered": False,
+                "tactic_triggered": False,
+                "pending_tactic_ops": [],
+            }
         t0 = time.monotonic()
         zr = ZircoliteRunner(self.log_store, self.workdir / "stage0_zircolite")
 

@@ -76,10 +76,10 @@ def build_and_validate_prediction(
         resolved: list[str] = []
         for ref in top_refs:
             did = evidence_store.resolve_ref_to_did(str(ref))
-            if not did or did not in valid_index or did in resolved:
+            if not did or did not in valid_index or did in resolved or did in retracted_dids:
                 continue
-            # When confirmed physical_id_set is non-empty, forbid unconfirmed/retracted orphan IDs in TA claims
-            if seen_ids and did not in seen_ids:
+            # Forbid unconfirmed/retracted IDs in TA claims whenever confirmed set is non-empty or evidence was explicitly adjudicated
+            if (seen_ids or explicit_ev_adj) and did not in seen_ids:
                 continue
             resolved.append(did)
             if len(resolved) >= 3:
@@ -115,14 +115,14 @@ def build_and_validate_prediction(
     if ta_subset_sync:
         for dids in ta_physical_ids.values():
             for d in dids:
-                if d in valid_index and d not in seen_ids:
+                if d in valid_index and d not in seen_ids and d not in retracted_dids:
                     seen_ids.add(d)
                     physical_ids_ordered.append(d)
     else:
-        # Always include each TA's Rank-1 primary anchor in physical_id_set if physical_id_set is empty
-        if not physical_ids_ordered:
+        # Always include each TA's Rank-1 primary anchor in physical_id_set if physical_id_set is empty and not explicitly cleared
+        if not physical_ids_ordered and not explicit_ev_adj:
             for dids in ta_physical_ids.values():
-                if dids and dids[0] in valid_index and dids[0] not in seen_ids:
+                if dids and dids[0] in valid_index and dids[0] not in seen_ids and dids[0] not in retracted_dids:
                     seen_ids.add(dids[0])
                     physical_ids_ordered.append(dids[0])
 

@@ -286,9 +286,13 @@ def main() -> int:
     # 1. Role routing, reasoning_effort, and 3-tier budget degradation
     mock_llm = MockRoleRoutedLLM()
     assert mock_llm.resolve_for_role("host_hunter") == ("glm-5.3-flash", "low")
-    assert mock_llm.resolve_for_role("synthesizer") == ("deepseek-v4.1-flash", "low")
-    assert mock_llm.resolve_for_role("critic") == ("deepseek-v4.1-flash", "high")
-    assert mock_llm.resolve_for_role("compactor") == ("hy4-flash", "low")
+    assert mock_llm.resolve_for_role("synthesizer") == ("glm-5.3-flash", "low")
+    assert mock_llm.resolve_for_role("critic") == ("deepseek-v4.1-flash", "low")
+    assert mock_llm.resolve_for_role("compactor") == ("glm-5.3-flash", "low")
+    assert mock_llm.resolve_for_role("triage_scout") == ("deepseek-v4.1-flash", "low")
+    assert mock_llm.resolve_for_role("chain_investigator") == ("deepseek-v4.1-flash", "low")
+    assert mock_llm.resolve_for_role("precision_auditor") == ("deepseek-v4.1-flash", "low")
+    assert mock_llm.resolve_for_role("tactic_mapper") == ("deepseek-v4.1-flash", "low")
     assert resolve_reasoning_effort("glm-5.3-flash", "none") == "low"
     assert resolve_reasoning_effort("deepseek-v4.1-flash", "medium") == "low"
 
@@ -325,7 +329,7 @@ def main() -> int:
         assert len(scan_web_logs(store)) >= 1
         assert len(scan_linux_logs(store)) >= 2
         zeek_hits = scan_zeek_logs(store)
-        assert len(zeek_hits) >= 3, zeek_hits  # x509 self-signed IP + pe + smtp
+        assert len(zeek_hits) >= 2, zeek_hits  # x509 self-signed IP + smtp
 
         # Verify anomaly & beaconing tools
         rare = find_rare_entities(db_path)

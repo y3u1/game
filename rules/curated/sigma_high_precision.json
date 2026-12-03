@@ -530,5 +530,64 @@
       "category": "dns"
     },
     "schema_version": 2
+  },
+  {
+    "title": "Network context: Executable content with document extension",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d02",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0005",
+      "attack.t1036.007"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE mime_type IN ('application/x-dosexec','application/vnd.microsoft.portable-executable') AND (filename LIKE '%.pdf' OR filename LIKE '%.docx' OR filename LIKE '%.xlsx')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Network context: Script double extension in network transfer",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d03",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002",
+      "attack.t1036.007"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE filename LIKE '%.pdf.js' OR filename LIKE '%.docx.vbs' OR filename LIKE '%.xlsx.hta'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Network context: Self-issued certificate with legacy signature and small RSA key",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d04",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1573"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `certificate.subject`=`certificate.issuer` AND `certificate.sig_alg` LIKE '%md5%' AND CAST(`certificate.key_length` AS INTEGER) BETWEEN 1 AND 1024"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "x509"
+    },
+    "schema_version": 2
   }
 ]
