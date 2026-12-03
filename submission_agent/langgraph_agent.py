@@ -1201,12 +1201,39 @@ class LangGraphThreatHunter:
         return {"pending_tactic_ops": collected_ops}
 
     def node_apply_tactic_patch(self, state: HuntState) -> dict[str, Any]:
-        """[Python] Apply Tactic Mapper TA-only patch idempotently."""
-        ops = [
-            op
+        """[Python] Apply Tactic Mapper TA-only patch idempotently with anchor-preservation merge."""
+        raw_ops = [
+            dict(op)
             for op in (state.get("pending_tactic_ops") or [])
             if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")
         ]
+        existing_claims = self.evidence_store.get_ta_claims()
+        confirmed_evs = {
+            str(e["ev_id"]).upper()
+            for e in self.evidence_store.list_evidence(status="confirmed", limit=None)
+        }
+        ops: list[dict[str, Any]] = []
+        for op in raw_ops:
+            if op.get("op") == "set_ta":
+                ta_id = str(op.get("ta") or op.get("ta_id") or "").strip().upper()
+                if ta_id in existing_claims:
+                    kept_existing = [
+                        str(x)
+                        for x in (existing_claims[ta_id].get("top_ev_ids") or [])
+                        if str(x).upper() in confirmed_evs
+                    ]
+                    new_refs = op.get("top_ev_ids") or op.get("ev_ids") or []
+                    if isinstance(new_refs, str):
+                        new_refs = [new_refs]
+                    merged: list[str] = []
+                    for ref in kept_existing + [str(x) for x in new_refs]:
+                        if ref and ref not in merged:
+                            merged.append(ref)
+                        if len(merged) >= 3:
+                            break
+                    if merged:
+                        op["top_ev_ids"] = merged
+            ops.append(op)
         if ops:
             op_id = make_op_id(self.thread_id, 1000, "tactic_patch")
             self.evidence_store.apply_patch_ops(

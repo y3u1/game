@@ -52,10 +52,7 @@ def has_unexplained_stage0_leads(
             _add(f"tier2_sigma:{title}", str(s["ev_id"]))
 
     for bucket_key, prefix in (
-        ("hijack_lolbas_seeds", "hijack_lolbas"),
         ("rita_hits", "rita"),
-        ("winsec_high_signal", "winsec"),
-        ("web_linux_zeek_hits", "web_linux_zeek"),
     ):
         for item in stage0_profile.get(bucket_key) or []:
             if not isinstance(item, dict):

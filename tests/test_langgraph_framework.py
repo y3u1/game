@@ -824,6 +824,9 @@ class TestLangGraphFramework(unittest.TestCase):
         self.assertTrue(any("E010" in x for x in leads))
         has_u2, _ = has_unexplained_stage0_leads(prof, ["E001", "E009", "E010"])
         self.assertFalse(has_u2)
+        # Weak web_linux_zeek_hits alone must NOT trigger hard blocking
+        has_u_weak, _ = has_unexplained_stage0_leads({"web_linux_zeek_hits": [{"rule": "w", "ev_id": "E099"}]}, ["E001"])
+        self.assertFalse(has_u_weak)
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -882,6 +885,38 @@ class TestLangGraphFramework(unittest.TestCase):
             )
             ta_warns = audit_ta_evidence_consistency(ev, udb)
             self.assertTrue(any(w["ta"] == "TA0006" and w["issue"] == "weak_or_mismatched_evidence" for w in ta_warns))
+
+            # Anchor-preservation merge in node_apply_tactic_patch keeps existing confirmed anchor first
+            from submission_agent.langgraph_agent import LangGraphThreatHunter
+            from submission_agent.llm_client import CompetitionLLMClient
+            h_merge = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(available_models=["glm-5.3-flash"]),
+                workdir=root / "h_merge",
+                run_id="r_m",
+            )
+            h_merge.evidence_store.apply_patch_ops(
+                op_id="op_init_ta",
+                actor="stage0",
+                ops=[
+                    {"op": "confirm_ev", "ev_ids": ["pr-0001", "pr-0002"], "reason": "ok"},
+                    {"op": "set_ta", "ta": "TA0003", "top_ev_ids": ["pr-0001"], "reason": "persist"},
+                    {"op": "set_ta", "ta": "TA0002", "top_ev_ids": ["pr-0002"], "reason": "old ta"},
+                ],
+                valid_did_checker=lambda d: d in ls.id_to_loc,
+            )
+            h_merge.node_apply_tactic_patch(
+                {
+                    "pending_tactic_ops": [
+                        {"op": "set_ta", "ta": "TA0003", "top_ev_ids": ["E002"], "reason": "overwrite attempt"},
+                        {"op": "remove_ta", "ta": "TA0002"},
+                    ]
+                }
+            )
+            claims_after = h_merge.evidence_store.get_ta_claims()
+            self.assertEqual(claims_after["TA0003"]["top_ev_ids"], ["E001", "E002"])
+            self.assertNotIn("TA0002", claims_after)
+            h_merge.evidence_store.close()
             ev.close()
 
             # 5. P1: discover_rulesets returns BOTH rulesets & split produces all 10 buckets

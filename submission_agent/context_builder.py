@@ -247,7 +247,8 @@ def build_independent_critic_messages(
         "2. VERIFY & PRUNE FPs: Inspect suspicious, isolated, `high_host_prevalence`, or `single_weak_source` non-Tier1 E00x via `get_records_by_ids`. "
         "RETRACT (`retract_ev`) benign admin telemetry (read-only PowerShell Get-*, multi-host updates, GPO dllhost, routine logins/API 200).\n"
         "3. RECOVER BLIND SPOTS: Check `soc_dossier_highlights` for missed compromised hosts/DLL sideloading/C2; expand verified anchors via `expand_exact_corroboration`.\n"
-        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!).\n"
+        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!). "
+        "Note: ICS tactics such as `TA0112` (when backed by appliance/OT/config-theft evidence) ARE valid ATT&CK tactic IDs — never remove `TA0112` as 'invalid/unsupported'.\n"
         "5. ALWAYS finish with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
     )
     user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
@@ -440,8 +441,8 @@ def build_tactic_mapper_messages(
         "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 2 turns.\n"
         "You have 3 tools: `lookup_tactic_guidance`, `get_records_by_ids`, and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
         "RULES:\n"
-        "1. STRICT PRECISION: Every extra WRONG TA heavily penalizes TA_F1! `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"
-        "2. PROTECT TIER-1 TAs: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence.\n"
+        "1. STRICT PRECISION & NO INFLATION: Every extra WRONG TA heavily penalizes TA_F1! Do NOT split a single action (e.g., DLL sideloading) into overlapping speculative tactics; every additional TA must have distinct attack-step proof. `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"
+        "2. PROTECT TIER-1 TAs & ANCHORS: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence. When keeping an existing TA whose `current_ta_claims` anchors remain confirmed, preserve those verified anchors instead of replacing them with unrelated events.\n"
         "3. TOP-3 REPRESENTATIVE ANCHORS: For each genuinely evidenced `^TA\\d{4}$` (including ICS e.g. `TA0112` when evidenced), "
         "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
         "4. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
