@@ -180,7 +180,7 @@ def maybe_reset_epoch(
     evidence_store: EvidenceStore,
     active_skill: str,
     epoch: int,
-    epoch_reset_tokens: int = 48_000,
+    epoch_reset_tokens: int = 32_000,
 ) -> tuple[list[dict[str, Any]], int, bool]:
     """Append-only normally; ONLY reset deterministically via Python if > `epoch_reset_tokens`."""
     est = estimate_messages_tokens(messages)

@@ -719,7 +719,7 @@ class LangGraphThreatHunter:
                 resp = self.llm_client.chat_completion(
                     messages=msgs,
                     tools=triage_tools,
-                    max_tokens=4096,
+                    max_tokens=8192,
                     temperature=0.0,
                     role="triage_scout",
                     reasoning_effort=None,
@@ -873,7 +873,7 @@ class LangGraphThreatHunter:
             resp = self.llm_client.chat_completion(
                 messages=msgs,
                 tools=self.investigator_tools,
-                max_tokens=8192,
+                max_tokens=16384,
                 temperature=0.0,
                 role=self._investigator_role,
                 reasoning_effort=None,
@@ -1124,7 +1124,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=adj_tools,
-                        max_tokens=6144,
+                        max_tokens=12288,
                         temperature=0.0,
                         role="precision_auditor",
                         reasoning_effort=None,
@@ -1269,7 +1269,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=ta_tools,
-                        max_tokens=4096,
+                        max_tokens=8192,
                         temperature=0.0,
                         role="tactic_mapper",
                         reasoning_effort=None,

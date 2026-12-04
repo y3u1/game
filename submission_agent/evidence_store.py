@@ -306,7 +306,7 @@ class EvidenceStore:
         elif isinstance(payload, dict):
             # Extract primary list field if present
             list_key = next(
-                (k for k in ("rows", "items", "records", "nodes", "timeline", "hits", "outliers", "edges") if isinstance(payload.get(k), list)),
+                (k for k in ("rows", "items", "records", "twins", "nodes", "timeline", "hits", "outliers", "edges") if isinstance(payload.get(k), list)),
                 None,
             )
             if list_key is not None:

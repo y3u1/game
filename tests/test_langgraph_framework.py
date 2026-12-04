@@ -458,11 +458,11 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "low"))
-        self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "high"))
+        self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "high"))
         self.assertEqual(c.resolve_for_role("chain_investigator_flagship"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "medium"))
+        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "medium"))
         from submission_agent.local_tools import (
             get_adjudicator_tool_schemas,
             get_chain_investigator_tool_schemas,
@@ -1652,6 +1652,36 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertTrue(cg["critic_triggered"])
             tg = hunter.node_tactic_mapper_gate({"skip_investigation": False})
             self.assertTrue(tg["tactic_triggered"])
+
+            # 7. v24: high reasoning passes through when max_tokens >= 6144, clamps to low when < 6144; read_tool_result paginates twins
+            seen_efforts: list[str | None] = []
+
+            class DummyCompletionsEffort:
+                def create(self, **kwargs):
+                    seen_efforts.append((kwargs.get("extra_body") or {}).get("reasoning_effort"))
+                    return SimpleNamespace(
+                        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok", tool_calls=[]))],
+                        usage=SimpleNamespace(prompt_tokens=50, completion_tokens=10),
+                    )
+
+            with patch.object(hunter.llm_client, "_get_client", return_value=SimpleNamespace(chat=SimpleNamespace(completions=DummyCompletionsEffort()))):
+                hunter.llm_client.chat_completion(messages=[{"role": "user", "content": "hi"}], max_tokens=8192, role="chain_investigator")
+                hunter.llm_client.chat_completion(messages=[{"role": "user", "content": "hi"}], max_tokens=2048, role="chain_investigator")
+            self.assertEqual(seen_efforts, ["high", "low"])
+
+            ref_twins = hunter.evidence_store.save_tool_run(
+                tool_name="expand_exact_corroboration",
+                args={"ids": ["E001"]},
+                query_fingerprint="fp_twins_v24",
+                total_rows=2,
+                summary={"count": 2},
+                full_payload={"twins": [{"ev_id": "E001"}, {"ev_id": "E002"}], "count": 2},
+                op_id="op_twins_v24",
+                epoch=1,
+            )
+            twin_page = hunter.evidence_store.read_tool_result(ref_twins, page=1, page_size=1)
+            self.assertEqual(twin_page["filtered_total"], 2)
+            self.assertEqual(twin_page["items"], [{"ev_id": "E001"}])
             hunter.evidence_store.close()
 
 

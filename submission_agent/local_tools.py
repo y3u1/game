@@ -2589,7 +2589,7 @@ class LocalToolExecutor:
                     "ev_id": ev_id,
                     "filepath": rec.get("filepath"),
                     "linenumber": rec.get("linenumber"),
-                    "content": raw_txt[:900],
+                    "content": raw_txt[:3000],
                 }
             )
             nd = norm_by_did.get(did)
@@ -2598,7 +2598,7 @@ class LocalToolExecutor:
                 for k, v in nd.items():
                     if k == "did":
                         continue
-                    digest[k] = str(v)[:220] if isinstance(v, str) else v
+                    digest[k] = str(v)[:600] if isinstance(v, str) else v
                 # Auto-attach decoded Base64 command using original-case raw record (unified.db casefolds dcmd)
                 raw_cmd = ""
                 if isinstance(raw_obj, dict):
@@ -2615,10 +2615,10 @@ class LocalToolExecutor:
                     deob = _deobfuscate_command(raw_cmd)
                     b64s = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
                     if b64s:
-                        digest["decoded_cmd"] = b64s[-1][:220]
+                        digest["decoded_cmd"] = b64s[-1][:600]
                 records.append(digest)
             else:
-                records.append({"ev_id": ev_id, "filepath": rec.get("filepath"), "content": raw_txt[:220]})
+                records.append({"ev_id": ev_id, "filepath": rec.get("filepath"), "content": raw_txt[:600]})
 
         full = {"records": full_records}
         summ = {"count": len(records), "records": records}

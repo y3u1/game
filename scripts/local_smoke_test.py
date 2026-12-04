@@ -289,8 +289,8 @@ def main() -> int:
     assert mock_llm.resolve_for_role("synthesizer") == ("glm-5.3-flash", "low")
     assert mock_llm.resolve_for_role("critic") == ("deepseek-v4.1-flash", "low")
     assert mock_llm.resolve_for_role("compactor") == ("glm-5.3-flash", "low")
-    assert mock_llm.resolve_for_role("triage_scout") == ("deepseek-v4.1-flash", "low")
-    assert mock_llm.resolve_for_role("chain_investigator") == ("deepseek-v4.1-flash", "low")
+    assert mock_llm.resolve_for_role("triage_scout") == ("deepseek-v4.1-flash", "high")
+    assert mock_llm.resolve_for_role("chain_investigator") == ("deepseek-v4.1-flash", "high")
     assert mock_llm.resolve_for_role("precision_auditor") == ("deepseek-v4.1-flash", "low")
     assert mock_llm.resolve_for_role("tactic_mapper") == ("deepseek-v4.1-flash", "low")
     assert resolve_reasoning_effort("glm-5.3-flash", "none") == "low"

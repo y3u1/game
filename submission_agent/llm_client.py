@@ -75,11 +75,11 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
     ),
     "triage_scout": (
         ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "glm-5.3", "hy4"),
-        "low",
+        "high",
     ),
     "chain_investigator": (
         ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "glm-5.3", "hy4"),
-        "low",
+        "high",
     ),
     "chain_investigator_flagship": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
@@ -87,11 +87,11 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
     ),
     "precision_auditor": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
-        "low",
+        "medium",
     ),
     "tactic_mapper": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
-        "low",
+        "medium",
     ),
 }
 
@@ -222,7 +222,7 @@ class CompetitionLLMClient:
         reasoning_effort: str | None = None,
         budget: BudgetTracker | None = None,
         budget_ledger: Any = None,
-        timeout_seconds: float = 120.0,
+        timeout_seconds: float = 180.0,
         max_retries: int = 3,
     ) -> None:
         self.base_url = (base_url if base_url is not None else os.environ.get("OPENAI_BASE_URL", "")).strip()
@@ -308,9 +308,13 @@ class CompetitionLLMClient:
             target_model = model or self.model
             desired_effort = reasoning_effort if reasoning_effort is not None else self.reasoning_effort
 
-        # Empirical safety guardrail: never allow reasoning_effort='high' unless explicitly opted-in,
-        # because online telemetry showed high reasoning exhausted max_tokens (3072/3072 -> 0B output).
-        if (desired_effort or "").lower() in ("high", "max") and os.environ.get("AGENT_ALLOW_HIGH_REASONING", "0") != "1":
+        # Safety guardrail: only clamp 'high'/'max' when max_tokens < 6144 unless explicitly opted-in,
+        # so small-output calls don't burn all tokens on reasoning while large-output calls can reason deeply.
+        if (
+            (desired_effort or "").lower() in ("high", "max")
+            and max_tokens < 6144
+            and os.environ.get("AGENT_ALLOW_HIGH_REASONING", "0") != "1"
+        ):
             desired_effort = "low"
 
         effort = (
