@@ -45,7 +45,7 @@ from submission_agent.pivoting import correlate_host_zeek, trace_lateral_movemen
 
 
 KB_DIR = Path(os.environ.get("DATA_KB_DIR", str(Path(__file__).resolve().parent.parent / "data_kb")))
-MAX_TOOL_RETURN_CHARS = 3600
+MAX_TOOL_RETURN_CHARS = 6000
 
 # Well-known major cloud/CDN IP prefixes (de-prioritized in routine RITA/Peer-Group noise)
 _BENIGN_CDN_IP_PREFIXES = (
@@ -1727,7 +1727,7 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "ids": {"type": "array", "items": {"type": "string"}, "description": "Verified malicious E00x IDs (<=12)."},
+                        "ids": {"type": "array", "items": {"type": "string"}, "description": "Verified malicious E00x IDs (<=20)."},
                     },
                     "required": ["ids"],
                 },
@@ -1737,11 +1737,11 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "get_records_by_ids",
-                "description": "Inspect structured log fields & decoded commands for up to 12 evidence refs (E001) or physical IDs (pr-...) in ONE call.",
+                "description": "Inspect structured log fields & decoded commands for up to 20 evidence refs (E001) or physical IDs (pr-...) in ONE call.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "ids": {"type": "array", "items": {"type": "string"}, "description": "List of E00x or pr-... IDs (<=12)."},
+                        "ids": {"type": "array", "items": {"type": "string"}, "description": "List of E00x or pr-... IDs (<=20)."},
                     },
                     "required": ["ids"],
                 },
@@ -1886,15 +1886,68 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
     ]
 
 
+def _get_pivoting_tool_schemas() -> list[dict[str, Any]]:
+    """Deterministic pivoting tool schemas for Chain Investigator."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "trace_process_tree",
+                "description": "Trace parent/child process ancestry and associated file/network events for a process E00x or pr-... ID.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "physical_id": {"type": "string", "description": "E00x or pr-... physical_record_id of a process event."},
+                    },
+                    "required": ["physical_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "correlate_host_zeek",
+                "description": "Correlate a host network/connect E00x or pr-... event with matching Zeek conn/ssl/x509/files/http/dns records.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "physical_id": {"type": "string", "description": "E00x or pr-... physical_record_id of a host network/connect event."},
+                    },
+                    "required": ["physical_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "trace_lateral_movement",
+                "description": "Trace lateral movement logons, service installs, and remote execution across hosts for a user, IP, or host entity.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "entity": {"type": "string", "description": "Username, source/dest IP, or hostname to trace across hosts."},
+                    },
+                    "required": ["entity"],
+                },
+            },
+        },
+    ]
+
+
 def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 5-tool subset for Stage 3 Precision Auditor."""
-    keep = {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"}
-    return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
+    """Full 10-tool suite for Stage 3 Flagship Precision Auditor."""
+    return list(get_fixed_tool_schemas())
 
 
 def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 3-tool subset for Stage 1 Triage Scout."""
-    keep = {"get_records_by_ids", "sweep_hypothesis_rules"}
+    """Focused 6-tool suite for Stage 1 Triage Scout."""
+    keep = {
+        "get_records_by_ids",
+        "sweep_hypothesis_rules",
+        "query_unified_sql",
+        "extract_attack_subgraph",
+        "decode_security_semantics",
+    }
     tools = [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
     tools.append(
         {
@@ -1905,9 +1958,9 @@ def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "anchor_ev_ids": {"type": "array", "items": {"type": "string"}, "description": "Top verified malicious E00x anchor IDs (1-8)."},
+                        "anchor_ev_ids": {"type": "array", "items": {"type": "string"}, "description": "Top verified malicious E00x anchor IDs (1-12)."},
                         "suspected_hosts": {"type": "array", "items": {"type": "string"}},
-                        "attack_hypothesis": {"type": "string", "description": "1-2 sentence attack chain hypothesis."},
+                        "attack_hypothesis": {"type": "string", "description": "Detailed attack chain hypothesis."},
                         "tier1_clean_only": {"type": "boolean", "default": False, "description": "True ONLY if pre_confirmed_count > 0 and no unlinked compromise exists."},
                         "background_noise_notes": {"type": "string"},
                     },
@@ -1920,24 +1973,14 @@ def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
 
 
 def get_chain_investigator_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 9-tool subset for Stage 2 Chain Investigator (excludes audit_graph_isolation)."""
-    keep = {
-        "extract_attack_subgraph",
-        "expand_exact_corroboration",
-        "get_records_by_ids",
-        "sweep_hypothesis_rules",
-        "decode_security_semantics",
-        "shortest_path_between_iocs",
-        "query_unified_sql",
-        "read_tool_result",
-        "update_prediction_patch",
-    }
-    return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
+    """Full 13-tool suite for Stage 2 Chain Investigator (10 fixed + 3 deterministic pivoting tools)."""
+    return list(get_fixed_tool_schemas()) + _get_pivoting_tool_schemas()
 
 
 def get_tactic_mapper_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 3-tool subset for Stage 4 ATT&CK Tactic Mapper (strictly TA-scoped)."""
-    base = [t for t in get_fixed_tool_schemas() if t["function"]["name"] == "get_records_by_ids"]
+    """Focused 6-tool suite for Stage 4 ATT&CK Tactic Mapper (strictly TA-scoped mutations)."""
+    keep = {"get_records_by_ids", "decode_security_semantics", "query_unified_sql", "read_tool_result"}
+    base = [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]
     base.append(
         {
             "type": "function",
@@ -2239,7 +2282,7 @@ class LocalToolExecutor:
                 "edge_count": total_rows,
                 "edges": [
                     {"ev_id": e["ev_id"], "hop": e["hop"], "host": e["host"], "src": e["source"], "kind": e["kind"], "sum": e["summary"][:80]}
-                    for e in edges[:12]
+                    for e in edges[:20]
                 ],
             }
         elif tool_name == "shortest_path_between_iocs":
@@ -2325,7 +2368,7 @@ class LocalToolExecutor:
     def _exec_sql(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
         sql = str(args.get("sql") or "").strip().rstrip(";")
         page = max(1, int(args.get("page") or 1))
-        page_size = max(1, min(30, int(args.get("page_size") or 20)))
+        page_size = max(1, min(40, int(args.get("page_size") or 25)))
 
         if not re.match(r"^(?:SELECT|WITH)\b", sql, re.IGNORECASE):
             err = {"error": "Only read-only SELECT/WITH queries are allowed."}
@@ -2384,13 +2427,13 @@ class LocalToolExecutor:
             "total_rows": len(rows),
             "page": page,
             "has_more": start + page_size < len(rows),
-            "rows": page_rows[:12],
+            "rows": page_rows[:20],
         }
         return full, summ, len(rows)
 
     def _exec_exact_corroboration(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
         """Pull exact cross-source twins for verified malicious IDs (high precision, zero user-hub leakage)."""
-        dids = self._resolve_ids([str(x) for x in (args.get("ids") or [])[:12]])
+        dids = self._resolve_ids([str(x) for x in (args.get("ids") or [])[:20]])
         conn, cols = _open_sqlite_ro(self.db_path)
         if conn is None or not dids:
             empty = {"twins": [], "count": 0}
@@ -2504,12 +2547,12 @@ class LocalToolExecutor:
 
         twin_list = list(twins.values())
         full = {"twins": twin_list, "count": len(twin_list)}
-        summ = {"count": len(twin_list), "twins": twin_list[:18]}
+        summ = {"count": len(twin_list), "twins": twin_list[:25]}
         return full, summ, len(twin_list)
 
     def _exec_get_records(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
-        """Return compact structured digests for ALL <=12 requested IDs in ONE response (no paging waste!)."""
-        refs = (args.get("ids") or [])[:12]
+        """Return compact structured digests for ALL <=20 requested IDs in ONE response (no paging waste!)."""
+        refs = (args.get("ids") or [])[:20]
         dids = self._resolve_ids([str(x) for x in refs])
 
         # First pull normalized fields from unified.db (compact & information-dense!)
@@ -2555,7 +2598,7 @@ class LocalToolExecutor:
                 for k, v in nd.items():
                     if k == "did":
                         continue
-                    digest[k] = str(v)[:140] if isinstance(v, str) else v
+                    digest[k] = str(v)[:220] if isinstance(v, str) else v
                 # Auto-attach decoded Base64 command using original-case raw record (unified.db casefolds dcmd)
                 raw_cmd = ""
                 if isinstance(raw_obj, dict):
@@ -2572,7 +2615,7 @@ class LocalToolExecutor:
                     deob = _deobfuscate_command(raw_cmd)
                     b64s = [s["decoded"] for s in deob.get("steps", []) if s.get("stage") == "base64_decode"]
                     if b64s:
-                        digest["decoded_cmd"] = b64s[-1][:140]
+                        digest["decoded_cmd"] = b64s[-1][:220]
                 records.append(digest)
             else:
                 records.append({"ev_id": ev_id, "filepath": rec.get("filepath"), "content": raw_txt[:220]})

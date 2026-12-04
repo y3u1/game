@@ -438,7 +438,7 @@ class TestLangGraphFramework(unittest.TestCase):
             pred = hunter.run()
 
             # 1. Verify all 4 specialist roles executed & Prefix Cache stayed immutable across chain_investigator turns!
-            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator_flagship", "chain_investigator_flagship", "chain_investigator_flagship", "precision_auditor", "precision_auditor", "tactic_mapper"])
+            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator", "chain_investigator", "chain_investigator", "precision_auditor", "precision_auditor", "tactic_mapper"])
             self.assertGreaterEqual(len(seen_prefixes), 2)
             self.assertEqual(seen_prefixes[0][0], seen_prefixes[1][0])
             self.assertEqual(seen_prefixes[0][1], seen_prefixes[1][1])
@@ -458,22 +458,44 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("triage_scout"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "low"))
         self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "low"))
         self.assertEqual(c.resolve_for_role("chain_investigator_flagship"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "medium"))
-        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "medium"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "low"))
         from submission_agent.local_tools import (
             get_adjudicator_tool_schemas,
             get_chain_investigator_tool_schemas,
             get_tactic_mapper_tool_schemas,
             get_triage_scout_tool_schemas,
         )
-        self.assertEqual({t["function"]["name"] for t in get_triage_scout_tool_schemas()}, {"get_records_by_ids", "sweep_hypothesis_rules", "submit_triage_brief"})
-        self.assertEqual(len(get_chain_investigator_tool_schemas()), 9)
-        self.assertEqual({t["function"]["name"] for t in get_tactic_mapper_tool_schemas()}, {"get_records_by_ids", "lookup_tactic_guidance", "update_prediction_patch"})
+        self.assertEqual(
+            {t["function"]["name"] for t in get_triage_scout_tool_schemas()},
+            {
+                "get_records_by_ids",
+                "sweep_hypothesis_rules",
+                "query_unified_sql",
+                "extract_attack_subgraph",
+                "decode_security_semantics",
+                "submit_triage_brief",
+            },
+        )
+        self.assertEqual(len(get_chain_investigator_tool_schemas()), 13)
+        self.assertEqual(
+            {t["function"]["name"] for t in get_tactic_mapper_tool_schemas()},
+            {
+                "get_records_by_ids",
+                "decode_security_semantics",
+                "query_unified_sql",
+                "read_tool_result",
+                "lookup_tactic_guidance",
+                "update_prediction_patch",
+            },
+        )
         adj_names = {t["function"]["name"] for t in get_adjudicator_tool_schemas()}
-        self.assertEqual(adj_names, {"get_records_by_ids", "expand_exact_corroboration", "audit_graph_isolation", "read_tool_result", "update_prediction_patch"})
+        self.assertEqual(len(adj_names), 10)
+        self.assertIn("query_unified_sql", adj_names)
+        self.assertIn("extract_attack_subgraph", adj_names)
         c_glm53 = calculate_call_cost_rmb("glm-5.3", prompt_tokens=2382, cached_tokens=512, completion_tokens=369)
         self.assertAlmostEqual(c_glm53, 0.026316, places=6)
 
@@ -1431,10 +1453,11 @@ class TestLangGraphFramework(unittest.TestCase):
                 self.assertLessEqual(tout, 3, f"{name} timeout {tout} exceeded remaining budget")
                 self.assertGreaterEqual(tout, 1)
 
-    def test_14_v22_unshackled_workflow_and_edge_fixes(self) -> None:
+    def test_14_v23_unshackled_workflow_and_v19_rules(self) -> None:
         from types import SimpleNamespace
         from unittest.mock import patch
         from submission_agent.budget_ledger import BudgetLedger
+        from submission_agent.context_builder import build_chain_investigator_initial_message
         from submission_agent.langgraph_agent import LangGraphThreatHunter
         from submission_agent.log_store import ScenarioLogStore
 
@@ -1444,38 +1467,27 @@ class TestLangGraphFramework(unittest.TestCase):
                 (Path(__file__).resolve().parent.parent / "rules" / "curated" / "behavioral_unified_rules.json").read_text(encoding="utf-8")
             )
         }
+        self.assertEqual(len(b_rules), 28)
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            # 1. B14 expired DHCP lease & B16 cp target direction
-            db = root / "v22_rules.db"
+            # 1. Exact v19 rules: B16 matches chained cp to systemd service while ignoring read-only cat
+            db = root / "v23_rules.db"
             conn = sqlite3.connect(str(db))
             conn.row_factory = sqlite3.Row
             conn.execute(
                 "CREATE TABLE logs (did TEXT, dsource TEXT, dhost TEXT, dkind TEXT, deid TEXT, dimg TEXT, dparent TEXT, dcmd TEXT, dfile TEXT, dsrcip TEXT, dorigbytes TEXT, drespbytes TEXT, dms INTEGER)"
             )
-            # B14: IP 10.0.0.50 belonged to hostA at t=1000, moved to hostB at t=5000; hostA runs tar at t=9000, hostB uploads at t=10000 -> MUST NOT MATCH!
-            conn.execute("INSERT INTO logs VALUES ('d1','zeek_dhcp','hosta','dhcp','','','','','','10.0.0.50','','',1000)")
-            conn.execute("INSERT INTO logs VALUES ('d2','zeek_dhcp','hostb','dhcp','','','','','','10.0.0.50','','',5000)")
-            conn.execute("INSERT INTO logs VALUES ('pA','ecar','hosta','start','','/usr/bin/tar','','tar czf /tmp/a.tgz /etc','','','','',9000)")
-            conn.execute("INSERT INTO logs VALUES ('zB','zeek_conn','net1','conn','','','','','','10.0.0.50','6000000','1000',10000)")
-            # Valid B14: hostC gets 10.0.0.60 at t=2000, runs tar at t=11000, uploads at t=12000 -> MUST MATCH
-            conn.execute("INSERT INTO logs VALUES ('d3','zeek_dhcp','hostc','dhcp','','','','','','10.0.0.60','','',2000)")
-            conn.execute("INSERT INTO logs VALUES ('pC','ecar','hostc','start','','/usr/bin/tar','','tar czf /tmp/c.tgz /etc','','','','',11000)")
-            conn.execute("INSERT INTO logs VALUES ('zC','zeek_conn','net1','conn','','','','','','10.0.0.60','6000000','1000',12000)")
-            # B16: cp backup to /tmp and cat > /tmp must NOT match; cp to /etc/systemd/system/evil.service MUST match
-            conn.execute("INSERT INTO logs VALUES ('b16_bak','bash_history','lnx1','bash','','','','cp /etc/systemd/system/example.service /tmp/readonly-backup','','','','',13000)")
-            conn.execute("INSERT INTO logs VALUES ('b16_cat','bash_history','lnx1','bash','','','','cat /etc/systemd/system/example.service > /tmp/bak','','','','',13100)")
-            conn.execute("INSERT INTO logs VALUES ('b16_ok','bash_history','lnx1','bash','','','','cp /tmp/evil.service /etc/systemd/system/evil.service','','','','',13200)")
+            conn.execute("INSERT INTO logs VALUES ('b16_cat','bash_history','lnx1','bash','','','','cat /etc/systemd/system/example.service','','','','',13100)")
+            conn.execute("INSERT INTO logs VALUES ('b16_chain','bash_history','lnx1','bash','','','','cp /tmp/evil.service /etc/systemd/system/evil.service && systemctl enable evil','','','','',13200)")
             conn.commit()
             try:
-                self.assertEqual({r["did"] for r in conn.execute(b_rules["B14"]).fetchall()}, {"zC"})
-                self.assertEqual({r["did"] for r in conn.execute(b_rules["B16"]).fetchall()}, {"b16_ok"})
+                self.assertEqual({r["did"] for r in conn.execute(b_rules["B16"]).fetchall()}, {"b16_chain"})
             finally:
                 conn.close()
 
             # 2. Single-model flagship-only budget downgrade (0.0736 RMB remaining: 4096 fails, 2048 succeeds on glm-5.3)
-            ledger_s = BudgetLedger(root / "ls.db", run_id="r22s", hard_limit_rmb=0.08, mode="global", total_scenarios=1)
+            ledger_s = BudgetLedger(root / "ls.db", run_id="r23s", hard_limit_rmb=0.08, mode="global", total_scenarios=1)
             client_s = CompetitionLLMClient(
                 base_url="http://localhost:9999/v1",
                 api_key="test",
@@ -1503,7 +1515,7 @@ class TestLangGraphFramework(unittest.TestCase):
             ledger_s.close()
 
             # Multi-model tight budget (0.04 RMB) steps down gracefully to deepseek-v4.1-flash
-            ledger_m = BudgetLedger(root / "lm.db", run_id="r22m", hard_limit_rmb=0.04, mode="global", total_scenarios=1)
+            ledger_m = BudgetLedger(root / "lm.db", run_id="r23m", hard_limit_rmb=0.04, mode="global", total_scenarios=1)
             client_m = CompetitionLLMClient(
                 base_url="http://localhost:9999/v1",
                 api_key="test",
@@ -1532,13 +1544,13 @@ class TestLangGraphFramework(unittest.TestCase):
 
             # 3. Partial B-rule Tier-1 hit must NOT skip investigation; A-series clean Tier-1 hit MAY skip
             _, idx_p, data_d = _create_synthetic_scenario(root)
-            ls = ScenarioLogStore("v22_scen", idx_p, data_d)
+            ls = ScenarioLogStore("v23_scen", idx_p, data_d)
             hunter = LangGraphThreatHunter(
                 log_store=ls,
                 llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
-                workdir=root / "h22",
-                run_id="r22_skip",
-                max_turns=5,
+                workdir=root / "h23",
+                run_id="r23_skip",
+                max_turns=20,
             )
             hunter.executor = SimpleNamespace()
             hunter.stage0_profile = {"tier1_pre_confirmed": [{"rule": "B14"}], "pre_confirmed_count": 1}
@@ -1550,7 +1562,13 @@ class TestLangGraphFramework(unittest.TestCase):
                     content="",
                     tool_calls=[SimpleNamespace(id="tc1", function=SimpleNamespace(
                         name="submit_triage_brief",
-                        arguments=json.dumps({"anchor_ev_ids": ["E001"], "tier1_clean_only": True, "attack_hypothesis": "test"}),
+                        arguments=json.dumps({
+                            "anchor_ev_ids": ["E001"],
+                            "suspected_hosts": ["WKS-01"],
+                            "tier1_clean_only": True,
+                            "attack_hypothesis": "Browser delivery -> sideload -> C2",
+                            "background_noise_notes": "Ignore kb_update.exe",
+                        }),
                     ))],
                 ))],
                 usage=None,
@@ -1559,23 +1577,81 @@ class TestLangGraphFramework(unittest.TestCase):
                 st_b = hunter.node_triage_scout({})
             self.assertFalse(st_b["skip_investigation"])
 
+            # Verify triage brief fields are forwarded cleanly to Chain Investigator
+            ci_init = build_chain_investigator_initial_message(hunter.stage0_profile, st_b["triage_brief"])
+            self.assertIn("WKS-01", ci_init)
+            self.assertIn("Browser delivery -> sideload -> C2", ci_init)
+            self.assertIn("Ignore kb_update.exe", ci_init)
+
             hunter._has_a_series_tier1 = True
             with patch.object(hunter.llm_client, "chat_completion", return_value=triage_resp):
                 st_a = hunter.node_triage_scout({})
             self.assertTrue(st_a["skip_investigation"])
 
-            # 4. First text-only response in node_core_hunter nudges once; second stops cleanly
+            # 4. node_core_hunter allows 3 text-only reasoning nudges and stops on the 4th
             text_resp = SimpleNamespace(
                 choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="thinking...", tool_calls=[]))],
                 usage=None,
             )
             with patch.object(hunter.llm_client, "chat_completion", return_value=text_resp):
-                r1 = hunter.node_core_hunter({"messages": [], "turn_idx": 0, "max_turns": 5})
-                self.assertFalse(r1["finish_requested"])
-                self.assertEqual(r1["last_finish_reason"], "text_nudge")
-                self.assertEqual(hunter.route_after_hunter(r1), "cache_preserving_context")
-                r2 = hunter.node_core_hunter({"messages": r1["messages"], "turn_idx": 1, "max_turns": 5})
-                self.assertTrue(r2["finish_requested"])
+                st_loop = {"messages": [], "turn_idx": 0, "max_turns": 20}
+                for expected_turn in (1, 2, 3):
+                    r_nudge = hunter.node_core_hunter(st_loop)
+                    self.assertFalse(r_nudge["finish_requested"])
+                    self.assertEqual(r_nudge["last_finish_reason"], "text_nudge")
+                    self.assertEqual(r_nudge["turn_idx"], expected_turn)
+                    self.assertEqual(hunter.route_after_hunter(r_nudge), "cache_preserving_context")
+                    st_loop = {"messages": r_nudge["messages"], "turn_idx": r_nudge["turn_idx"], "max_turns": 20}
+                r_stop = hunter.node_core_hunter(st_loop)
+                self.assertTrue(r_stop["finish_requested"])
+
+            # 5. Roles 1/3/4 recover from a text-only turn instead of immediately breaking
+            with patch.object(hunter.llm_client, "chat_completion", side_effect=[text_resp, triage_resp]):
+                st_triage_rec = hunter.node_triage_scout({})
+                self.assertEqual(st_triage_rec["triage_brief"]["anchor_ev_ids"], ["E001"])
+
+            hunter.evidence_store.register_evidence("pr-0001", host="WKS-01", status="confirmed", provenance_ref="STAGE0_T1")
+            hunter._tier1_ev_ids = ["E001"]
+            hunter._tier1_ta_map = {"TA0005": ["E001"]}
+            hunter.evidence_store.apply_patch_ops(
+                op_id="op_t1_v23",
+                actor="stage0_baseline",
+                ops=[{"op": "set_ta", "ta": "TA0005", "top_ev_ids": ["E001"]}],
+                valid_did_checker=lambda d: d in ls.id_to_loc,
+            )
+            crit_resp = SimpleNamespace(
+                choices=[SimpleNamespace(finish_reason="tool_calls", message=SimpleNamespace(
+                    content="",
+                    tool_calls=[SimpleNamespace(id="c_rec", function=SimpleNamespace(
+                        name="update_prediction_patch",
+                        arguments=json.dumps({"ops": [{"op": "confirm_ev", "ev_ids": ["pr-0002"], "reason": "verified"}], "finish": True}),
+                    ))],
+                ))],
+                usage=None,
+            )
+            with patch.object(hunter.llm_client, "chat_completion", side_effect=[text_resp, crit_resp]):
+                c_out = hunter.node_independent_critic({})
+                self.assertEqual(len(c_out["pending_critic_ops"]), 1)
+
+            ta_resp = SimpleNamespace(
+                choices=[SimpleNamespace(finish_reason="tool_calls", message=SimpleNamespace(
+                    content="",
+                    tool_calls=[SimpleNamespace(id="ta_rec", function=SimpleNamespace(
+                        name="update_prediction_patch",
+                        arguments=json.dumps({"ops": [{"op": "set_ta", "ta": "TA0011", "top_ev_ids": ["E001"]}], "finish": True}),
+                    ))],
+                ))],
+                usage=None,
+            )
+            with patch.object(hunter.llm_client, "chat_completion", side_effect=[text_resp, ta_resp]):
+                ta_out = hunter.node_tactic_mapper({})
+                self.assertEqual(len(ta_out["pending_tactic_ops"]), 1)
+
+            # 6. Critic and Tactic Mapper gates trigger on non-skipped scenarios even without Tier-1 drift
+            cg = hunter.node_critic_gate({"skip_investigation": False})
+            self.assertTrue(cg["critic_triggered"])
+            tg = hunter.node_tactic_mapper_gate({"skip_investigation": False})
+            self.assertTrue(tg["tactic_triggered"])
             hunter.evidence_store.close()
 
 

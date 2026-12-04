@@ -40,8 +40,8 @@ DATA_PATH = os.environ.get("DATA_PATH", "").strip()
 
 # 整题运行总时限安全预算（平台 60 分钟，默认留出 3 分钟缓冲）
 TOTAL_TIME_BUDGET_SECONDS = float(os.environ.get("AGENT_TOTAL_TIME_BUDGET", str(57 * 60)))
-MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "12"))
-MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "2"))))
+MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "20"))
+MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "3"))))
 AGENT_ENGINE = os.environ.get("AGENT_ENGINE", "langgraph").strip().lower()
 AGENT_BUDGET_MODE = os.environ.get("AGENT_BUDGET_MODE", "global").strip().lower()
 AGENT_A_BOARD_MAX_COST_RMB = float(os.environ.get("AGENT_A_BOARD_MAX_COST_RMB", "4.5"))
@@ -147,7 +147,7 @@ def _run_multi_scenario(
         max_cost = float(raw_max_cost)
     else:
         max_cost = AGENT_A_BOARD_MAX_COST_RMB if len(scenarios) <= 3 else AGENT_MAX_COST_RMB
-    elastic_cap = 2.5 if max_cost >= 10.0 else 0.55
+    elastic_cap = 3.5 if max_cost >= 10.0 else 0.55
     budget_mode = os.environ.get("AGENT_BUDGET_MODE", AGENT_BUDGET_MODE).strip().lower()
     run_id = os.environ.get("AGENT_RUN_ID", "").strip() or f"run_{int(time.time())}"
     custom_work = os.environ.get("AGENT_WORK_ROOT", "").strip()
