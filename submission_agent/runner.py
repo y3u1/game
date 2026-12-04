@@ -205,6 +205,7 @@ def _run_multi_scenario(
         )
         scen_deadline = min(total_deadline, now_m + per_scenario_budget)
 
+        scen_start = time.monotonic()
         try:
             snap = budget_ledger.summary()
             print(
@@ -227,6 +228,16 @@ def _run_multi_scenario(
             )
             validate_prediction(prediction)
             _write_prediction(pred_file, prediction)
+            s_snap = budget_ledger.summary(scenario_id=name)
+            print(
+                f"[runner-scen-done] scenario={name} elapsed={time.monotonic() - scen_start:.1f}s "
+                f"ids={len(prediction['physical_id_set'])} tas={sorted(prediction['ta_physical_ids'])} "
+                f"calls={s_snap['calls']} in={s_snap['prompt_tokens']}(cached={s_snap['cached_tokens']},"
+                f"{s_snap['cache_hit_ratio']*100:.1f}%) out={s_snap['completion_tokens']}(reason={s_snap['reasoning_tokens']},"
+                f"{s_snap['reasoning_ratio']*100:.1f}%) cost={s_snap['total_cost_rmb']:.4f}RMB "
+                f"per_role={s_snap['per_role']} per_model={s_snap['per_model']}",
+                file=sys.stderr,
+            )
             return True
         except Exception:
             print(f"场景 {name}\n{traceback.format_exc()}", file=sys.stderr)
@@ -275,7 +286,7 @@ def _run_multi_scenario(
             f"in_tokens={ledger_summary['prompt_tokens']}(cached={ledger_summary['cached_tokens']}, "
             f"hit={ledger_summary['cache_hit_ratio']*100:.1f}%) "
             f"out_tokens={ledger_summary['completion_tokens']}(reason={ledger_summary['reasoning_tokens']}) "
-            f"exact_cost={ledger_summary['total_cost_rmb']:.4f}RMB",
+            f"exact_cost={ledger_summary['total_cost_rmb']:.4f}RMB per_role={ledger_summary['per_role']}",
             file=sys.stderr,
         )
     finally:

@@ -43,6 +43,7 @@ from submission_agent.context_builder import (
     build_static_system_prompt,
     build_tactic_mapper_messages,
     build_triage_scout_messages,
+    estimate_messages_tokens,
     maybe_reset_epoch,
     validate_tool_message_pairing,
 )
@@ -134,6 +135,64 @@ def _extract_choice_info(response: Any) -> tuple[str, str, list[dict[str, Any]]]
         arg_str = str(getattr(fn, "arguments", "") or "{}") if fn is not None else "{}"
         tcs.append({"id": tc_id, "type": "function", "function": {"name": name, "arguments": arg_str}})
     return fr, content, tcs
+
+
+def _fmt_tool_calls(tcs: list[dict[str, Any]]) -> list[str]:
+    out: list[str] = []
+    for tc in (tcs or [])[:6]:
+        fn = tc.get("function") or {}
+        name = str(fn.get("name") or "")
+        args = str(fn.get("arguments") or "").replace("\n", " ").strip()
+        if len(args) > 90:
+            args = args[:87] + "..."
+        out.append(f"{name}({args})")
+    return out
+
+
+def _fmt_patch_ops(ops: list[Any]) -> list[str]:
+    out: list[str] = []
+    for op in (ops or [])[:8]:
+        if not isinstance(op, dict):
+            continue
+        kind = str(op.get("op") or "")
+        if kind in ("confirm_ev", "retract_ev"):
+            evs = op.get("ev_ids") or []
+            out.append(f"{kind}:{len(evs)}={evs[:5]}")
+        elif kind in ("set_ta", "remove_ta"):
+            ta = op.get("ta") or op.get("ta_id") or ""
+            refs = op.get("top_ev_ids") or op.get("ev_ids") or []
+            out.append(f"{kind}:{ta}={refs[:3]}")
+        elif kind == "add_step":
+            out.append(f"add_step:{op.get('step_id') or op.get('step') or ''}")
+        else:
+            out.append(kind)
+    return out
+
+
+def _log_tool_exec(
+    *,
+    scen: str,
+    actor: str,
+    turn: int | str,
+    name: str,
+    args: dict[str, Any],
+    effects: dict[str, Any],
+) -> None:
+    args_s = json.dumps(args, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(args_s) > 140:
+        args_s = args_s[:137] + "..."
+    rows = effects.get("total_rows", "-")
+    chars = effects.get("out_chars", "-")
+    ref = effects.get("result_ref", "-")
+    cache = bool(effects.get("cache_hit", False))
+    trunc = bool(effects.get("truncated", False))
+    err = effects.get("error")
+    err_part = f" err={err!r}" if err else ""
+    print(
+        f"[tool] scen={scen} actor={actor} turn={turn} name={name} args={args_s} "
+        f"-> rows={rows} chars={chars} ref={ref} cache={cache} trunc={trunc}{err_part}",
+        file=sys.stderr,
+    )
 
 
 def _parse_tool_args(raw_args: str) -> tuple[dict[str, Any] | None, str | None]:
@@ -664,6 +723,12 @@ class LangGraphThreatHunter:
             f"peer={len(peer_seeds)} rita={len(rita_seeds)} wlz={len(linux_web_seeds)} graph_edges={len(self.graph.did_edges)}",
             file=sys.stderr,
         )
+        print(
+            f"[stage0-detail] scen={self.scenario_id} has_a={self._has_a_series_tier1} "
+            f"sources={self.sources_count} t1_rules={[s['rule'][:36] for s in tier1_seeds[:8]]} "
+            f"t2_rules={[s['rule'][:36] for s in tier2_seeds[:8]]} preconf_tas={self._tier1_tas}",
+            file=sys.stderr,
+        )
         return {
             "epoch": 1,
             "turn_idx": 0,
@@ -702,10 +767,12 @@ class LangGraphThreatHunter:
         brief: dict[str, Any] = {}
         length_retries = 0
         text_nudges = 0
+        turns_used = 0
 
         for t_turn in range(5):
             if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
                 break
+            turns_used = t_turn + 1
             if t_turn == 4 and not brief:
                 msgs.append(
                     {
@@ -731,6 +798,11 @@ class LangGraphThreatHunter:
                 break
 
             fr, content, tcs = _extract_choice_info(resp)
+            txt_prev = content.replace("\n", " ").strip()[:100]
+            print(
+                f"[lg-triage] scen={self.scenario_id} turn={t_turn} fr={fr} tcs={_fmt_tool_calls(tcs)} text={txt_prev!r}",
+                file=sys.stderr,
+            )
             if fr == "length":
                 if length_retries < 1 and t_turn < 4:
                     length_retries += 1
@@ -778,13 +850,14 @@ class LangGraphThreatHunter:
                     done_triage = True
                 else:
                     op_id = make_op_id(self.thread_id, 800 + t_turn, tc_id)
-                    tool_out, _ = self.executor.execute(
+                    tool_out, t_eff = self.executor.execute(
                         name,
                         parsed,
                         epoch=90,
                         op_id=op_id,
                         actor="triage_scout",
                     )
+                    _log_tool_exec(scen=self.scenario_id, actor="triage_scout", turn=t_turn, name=name, args=parsed, effects=t_eff)
                     msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
             if done_triage:
                 break
@@ -798,6 +871,14 @@ class LangGraphThreatHunter:
             and anchors
             and all(a in tier1_set for a in anchors)
             and not has_unexplained
+        )
+        print(
+            f"[lg-triage-done] scen={self.scenario_id} turns={turns_used} skip_inv={skip_inv} "
+            f"has_a={self._has_a_series_tier1} has_unexp={has_unexplained} unexp_cnt={len(unexplained_list)} "
+            f"tier1_clean={brief.get('tier1_clean_only')} anchors={anchors[:12]} "
+            f"hosts={brief.get('suspected_hosts') or brief.get('suspect_hosts') or []} "
+            f"hyp={str(brief.get('attack_hypothesis') or '')[:140]!r}",
+            file=sys.stderr,
         )
         return {"triage_brief": brief, "skip_investigation": skip_inv}
 
@@ -840,6 +921,10 @@ class LangGraphThreatHunter:
                 print(f"[ctx-lg] scenario={self.scenario_id} deterministic Epoch->{epoch} reset", file=sys.stderr)
             if turn_idx >= 1 and gap_hints and not gap_injected and turn_idx < max_turns - 1:
                 gap_injected = True
+                print(
+                    f"[ctx-lg-gap] scen={self.scenario_id} turn={turn_idx} gaps={[g.get('gap') for g in gap_hints[:4]]}",
+                    file=sys.stderr,
+                )
                 msgs.append(
                     {
                         "role": "user",
@@ -888,6 +973,13 @@ class LangGraphThreatHunter:
             return {"finish_requested": True, "done_reason": f"llm_error:{type(exc).__name__}", "pending_tool_calls": [], "last_finish_reason": "error"}
 
         fr, content, tcs = _extract_choice_info(resp)
+        est_tok = estimate_messages_tokens(msgs)
+        txt_prev = content.replace("\n", " ").strip()[:120]
+        print(
+            f"[lg-hunter] scen={self.scenario_id} turn={turn_idx}/{state.get('max_turns') or self.max_turns} "
+            f"epoch={state.get('epoch') or 1} est_tok={est_tok} fr={fr} tcs={_fmt_tool_calls(tcs)} text={txt_prev!r}",
+            file=sys.stderr,
+        )
         if fr == "length":
             return {"last_finish_reason": "length", "pending_tool_calls": tcs, "turn_idx": turn_idx + 1}
 
@@ -927,6 +1019,10 @@ class LangGraphThreatHunter:
                     "finish_requested": False,
                     "turn_idx": turn_idx + 1,
                 }
+        print(
+            f"[lg-hunter-stop] scen={self.scenario_id} turn={turn_idx} fr={fr or 'stop'} nudges={self._text_only_nudges}",
+            file=sys.stderr,
+        )
         return {
             "messages": msgs,
             "last_finish_reason": fr or "stop",
@@ -950,6 +1046,7 @@ class LangGraphThreatHunter:
         """[Python] Recover safely from `finish_reason=length` or JSON truncation without losing prior revisions."""
         retries = int(state.get("truncation_retries") or 0)
         msgs = list(state.get("messages") or [])
+        print(f"[lg-trunc-recover] scen={self.scenario_id} retries={retries + 1} fallback={retries >= 3}", file=sys.stderr)
         if retries >= 3:
             return {"finish_requested": True, "done_reason": "truncation_fallback", "truncation_retries": retries + 1}
         msgs.append(
@@ -1003,6 +1100,14 @@ class LangGraphThreatHunter:
                     actor="core_hunter",
                     skill_loader=lambda tgt, rsn: load_skill_delta(tgt, rsn, available_surfaces=self.available_surfaces),
                 )
+                _log_tool_exec(scen=self.scenario_id, actor="core_hunter", turn=turn_idx, name=name, args=parsed_args, effects=effects)
+                if name == "update_prediction_patch":
+                    print(
+                        f"[patch] scen={self.scenario_id} actor=core_hunter turn={turn_idx} "
+                        f"finish={bool(parsed_args.get('finish'))} ops={_fmt_patch_ops(parsed_args.get('ops') or [])} "
+                        f"res={effects.get('patch_applied')}",
+                        file=sys.stderr,
+                    )
             if effects.get("switched_skill"):
                 active_skill = str(effects["switched_skill"])
             if effects.get("finish_requested"):
@@ -1028,6 +1133,7 @@ class LangGraphThreatHunter:
         elif any(n in ("query_unified_sql", "read_tool_result") for n in turn_tool_names):
             consec_sql += 1
         if consec_sql >= 10 and not finish_req:
+            print(f"[lg-loop-breaker] scen={self.scenario_id} turn={turn_idx} consec_sql={consec_sql}", file=sys.stderr)
             # Append nudge directly inside the last tool message (keeps valid pairing!)
             msgs[-1]["content"] = (
                 msgs[-1]["content"]
@@ -1058,9 +1164,24 @@ class LangGraphThreatHunter:
     def node_critic_gate(self, state: HuntState) -> dict[str, Any]:
         """[Python] Trigger Stage 3 Tool-Enabled Flagship Precision Auditor whenever budget permits."""
         confirmed = self.evidence_store.list_evidence(status="confirmed", limit=300)
+        cur_tas = sorted(self.evidence_store.get_ta_claims().keys())
+        cur_steps = self.evidence_store.get_attack_steps()
+        print(
+            f"[lg-hunter-done] scen={self.scenario_id} turns={state.get('turn_idx') or 0} "
+            f"done_reason={state.get('done_reason') or 'model_stop'} confirmed={len(confirmed)} "
+            f"tas={cur_tas} steps={len(cur_steps)} trunc_retries={state.get('truncation_retries') or 0} "
+            f"text_nudges={self._text_only_nudges}",
+            file=sys.stderr,
+        )
         if not self.enable_critic or not self.llm_client.is_configured:
+            print(f"[lg-critic-gate] scen={self.scenario_id} triggered=False reason=disabled_or_unconfigured", file=sys.stderr)
             return {"critic_triggered": False, "critic_reason": "disabled_or_unconfigured"}
         if self._budget_remaining() < 0.08 or self._time_remaining() < 25.0:
+            print(
+                f"[lg-critic-gate] scen={self.scenario_id} triggered=False reason=budget_or_time_low "
+                f"rem={self._budget_remaining():.4f} time={self._time_remaining():.1f}s",
+                file=sys.stderr,
+            )
             return {"critic_triggered": False, "critic_reason": "budget_or_time_low"}
 
         dids = [e["did"] for e in confirmed]
@@ -1079,10 +1200,19 @@ class LangGraphThreatHunter:
         )
 
         is_blind = not self.stage0_profile.get("tier1_pre_confirmed")
-        if not state.get("skip_investigation") and (is_blind or bool(confirmed)):
+        triggered = bool(not state.get("skip_investigation") and (is_blind or bool(confirmed)))
+        if triggered:
             reason = "blind_scenario_adjudication" if is_blind else "precision_and_blindspot_adjudication"
-            return {"critic_triggered": True, "critic_reason": reason}
-        return {"critic_triggered": False, "critic_reason": "skip_investigation_clean" if state.get("skip_investigation") else "no_confirmed_and_not_blind"}
+        else:
+            reason = "skip_investigation_clean" if state.get("skip_investigation") else "no_confirmed_and_not_blind"
+        print(
+            f"[lg-critic-gate] scen={self.scenario_id} triggered={triggered} reason={reason} "
+            f"confirmed={len(confirmed)} iso_ratio={iso_rep.get('isolated_ratio', 0.0)} "
+            f"comps={iso_rep.get('component_count', 0)} high_risk={bool(self._last_risk_diagnostics.get('has_high_risk_non_tier1'))} "
+            f"flagged={len(self._last_risk_diagnostics.get('flagged_items') or [])}",
+            file=sys.stderr,
+        )
+        return {"critic_triggered": triggered, "critic_reason": reason}
 
     def route_after_critic_gate(self, state: HuntState) -> str:
         return "independent_critic" if state.get("critic_triggered") else "tactic_mapper_gate"
@@ -1106,10 +1236,12 @@ class LangGraphThreatHunter:
             allowed_adj = {t["function"]["name"] for t in adj_tools}
             length_retries = 0
             text_nudges = 0
+            turns_used = 0
 
             for adj_turn in range(6):
                 if self._budget_remaining() < 0.008 or self._time_remaining() < 15.0:
                     break
+                turns_used = adj_turn + 1
                 if adj_turn == 5:
                     msgs.append(
                         {
@@ -1136,6 +1268,11 @@ class LangGraphThreatHunter:
                     break
 
                 fr, content, tcs = _extract_choice_info(resp)
+                txt_prev = content.replace("\n", " ").strip()[:100]
+                print(
+                    f"[lg-critic] scen={self.scenario_id} turn={adj_turn} fr={fr} tcs={_fmt_tool_calls(tcs)} text={txt_prev!r}",
+                    file=sys.stderr,
+                )
                 if fr == "length":
                     if length_retries < 1 and adj_turn < 5:
                         length_retries += 1
@@ -1187,16 +1324,21 @@ class LangGraphThreatHunter:
                             done_adj = True
                     else:
                         op_id = make_op_id(self.thread_id, 900 + adj_turn, tc_id)
-                        tool_out, _ = self.executor.execute(
+                        tool_out, c_eff = self.executor.execute(
                             name,
                             parsed,
                             epoch=99,
                             op_id=op_id,
                             actor="independent_critic",
                         )
+                        _log_tool_exec(scen=self.scenario_id, actor="precision_auditor", turn=adj_turn, name=name, args=parsed, effects=c_eff)
                         msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
                 if done_adj:
                     break
+            print(
+                f"[lg-critic-done] scen={self.scenario_id} turns={turns_used} ops={_fmt_patch_ops(collected_ops)}",
+                file=sys.stderr,
+            )
         except Exception as exc:
             print(f"[lg-adjudicator] optional role failed gracefully ({self.scenario_id}): {exc}", file=sys.stderr)
 
@@ -1207,11 +1349,15 @@ class LangGraphThreatHunter:
         ops = list(state.get("pending_critic_ops") or [])
         if ops:
             op_id = make_op_id(self.thread_id, 999, "critic_patch")
-            self.evidence_store.apply_patch_ops(
+            res = self.evidence_store.apply_patch_ops(
                 op_id=op_id,
                 actor="independent_critic",
                 ops=ops,
                 valid_did_checker=lambda did: did in self.log_store.id_to_loc,
+            )
+            print(
+                f"[patch] scen={self.scenario_id} actor=precision_auditor ops={_fmt_patch_ops(ops)} res={res}",
+                file=sys.stderr,
             )
         return {"pending_critic_ops": [], "latest_rev_id": self.evidence_store.latest_rev_id()}
 
@@ -1229,9 +1375,13 @@ class LangGraphThreatHunter:
             for k, v in sorted(self.evidence_store.get_ta_claims().items())
         }
         self._last_ta_warnings = audit_ta_evidence_consistency(self.evidence_store, self.db_path)
-        if not state.get("skip_investigation") or bool(self._last_ta_warnings) or not current_ta_map:
-            return {"tactic_triggered": True}
-        return {"tactic_triggered": False}
+        triggered = bool(not state.get("skip_investigation") or bool(self._last_ta_warnings) or not current_ta_map)
+        print(
+            f"[lg-tactic-gate] scen={self.scenario_id} triggered={triggered} confirmed={len(confirmed)} "
+            f"cur_tas={sorted(current_ta_map)} warnings={len(self._last_ta_warnings)}",
+            file=sys.stderr,
+        )
+        return {"tactic_triggered": triggered}
 
     def route_after_tactic_gate(self, state: HuntState) -> str:
         return "tactic_mapper" if state.get("tactic_triggered") else "build_and_validate"
@@ -1251,10 +1401,12 @@ class LangGraphThreatHunter:
             allowed_ta = {t["function"]["name"] for t in ta_tools}
             length_retries = 0
             text_nudges = 0
+            turns_used = 0
 
             for ta_turn in range(5):
                 if self._budget_remaining() < 0.02 or self._time_remaining() < 10.0:
                     break
+                turns_used = ta_turn + 1
                 if ta_turn == 4:
                     msgs.append(
                         {
@@ -1281,6 +1433,11 @@ class LangGraphThreatHunter:
                     break
 
                 fr, content, tcs = _extract_choice_info(resp)
+                txt_prev = content.replace("\n", " ").strip()[:100]
+                print(
+                    f"[lg-tactic] scen={self.scenario_id} turn={ta_turn} fr={fr} tcs={_fmt_tool_calls(tcs)} text={txt_prev!r}",
+                    file=sys.stderr,
+                )
                 if fr == "length":
                     if length_retries < 1 and ta_turn < 4:
                         length_retries += 1
@@ -1333,16 +1490,21 @@ class LangGraphThreatHunter:
                             done_ta = True
                     else:
                         op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
-                        tool_out, _ = self.executor.execute(
+                        tool_out, ta_eff = self.executor.execute(
                             name,
                             parsed,
                             epoch=98,
                             op_id=op_id,
                             actor="tactic_mapper",
                         )
+                        _log_tool_exec(scen=self.scenario_id, actor="tactic_mapper", turn=ta_turn, name=name, args=parsed, effects=ta_eff)
                         msgs.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
                 if done_ta:
                     break
+            print(
+                f"[lg-tactic-done] scen={self.scenario_id} turns={turns_used} ops={_fmt_patch_ops(collected_ops)}",
+                file=sys.stderr,
+            )
         except Exception as exc:
             print(f"[lg-tactic] optional role failed gracefully ({self.scenario_id}): {exc}", file=sys.stderr)
 
@@ -1384,11 +1546,15 @@ class LangGraphThreatHunter:
             ops.append(op)
         if ops:
             op_id = make_op_id(self.thread_id, 1000, "tactic_patch")
-            self.evidence_store.apply_patch_ops(
+            res = self.evidence_store.apply_patch_ops(
                 op_id=op_id,
                 actor="tactic_mapper",
                 ops=ops,
                 valid_did_checker=lambda did: did in self.log_store.id_to_loc,
+            )
+            print(
+                f"[patch] scen={self.scenario_id} actor=tactic_mapper ops={_fmt_patch_ops(ops)} res={res}",
+                file=sys.stderr,
             )
         return {"pending_tactic_ops": [], "latest_rev_id": self.evidence_store.latest_rev_id()}
 
@@ -1400,6 +1566,15 @@ class LangGraphThreatHunter:
             fallback_stage0_tas=self.fallback_stage0_tas,
             fallback_stage0_ids=self.fallback_stage0_ids,
             ta_subset_sync=self.ta_subset_sync,
+        )
+        retracted_cnt = len(self.evidence_store.retracted_dids())
+        ta_counts = {k: len(v) for k, v in sorted(pred["ta_physical_ids"].items())}
+        print(
+            f"[submit-lg] scen={self.scenario_id} elapsed={time.monotonic() - self._start_mono:.1f}s "
+            f"stage0_ids={len(self._tier1_ev_ids)} final_ids={len(pred['physical_id_set'])} retracted={retracted_cnt} "
+            f"stage0_tas={self._tier1_tas} final_tas={sorted(pred['ta_physical_ids'])} ta_counts={ta_counts} "
+            f"fallback={report.get('used_stage0_fallback')} warnings={report.get('warnings', [])[:5]}",
+            file=sys.stderr,
         )
         return {"prediction": pred, "validation_report": report}
 

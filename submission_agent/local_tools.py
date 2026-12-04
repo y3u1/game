@@ -2047,10 +2047,10 @@ class LocalToolExecutor:
         self.graph = provenance_graph
         self.available_columns = sorted(available_columns)
 
-    def _cap_json(self, obj: dict[str, Any], max_chars: int = MAX_TOOL_RETURN_CHARS) -> str:
+    def _cap_json_with_meta(self, obj: dict[str, Any], max_chars: int = MAX_TOOL_RETURN_CHARS) -> tuple[str, bool]:
         raw = json.dumps(obj, ensure_ascii=False, default=str)
         if len(raw) <= max_chars:
-            return raw
+            return raw, False
         # Progressively shrink any list fields inside obj
         shrunk = dict(obj)
         for k in list(shrunk.keys()):
@@ -2059,8 +2059,12 @@ class LocalToolExecutor:
                 shrunk["truncated_in_preview"] = True
         raw2 = json.dumps(shrunk, ensure_ascii=False, default=str)
         if len(raw2) <= max_chars:
-            return raw2
-        return raw2[: max_chars - 40] + '...","note":"truncated; use read_tool_result"}'
+            return raw2, True
+        return raw2[: max_chars - 40] + '...","note":"truncated; use read_tool_result"}', True
+
+    def _cap_json(self, obj: dict[str, Any], max_chars: int = MAX_TOOL_RETURN_CHARS) -> str:
+        rendered, _ = self._cap_json_with_meta(obj, max_chars=max_chars)
+        return rendered
 
     def _resolve_ids(self, refs: list[str]) -> list[str]:
         out: list[str] = []
@@ -2122,7 +2126,10 @@ class LocalToolExecutor:
             effects["patch_applied"] = patch_res
             if bool(args.get("finish")):
                 effects["finish_requested"] = True
-            return self._cap_json(patch_res), effects
+            rendered, was_trunc = self._cap_json_with_meta(patch_res)
+            effects["out_chars"] = len(rendered)
+            effects["truncated"] = was_trunc
+            return rendered, effects
 
         if tool_name == "read_tool_result":
             res = self.evidence_store.read_tool_result(
@@ -2131,27 +2138,39 @@ class LocalToolExecutor:
                 page_size=int(args.get("page_size") or 15),
                 filter_regex=args.get("filter_regex"),
             )
-            return self._cap_json(res), effects
+            effects["result_ref"] = str(args.get("result_ref") or "").upper()
+            effects["total_rows"] = int(res.get("filtered_total") or 0) if isinstance(res, dict) else 0
+            if isinstance(res, dict) and res.get("error"):
+                effects["error"] = str(res["error"])[:180]
+            rendered, was_trunc = self._cap_json_with_meta(res)
+            effects["out_chars"] = len(rendered)
+            effects["truncated"] = was_trunc
+            return rendered, effects
 
         # ---- Read-only analytical tools: Query-Fingerprint Cache Lookup ----
         fp = make_query_fingerprint(tool_name, args, self.evidence_store.db_version)
         cached = self.evidence_store.lookup_cached_tool_run(fp)
         if cached is not None:
             effects["cache_hit"] = True
+            effects["result_ref"] = cached["result_ref"]
+            effects["total_rows"] = cached["total_rows"]
             if cached["shown_in_epoch"] == epoch:
-                return (
-                    self._cap_json(
-                        {
-                            "cached_hit": True,
-                            "result_ref": cached["result_ref"],
-                            "total_rows": cached["total_rows"],
-                            "note": f"Identical query already executed and shown in this session ({cached['result_ref']}). Use read_tool_result(result_ref='{cached['result_ref']}', page=2) or refine filters.",
-                        }
-                    ),
-                    effects,
+                rendered, was_trunc = self._cap_json_with_meta(
+                    {
+                        "cached_hit": True,
+                        "result_ref": cached["result_ref"],
+                        "total_rows": cached["total_rows"],
+                        "note": f"Identical query already executed and shown in this session ({cached['result_ref']}). Use read_tool_result(result_ref='{cached['result_ref']}', page=2) or refine filters.",
+                    }
                 )
+                effects["out_chars"] = len(rendered)
+                effects["truncated"] = was_trunc
+                return rendered, effects
             self.evidence_store.mark_result_shown(cached["result_ref"], epoch)
-            return self._cap_json({"cached_hit": True, "result_ref": cached["result_ref"], **cached["summary"]}), effects
+            rendered, was_trunc = self._cap_json_with_meta({"cached_hit": True, "result_ref": cached["result_ref"], **cached["summary"]})
+            effects["out_chars"] = len(rendered)
+            effects["truncated"] = was_trunc
+            return rendered, effects
 
         # ---- Dispatch execution ----
         full_payload: Any
@@ -2363,7 +2382,14 @@ class LocalToolExecutor:
         out = {"result_ref": result_ref, **summary}
         if total_rows > 12:
             out["pagination_hint"] = f"Full {total_rows} items stored at {result_ref}; call read_tool_result(result_ref='{result_ref}', page=2) if needed."
-        return self._cap_json(out), effects
+        rendered, was_trunc = self._cap_json_with_meta(out)
+        effects["result_ref"] = result_ref
+        effects["total_rows"] = total_rows
+        effects["out_chars"] = len(rendered)
+        effects["truncated"] = was_trunc
+        if isinstance(summary, dict) and summary.get("error"):
+            effects["error"] = str(summary["error"])[:180]
+        return rendered, effects
 
     def _exec_sql(self, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], int]:
         sql = str(args.get("sql") or "").strip().rstrip(";")

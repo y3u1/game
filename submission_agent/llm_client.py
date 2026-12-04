@@ -362,6 +362,9 @@ class CompetitionLLMClient:
                     max_tokens=kwargs["max_tokens"],
                 )
                 if res_id is None:
+                    orig_model = target_model
+                    orig_max = kwargs["max_tokens"]
+                    orig_needed = reserved_rmb
                     downgraded_max = min(kwargs["max_tokens"], 2048)
                     candidates: list[str] = []
                     if downgraded_max < kwargs["max_tokens"]:
@@ -397,9 +400,16 @@ class CompetitionLLMClient:
                         kwargs["extra_body"] = {"reasoning_effort": effort}
                     else:
                         kwargs.pop("extra_body", None)
+                    print(
+                        f"[llm-fallback] scen={scen_key} role={role or ''} orig={orig_model}/{orig_max} "
+                        f"-> fallback={chosen_fallback}/{downgraded_max} effort={effort} needed={orig_needed:.4f}RMB",
+                        file=sys.stderr,
+                    )
 
             try:
+                t_call = time.monotonic()
                 response = client.chat.completions.create(**kwargs)
+                lat = time.monotonic() - t_call
                 usage = getattr(response, "usage", None)
                 in_tok = int(getattr(usage, "prompt_tokens", 0) or 0) if usage is not None else 0
                 out_tok = int(getattr(usage, "completion_tokens", 0) or 0) if usage is not None else 0
@@ -412,8 +422,9 @@ class CompetitionLLMClient:
                     (ct_det.get("reasoning_tokens") if isinstance(ct_det, dict) else getattr(ct_det, "reasoning_tokens", 0)) or 0
                 ) if ct_det is not None else 0
 
+                call_cost = 0.0
                 if usage is not None:
-                    self.budget.record(
+                    call_cost = self.budget.record(
                         target_model,
                         in_tok,
                         out_tok,
@@ -421,7 +432,7 @@ class CompetitionLLMClient:
                         reasoning_tokens=reason_tok,
                     )
                 if self.budget_ledger is not None and res_id is not None:
-                    self.budget_ledger.settle(
+                    call_cost = self.budget_ledger.settle(
                         res_id=res_id,
                         scenario_id=scen_key,
                         model=target_model,
@@ -434,6 +445,26 @@ class CompetitionLLMClient:
                         status="ok",
                     )
                     settled = True
+                choices = getattr(response, "choices", None) or []
+                c0 = choices[0] if choices else None
+                fr = str(getattr(c0, "finish_reason", "") or "") if c0 is not None else ""
+                c0_msg = getattr(c0, "message", None) if c0 is not None else None
+                tc_count = len(getattr(c0_msg, "tool_calls", None) or []) if c0_msg is not None else 0
+                cache_pct = (cached_tok * 100.0 / in_tok) if in_tok > 0 else 0.0
+                reason_pct = (reason_tok * 100.0 / out_tok) if out_tok > 0 else 0.0
+                rem_str = (
+                    f"{self.budget_ledger.scenario_remaining_rmb(scen_key):.4f}RMB"
+                    if self.budget_ledger is not None
+                    else f"{self.budget.remaining_rmb():.4f}RMB"
+                )
+                print(
+                    f"[llm] scen={scen_key} role={role or ''} model={target_model} effort={effort} "
+                    f"max_tok={kwargs['max_tokens']} lat={lat:.1f}s fr={fr} tcs={tc_count} "
+                    f"in={in_tok}(cached={cached_tok},{cache_pct:.0f}%) "
+                    f"out={out_tok}(reason={reason_tok},{reason_pct:.0f}%) "
+                    f"cost={call_cost:.4f}RMB rem={rem_str}",
+                    file=sys.stderr,
+                )
                 return response
             except Exception as exc:
                 last_error = exc

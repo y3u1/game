@@ -400,9 +400,34 @@ class BudgetLedger:
                     """
                 ).fetchone()
             calls, pt, ca, ct, rt, cost = int(row[0]), int(row[1]), int(row[2]), int(row[3]), int(row[4]), float(row[5])
-            per_model_rows = self._conn.execute(
-                "SELECT model, COUNT(*), COALESCE(SUM(cost_rmb), 0.0) FROM settlements GROUP BY model"
-            ).fetchall()
+            if scenario_id:
+                per_model_rows = self._conn.execute(
+                    "SELECT model, COUNT(*), COALESCE(SUM(cost_rmb), 0.0) FROM settlements WHERE scenario_id = ? GROUP BY model",
+                    (scenario_id,),
+                ).fetchall()
+                per_role_rows = self._conn.execute(
+                    """
+                    SELECT COALESCE(NULLIF(role, ''), '_none'), COUNT(*),
+                           COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(cached_tokens), 0),
+                           COALESCE(SUM(completion_tokens), 0), COALESCE(SUM(reasoning_tokens), 0),
+                           COALESCE(SUM(cost_rmb), 0.0)
+                    FROM settlements WHERE scenario_id = ? GROUP BY role
+                    """,
+                    (scenario_id,),
+                ).fetchall()
+            else:
+                per_model_rows = self._conn.execute(
+                    "SELECT model, COUNT(*), COALESCE(SUM(cost_rmb), 0.0) FROM settlements GROUP BY model"
+                ).fetchall()
+                per_role_rows = self._conn.execute(
+                    """
+                    SELECT COALESCE(NULLIF(role, ''), '_none'), COUNT(*),
+                           COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(cached_tokens), 0),
+                           COALESCE(SUM(completion_tokens), 0), COALESCE(SUM(reasoning_tokens), 0),
+                           COALESCE(SUM(cost_rmb), 0.0)
+                    FROM settlements GROUP BY role
+                    """
+                ).fetchall()
             return {
                 "mode": self.mode,
                 "hard_limit_rmb": self.hard_limit_rmb,
@@ -416,4 +441,15 @@ class BudgetLedger:
                 "reasoning_ratio": round(rt / max(1, ct), 4),
                 "total_cost_rmb": round(cost, 6),
                 "per_model": {str(r[0]): {"calls": int(r[1]), "cost_rmb": round(float(r[2]), 6)} for r in per_model_rows},
+                "per_role": {
+                    str(r[0]): {
+                        "calls": int(r[1]),
+                        "prompt_tokens": int(r[2]),
+                        "cached_tokens": int(r[3]),
+                        "completion_tokens": int(r[4]),
+                        "reasoning_tokens": int(r[5]),
+                        "cost_rmb": round(float(r[6]), 6),
+                    }
+                    for r in per_role_rows
+                },
             }
