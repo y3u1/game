@@ -240,7 +240,7 @@ def build_independent_critic_messages(
     if risk_diagnostics:
         payload["evidence_risk_diagnostics"] = risk_diagnostics
     sys_msg = (
-        "You are an independent Stage 2 Tool-Enabled Flagship Adjudicator (zero prior bias). Finish in <= 2 turns.\n"
+        "You are an independent Stage 2 Tool-Enabled Flagship Adjudicator (zero prior bias). Finish in <= 4 turns.\n"
         "Scoring: 50% HarmonicMean(StepRecall, PhysicalPrecision) + 20% ID_F1 + 30% TA_F1 (top-3/TA).\n"
         "You have 5 tools (`get_records_by_ids`, `expand_exact_corroboration`, `audit_graph_isolation`, `read_tool_result`, `update_prediction_patch`).\n"
         "1. PROTECT TIER-1 BASELINE: Keep `tier1_protected_ev_ids` unless direct log proof shows a benign FP.\n"
@@ -272,12 +272,11 @@ def build_triage_scout_messages(
 ) -> list[dict[str, Any]]:
     """Role 1: Triage Scout (<= 2 turns, 3 tools) — filter Stage 0 noise and lock true anchors."""
     sys_msg = (
-        "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (finish in <= 2 turns).\n"
+        "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (finish in <= 3 turns).\n"
         "Your ONLY job is to triage Stage 0 signals, ignore fleet-wide background noise, verify 1-8 true malicious anchor E00x IDs "
         "via `get_records_by_ids` or `sweep_hypothesis_rules`, and call `submit_triage_brief`.\n"
         "RULES:\n"
-        "- If `pre_confirmed_count > 0` and all suspicious leads are already covered by `tier1_pre_confirmed` (no unexplained_leads / unlinked host/C2), "
-        "set `tier1_clean_only=true` and pass the Tier-1 E00x anchors.\n"
+        "- Only set `tier1_clean_only=true` when `pre_confirmed_count > 0` already covers the COMPLETE end-to-end attack chain (all hosts, delivery, execution, C2, and impact/exfil) with NO unexplained_leads; whenever only partial behavioral rules matched, set `tier1_clean_only=false` so Chain Investigator expands upstream and downstream.\n"
         "- If `pre_confirmed_count == 0` OR `unexplained_leads` is non-empty, inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
         "`web_linux_zeek_hits`, and `soc_hunting_dossier`, verify the strongest leads, and hand off `anchor_ev_ids`, `suspected_hosts`, and `attack_hypothesis`.\n"
         "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors."
@@ -438,7 +437,7 @@ def build_tactic_mapper_messages(
         payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
         user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     sys_msg = (
-        "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 2 turns.\n"
+        "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). Finish in <= 3 turns.\n"
         "You have 3 tools: `lookup_tactic_guidance`, `get_records_by_ids`, and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
         "RULES:\n"
         "1. STRICT PRECISION & NO INFLATION: Every extra WRONG TA heavily penalizes TA_F1! Do NOT split a single action (e.g., DLL sideloading) into overlapping speculative tactics; every additional TA must have distinct attack-step proof. `remove_ta` any speculative TA lacking direct distinct artifact proof.\n"

@@ -189,6 +189,9 @@ class LangGraphThreatHunter:
         )
         self.ta_subset_sync = ta_subset_sync
         self.use_langgraph_checkpointer = use_langgraph_checkpointer
+        self._investigator_role: str | None = None
+        self._has_a_series_tier1: bool = False
+        self._text_only_nudged: bool = False
 
         self._start_mono = time.monotonic()
         db_ver = hashlib.sha256(
@@ -318,6 +321,12 @@ class LangGraphThreatHunter:
 
         self.db_path = unified_res.db_path
         tier1_dets = list(unified_res.detections)
+        self._has_a_series_tier1 = any(
+            str(d.get("title") or "").startswith("A")
+            and len(str(d.get("title") or "")) >= 3
+            and str(d.get("title") or "")[1:3].isdigit()
+            for d in tier1_dets
+        )
 
         # 3. Inspect unified.db columns, hosts & source distribution
         cols_set = zr.unified_engine.get_columns()
@@ -692,10 +701,10 @@ class LangGraphThreatHunter:
         allowed_triage = {t["function"]["name"] for t in triage_tools}
         brief: dict[str, Any] = {}
 
-        for t_turn in range(2):
+        for t_turn in range(3):
             if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
                 break
-            if t_turn == 1 and not brief:
+            if t_turn == 2 and not brief:
                 msgs.append(
                     {
                         "role": "user",
@@ -708,7 +717,7 @@ class LangGraphThreatHunter:
                 resp = self.llm_client.chat_completion(
                     messages=msgs,
                     tools=triage_tools,
-                    max_tokens=2048,
+                    max_tokens=3072,
                     temperature=0.0,
                     role="triage_scout",
                     reasoning_effort=None,
@@ -760,7 +769,8 @@ class LangGraphThreatHunter:
         anchors = [str(x).strip().upper() for x in (brief.get("anchor_ev_ids") or []) if str(x).strip()]
         tier1_set = {str(x).upper() for x in self._tier1_ev_ids}
         skip_inv = bool(
-            self._tier1_ev_ids
+            self._has_a_series_tier1
+            and self._tier1_ev_ids
             and brief.get("tier1_clean_only") is True
             and anchors
             and all(a in tier1_set for a in anchors)
@@ -831,9 +841,16 @@ class LangGraphThreatHunter:
         return {"messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected}
 
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
-        """[LLM] Role 2: Chain Investigator (glm-5.3-flash, eff=low, max_tokens=4096)."""
+        """[LLM] Role 2: Chain Investigator (flagship glm-5.3 on non-A-series scenarios, deepseek-v4.1-flash otherwise)."""
         msgs = list(state.get("messages") or [])
         turn_idx = int(state.get("turn_idx") or 0)
+        if self._investigator_role is None:
+            if not self._has_a_series_tier1 and self._budget_remaining() >= 0.75:
+                self._investigator_role = "chain_investigator_flagship"
+            else:
+                self._investigator_role = "chain_investigator"
+        elif self._investigator_role == "chain_investigator_flagship" and self._budget_remaining() < 0.35:
+            self._investigator_role = "chain_investigator"
 
         try:
             resp = self.llm_client.chat_completion(
@@ -841,7 +858,7 @@ class LangGraphThreatHunter:
                 tools=self.investigator_tools,
                 max_tokens=4096,
                 temperature=0.0,
-                role="chain_investigator",
+                role=self._investigator_role,
                 reasoning_effort=None,
                 scenario_id=self.scenario_id,
                 deadline_monotonic=self._llm_deadline(),
@@ -872,9 +889,27 @@ class LangGraphThreatHunter:
                 "turn_idx": turn_idx + 1,
             }
 
-        # No tool calls -> model wants to stop
+        # No tool calls -> allow one text-only reasoning turn if budget/turns remain, else stop cleanly
         if content:
             msgs.append({"role": "assistant", "content": content})
+            if turn_idx < int(state.get("max_turns") or self.max_turns) - 1 and not self._text_only_nudged:
+                self._text_only_nudged = True
+                msgs.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Continue your investigation: invoke tools to verify remaining upstream/downstream chain links, "
+                            "or call `update_prediction_patch(..., finish=true)` when all evidence is confirmed."
+                        ),
+                    }
+                )
+                return {
+                    "messages": msgs,
+                    "last_finish_reason": "text_nudge",
+                    "pending_tool_calls": [],
+                    "finish_requested": False,
+                    "turn_idx": turn_idx + 1,
+                }
         return {
             "messages": msgs,
             "last_finish_reason": fr or "stop",
@@ -888,6 +923,8 @@ class LangGraphThreatHunter:
         fr = str(state.get("last_finish_reason") or "")
         if fr in ("length", "parse_error"):
             return "truncation_recover"
+        if fr == "text_nudge":
+            return "cache_preserving_context"
         if state.get("pending_tool_calls"):
             return "tool_exec_and_cache"
         return "critic_on_demand_gate"
@@ -961,7 +998,7 @@ class LangGraphThreatHunter:
             consec_sql = 0
         elif any(n in ("query_unified_sql", "read_tool_result") for n in turn_tool_names):
             consec_sql += 1
-        if consec_sql >= 3 and not finish_req:
+        if consec_sql >= 5 and not finish_req:
             # Append nudge directly inside the last tool message (keeps valid pairing!)
             msgs[-1]["content"] = (
                 msgs[-1]["content"]
@@ -1046,10 +1083,10 @@ class LangGraphThreatHunter:
             adj_tools = get_adjudicator_tool_schemas()
             allowed_adj = {t["function"]["name"] for t in adj_tools}
 
-            for adj_turn in range(2):
+            for adj_turn in range(4):
                 if self._budget_remaining() < 0.008 or self._time_remaining() < 15.0:
                     break
-                if adj_turn == 1:
+                if adj_turn == 3:
                     msgs.append(
                         {
                             "role": "user",
@@ -1063,7 +1100,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=adj_tools,
-                        max_tokens=3072,
+                        max_tokens=4096,
                         temperature=0.0,
                         role="precision_auditor",
                         reasoning_effort=None,
@@ -1101,7 +1138,7 @@ class LangGraphThreatHunter:
                         if isinstance(ops, list):
                             collected_ops.extend(ops)
                         msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ops": len(ops)})})
-                        if bool(parsed.get("finish")) or len(tcs) == 1:
+                        if bool(parsed.get("finish")) or adj_turn == 3:
                             done_adj = True
                     else:
                         op_id = make_op_id(self.thread_id, 900 + adj_turn, tc_id)
@@ -1171,10 +1208,10 @@ class LangGraphThreatHunter:
             ta_tools = get_tactic_mapper_tool_schemas()
             allowed_ta = {t["function"]["name"] for t in ta_tools}
 
-            for ta_turn in range(2):
+            for ta_turn in range(3):
                 if self._budget_remaining() < 0.02 or self._time_remaining() < 10.0:
                     break
-                if ta_turn == 1:
+                if ta_turn == 2:
                     msgs.append(
                         {
                             "role": "user",
@@ -1188,7 +1225,7 @@ class LangGraphThreatHunter:
                     resp = self.llm_client.chat_completion(
                         messages=msgs,
                         tools=ta_tools,
-                        max_tokens=2048,
+                        max_tokens=3072,
                         temperature=0.0,
                         role="tactic_mapper",
                         reasoning_effort=None,
@@ -1227,7 +1264,7 @@ class LangGraphThreatHunter:
                             ta_only = [op for op in ops if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")]
                             collected_ops.extend(ta_only)
                         msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ta_ops": len(ops)})})
-                        if bool(parsed.get("finish")) or len(tcs) == 1:
+                        if bool(parsed.get("finish")) or ta_turn == 2:
                             done_ta = True
                     else:
                         op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
@@ -1358,6 +1395,7 @@ class LangGraphThreatHunter:
             {
                 "truncation_recover": "truncation_recover",
                 "tool_exec_and_cache": "tool_exec_and_cache",
+                "cache_preserving_context": "cache_preserving_context",
                 "critic_on_demand_gate": "critic_on_demand_gate",
             },
         )
