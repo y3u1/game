@@ -206,6 +206,15 @@ def maybe_reset_epoch(
     return validate_tool_message_pairing(rebuilt), new_epoch, True
 
 
+def _format_cols_line(available_columns: list[str] | None) -> str:
+    cols_str = ", ".join(sorted(available_columns)) if available_columns else (
+        "did, dsource, dkind, dhost, dms, dkey, dproc, dparentproc, dimg, dparent, dcmd, "
+        "dfile, duser, dlogon, dlogontype, dsrcip, ddstip, dsport, ddport, dprotocol, "
+        "duid, dfuid, dquery, duri, dmethod, dstatus, dua, dorigbytes, drespbytes, dduration"
+    )
+    return f"UNIFIED.DB `logs` COLUMNS (use ONLY these exact names in SQL; `did` maps to E00x): {cols_str}"
+
+
 def build_independent_critic_messages(
     *,
     scenario_id: str,
@@ -216,6 +225,7 @@ def build_independent_critic_messages(
     dossier: dict[str, Any] | None = None,
     tier1_ev_ids: list[str] | None = None,
     risk_diagnostics: dict[str, Any] | None = None,
+    available_columns: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Zero-history-baggage prompt for Stage 2 Tool-Enabled Flagship Adjudicator."""
     draft = evidence_store.compact_draft_view(max_items=80)
@@ -242,9 +252,9 @@ def build_independent_critic_messages(
     if risk_diagnostics:
         payload["evidence_risk_diagnostics"] = risk_diagnostics
     sys_msg = (
-        "You are an independent Stage 3 Tool-Enabled Flagship Precision Auditor (zero prior bias). You have up to 6 turns.\n"
+        "You are an independent Stage 3 Tool-Enabled Flagship Precision Auditor (zero prior bias). You have up to 4 turns.\n"
         "Scoring: 50% HarmonicMean(StepRecall, PhysicalPrecision) + 20% ID_F1 + 30% TA_F1 (top-3/TA).\n"
-        "You have ALL 10 investigative tools (`extract_attack_subgraph`, `expand_exact_corroboration`, `get_records_by_ids`, "
+        "You have 10 investigative tools (`extract_attack_subgraph`, `expand_exact_corroboration`, `get_records_by_ids`, "
         "`sweep_hypothesis_rules`, `decode_security_semantics`, `shortest_path_between_iocs`, `audit_graph_isolation`, "
         "`query_unified_sql`, `read_tool_result`, `update_prediction_patch`).\n"
         "1. PROTECT TIER-1 BASELINE: Keep `tier1_protected_ev_ids` unless direct log proof shows a benign FP.\n"
@@ -252,9 +262,9 @@ def build_independent_critic_messages(
         "and `decode_security_semantics`. RETRACT (`retract_ev`) benign admin telemetry (read-only PowerShell Get-*, multi-host updates, GPO dllhost, routine logins/API 200).\n"
         "3. RECOVER BLIND SPOTS: Actively check `soc_dossier_highlights` and run targeted `query_unified_sql` / `sweep_hypothesis_rules` / `extract_attack_subgraph` / "
         "`expand_exact_corroboration` for missed compromised hosts, DLL sideloading, credential access, lateral movement, or C2 twins, and confirm/add missing steps.\n"
-        "4. STRICT TA AUDIT: REMOVE (`remove_ta`) speculative TAs lacking distinct causal proof (each wrong TA heavily hurts 30% TA_F1!). "
-        "Note: ICS tactics such as `TA0112` (when backed by appliance/OT/config-theft evidence) ARE valid ATT&CK tactic IDs — never remove `TA0112` as 'invalid/unsupported'.\n"
-        "5. ALWAYS finish with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
+        "4. EVIDENCE-ONLY SCOPE: Only emit `confirm_ev`, `retract_ev`, and `add_step` — do NOT emit `remove_ta` or `set_ta` (TA claims are handled exclusively by Stage-4 Tactic Mapper).\n"
+        "5. ALWAYS finish with `update_prediction_patch(..., finish=true)` (even if `ops=[]`).\n"
+        f"{_format_cols_line(available_columns)}"
     )
     user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(user_json) > 14000:
@@ -274,20 +284,22 @@ def build_independent_critic_messages(
 def build_triage_scout_messages(
     stage0_profile: dict[str, Any],
     unexplained_leads: list[str] | None = None,
+    available_columns: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Role 1: Triage Scout (<= 5 turns, 6 tools) — verify Stage 0 leads, decode, inspect 1-hop context, and lock true anchors."""
+    """Role 1: Triage Scout (<= 3 turns, 6 tools) — verify Stage 0 leads, decode, inspect 1-hop context, and lock true anchors."""
     sys_msg = (
-        "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (you have up to 5 turns).\n"
+        "You are Stage-1 Triage Scout in a 4-role APT Threat-Hunting pipeline (you have up to 3 turns).\n"
         "You have 6 tools: `get_records_by_ids`, `sweep_hypothesis_rules`, `query_unified_sql`, `extract_attack_subgraph`, "
         "`decode_security_semantics`, and `submit_triage_brief`.\n"
-        "Your job is to thoroughly triage Stage 0 signals, inspect and decode suspicious leads, test 1-hop context or targeted SQL hypotheses "
-        "to distinguish true compromises from fleet-wide background noise, and then call `submit_triage_brief` with verified `anchor_ev_ids` (1-12), "
+        "Your job is to quickly triage Stage 0 signals, inspect and decode suspicious leads, "
+        "distinguish true compromises from fleet-wide background noise, and call `submit_triage_brief` with verified `anchor_ev_ids` (1-12), "
         "`suspected_hosts`, `attack_hypothesis`, and `background_noise_notes`.\n"
         "RULES:\n"
         "- Only set `tier1_clean_only=true` when `pre_confirmed_count > 0` already covers the COMPLETE end-to-end attack chain (all hosts, delivery, execution, C2, and impact/exfil) with NO unexplained_leads; whenever only partial behavioral rules matched, set `tier1_clean_only=false` so Chain Investigator expands upstream and downstream.\n"
         "- If `pre_confirmed_count == 0` OR `unexplained_leads` is non-empty, inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
         "`web_linux_zeek_hits`, and `soc_hunting_dossier`, verify & decode the strongest leads, and hand off clear reasoning.\n"
-        "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors."
+        "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors.\n"
+        f"{_format_cols_line(available_columns)}"
     )
     user_msg = build_initial_user_message(stage0_profile)
     if unexplained_leads:
@@ -307,8 +319,8 @@ def build_chain_investigator_system_prompt(available_columns: list[str]) -> str:
         "duid, dfuid, dquery, duri, dmethod, dstatus, dua, dorigbytes, drespbytes, dduration"
     )
     return (
-        "You are Stage-2 Chain Investigator in a 4-role APT Threat-Hunting pipeline (up to 20 turns available).\n"
-        "Your job is to thoroughly reconstruct the COMPLETE causal intrusion chain across all hosts and log sources, "
+        "You are Stage-2 Chain Investigator in a 4-role APT Threat-Hunting pipeline (up to 14 turns available).\n"
+        "Your job is to reconstruct the COMPLETE causal intrusion chain across all hosts and log sources, "
         "record verified malicious E00x IDs + chronological attack steps (`add_step`) via `update_prediction_patch`, and hand a high-recall, "
         "high-precision draft to Precision Auditor & Tactic Mapper.\n"
         "ANALYTICAL DISCIPLINE:\n"
@@ -316,11 +328,12 @@ def build_chain_investigator_system_prompt(available_columns: list[str]) -> str:
         "2. FULL TOOLKIT EXPANSION: Use `extract_attack_subgraph`, `trace_process_tree`, `correlate_host_zeek`, `trace_lateral_movement`, "
         "and `expand_exact_corroboration` around `anchor_ev_ids` to expand upstream initial access and downstream lateral/C2/exfil/impact across "
         "ECAR, Sysmon, Security, Linux, Web, and Zeek. Use `sweep_hypothesis_rules`, `decode_security_semantics`, and targeted `query_unified_sql` "
-        "to check every Stage-0 bucket and `soc_hunting_dossier` table for secondary or missed attack chains.\n"
-        "3. PROTECT PRECISION (70% WEIGHT) & TIER-1: Confirm ONLY causally verified malicious records directly part of the intrusion. "
-        "If `pre_confirmed_count > 0`, NEVER retract Tier-1 `process_stop`/lifecycle records.\n"
-        "4. AUDIT & INCREMENTAL PATCHING: Run `audit_graph_isolation` on your confirmed set before finishing to verify connectivity. "
-        "Patch confirmed E00x IDs + chronological `add_step` records incrementally, and ONLY set `finish=true` once the full chain is verified.\n"
+        "to check Stage-0 buckets and `soc_hunting_dossier` for secondary or missed attack chains.\n"
+        "3. PROTECT PRECISION (70% WEIGHT) & CONVERGE CLEANLY: Confirm ONLY causally verified malicious records directly part of the intrusion. "
+        "If `pre_confirmed_count > 0`, NEVER retract Tier-1 `process_stop`/lifecycle records. Once the true intrusion chain is causally closed and "
+        "no high-risk unexplained leads remain, set `finish=true` promptly — NEVER manufacture extra chains out of routine CDN/SaaS/cloud traffic.\n"
+        "4. INCREMENTAL PATCHING (NEVER WAIT UNTIL FINAL TURN): Persist verified E00x IDs + chronological `add_step` records mid-investigation via "
+        "`update_prediction_patch(..., finish=false)` so progress is safely saved in `evidence.db`, then run `audit_graph_isolation` and set `finish=true`.\n"
         f"UNIFIED.DB `logs` COLUMNS: {cols_str}\n"
     )
 
@@ -363,8 +376,9 @@ def build_precision_auditor_messages(
     dossier: dict[str, Any] | None = None,
     tier1_ev_ids: list[str] | None = None,
     risk_diagnostics: dict[str, Any] | None = None,
+    available_columns: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Role 3: Precision Auditor (<= 2 turns, zero prior chat baggage) — prune FPs & recover missed twins."""
+    """Role 3: Precision Auditor (<= 4 turns, zero prior chat baggage) — prune FPs & recover missed twins."""
     return build_independent_critic_messages(
         scenario_id=scenario_id,
         evidence_store=evidence_store,
@@ -374,6 +388,7 @@ def build_precision_auditor_messages(
         dossier=dossier,
         tier1_ev_ids=tier1_ev_ids,
         risk_diagnostics=risk_diagnostics,
+        available_columns=available_columns,
     )
 
 
@@ -383,6 +398,7 @@ def build_tactic_mapper_messages(
     evidence_store: EvidenceStore,
     tier1_tas: list[str] | None = None,
     ta_consistency_warnings: list[dict[str, Any]] | None = None,
+    available_columns: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Role 4: ATT&CK Tactic Mapper (<= 2 turns, ~1.5k-2.5k tokens) — dedicated 30% TA_F1 optimization."""
     confirmed = evidence_store.list_evidence(status="confirmed", limit=None)
@@ -452,7 +468,7 @@ def build_tactic_mapper_messages(
         payload = _make_payload(ev_slice, step_slice, max(0, len(confirmed) - len(ev_slice)))
         user_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
     sys_msg = (
-        "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). You have up to 5 turns.\n"
+        "You are Stage-4 ATT&CK Tactic Mapper (responsible for the 30% TA_F1 score). You have up to 4 turns.\n"
         "You have 6 tools: `lookup_tactic_guidance`, `get_records_by_ids`, `decode_security_semantics`, `query_unified_sql`, `read_tool_result`, "
         "and TA-only `update_prediction_patch` (`set_ta` / `remove_ta`).\n"
         "RULES:\n"
@@ -462,7 +478,8 @@ def build_tactic_mapper_messages(
         "3. PROTECT TIER-1 TAs & ANCHORS: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence. When keeping an existing TA whose `current_ta_claims` anchors remain confirmed, preserve those verified anchors instead of replacing them with unrelated events.\n"
         "4. TOP-3 REPRESENTATIVE ANCHORS: For each genuinely evidenced `^TA\\d{4}$` (including ICS e.g. `TA0112` when evidenced), "
         "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
-        "5. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`)."
+        "5. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`).\n"
+        f"{_format_cols_line(available_columns)}"
     )
     return [
         {"role": "system", "content": sys_msg},

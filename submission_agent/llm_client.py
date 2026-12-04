@@ -87,7 +87,7 @@ ROLE_ROUTING: dict[str, tuple[tuple[str, ...], str]] = {
     ),
     "precision_auditor": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),
-        "medium",
+        "low",
     ),
     "tactic_mapper": (
         ("glm-5.3", "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash", "hy4"),

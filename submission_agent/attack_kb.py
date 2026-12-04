@@ -183,6 +183,10 @@ def lookup_tactic_guidance(query: str) -> dict[str, Any]:
     if upper in ATTACK_TACTICS:
         return {upper: _enrich_ta(upper, ATTACK_TACTICS[upper])}
 
+    extracted_tas = [ta for ta in dict.fromkeys(re.findall(r"\bTA\d{4}\b", upper)) if ta in ATTACK_TACTICS]
+    if extracted_tas:
+        return {ta: _enrich_ta(ta, ATTACK_TACTICS[ta]) for ta in extracted_tas}
+
     # Match by technique ID (e.g. T1574), confusion pair key, or keyword
     lower = q.lower()
     matches: dict[str, Any] = {}

@@ -1935,8 +1935,24 @@ def _get_pivoting_tool_schemas() -> list[dict[str, Any]]:
 
 
 def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
-    """Full 10-tool suite for Stage 3 Flagship Precision Auditor."""
-    return list(get_fixed_tool_schemas())
+    """Full 10-tool suite for Stage 3 Flagship Precision Auditor (non-TA mutations only)."""
+    tools: list[dict[str, Any]] = []
+    for t in get_fixed_tool_schemas():
+        if t["function"]["name"] == "update_prediction_patch":
+            cloned = json.loads(json.dumps(t))
+            cloned["function"]["description"] = (
+                "Update confirmed evidence, retractions, and attack steps using short E00x refs "
+                "(confirm_ev / retract_ev / add_step ONLY; TA claims are handled by Tactic Mapper). Set finish=true when complete."
+            )
+            cloned["function"]["parameters"]["properties"]["ops"]["items"]["properties"]["op"]["enum"] = [
+                "confirm_ev",
+                "retract_ev",
+                "add_step",
+            ]
+            tools.append(cloned)
+        else:
+            tools.append(t)
+    return tools
 
 
 def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
@@ -2360,12 +2376,85 @@ class LocalToolExecutor:
         elif tool_name == "correlate_host_zeek":
             did = self.evidence_store.resolve_ref_to_did(str(args.get("physical_id") or "")) or ""
             full_payload = correlate_host_zeek(self.db_path, did)
-            total_rows = int(full_payload.get("matched_count") or 0)
-            summary = full_payload
+            recs = full_payload.get("records") or []
+            compact_recs: list[dict[str, Any]] = []
+            for r in recs:
+                rdid = str(r.get("did") or "")
+                ev = self.evidence_store.resolve_did_to_ev_id(rdid) or self._register_and_tag(
+                    rdid,
+                    host=str(r.get("dhost") or ""),
+                    ts_ms=r.get("dms") if isinstance(r.get("dms"), int) else None,
+                    source=str(r.get("dsource") or ""),
+                    kind=str(r.get("dkind") or ""),
+                    summary=f"ZeekCorr: {r.get('dsource')} {r.get('ddstip') or r.get('dquery') or r.get('duri') or ''}"[:110],
+                    tags=["zeek_corroborated"],
+                )
+                r["ev_id"] = ev
+                if len(compact_recs) < 15:
+                    compact_recs.append(
+                        {
+                            k: (str(v)[:140] if isinstance(v, str) else v)
+                            for k, v in {
+                                "ev_id": ev,
+                                "dsource": r.get("dsource"),
+                                "dkind": r.get("dkind"),
+                                "dsrcip": r.get("dsrcip"),
+                                "ddstip": r.get("ddstip"),
+                                "ddport": r.get("ddport"),
+                                "dquery": r.get("dquery"),
+                                "duri": r.get("duri"),
+                                "dfile": r.get("dfile"),
+                                "dorigbytes": r.get("dorigbytes"),
+                                "drespbytes": r.get("drespbytes"),
+                            }.items()
+                            if v is not None and v != ""
+                        }
+                    )
+            total_rows = len(recs)
+            summary = {
+                "seed_id": full_payload.get("seed_id"),
+                "linked_uids": list(full_payload.get("linked_uids") or [])[:10],
+                "linked_fuids": list(full_payload.get("linked_fuids") or [])[:10],
+                "record_count": total_rows,
+                "records": compact_recs,
+            }
         elif tool_name == "trace_lateral_movement":
             full_payload = trace_lateral_movement(self.db_path, str(args.get("entity") or ""))
-            total_rows = len(full_payload.get("events", []))
-            summary = full_payload
+            edges = full_payload.get("edges") or []
+            compact_edges: list[dict[str, Any]] = []
+            for e in edges:
+                edid = str(e.get("did") or "")
+                ev = self.evidence_store.resolve_did_to_ev_id(edid) or self._register_and_tag(
+                    edid,
+                    ts_ms=e.get("dms") if isinstance(e.get("dms"), int) else None,
+                    kind=str(e.get("type") or ""),
+                    summary=f"Lateral({e.get('type')}): {e.get('src')} -> {e.get('dst')} user={e.get('user') or ''}"[:110],
+                    tags=["lateral_movement"],
+                )
+                e["ev_id"] = ev
+                if len(compact_edges) < 15:
+                    compact_edges.append(
+                        {
+                            k: v
+                            for k, v in {
+                                "ev_id": ev,
+                                "type": e.get("type"),
+                                "src": e.get("src"),
+                                "dst": e.get("dst"),
+                                "user": e.get("user"),
+                                "logontype": e.get("logontype"),
+                                "img": str(e.get("img") or "")[-60:] if e.get("img") else None,
+                                "dms": e.get("dms"),
+                            }.items()
+                            if v is not None and v != ""
+                        }
+                    )
+            total_rows = len(edges)
+            summary = {
+                "seed": full_payload.get("seed"),
+                "edge_count": total_rows,
+                "edges": compact_edges,
+            }
         else:
             return self._cap_json({"error": f"Unknown tool: {tool_name}"}), effects
 
@@ -2399,7 +2488,8 @@ class LocalToolExecutor:
         if not re.match(r"^(?:SELECT|WITH)\b", sql, re.IGNORECASE):
             err = {"error": "Only read-only SELECT/WITH queries are allowed."}
             return err, err, 0
-        if re.search(r"\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|ATTACH|DETACH|PRAGMA|CREATE)\b", sql, re.IGNORECASE):
+        sql_no_strings = re.sub(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"", "''", sql)
+        if re.search(r"\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|ATTACH|DETACH|PRAGMA|CREATE)\b", sql_no_strings, re.IGNORECASE):
             err = {"error": "Write/DDL statements are forbidden."}
             return err, err, 0
 
@@ -2409,11 +2499,28 @@ class LocalToolExecutor:
             return err, err, 0
         try:
             exec_sql = sql
-            # Auto-inject `did` on non-aggregate, non-DISTINCT SELECT queries so returned rows get E00x refs without altering DISTINCT semantics
+            if "ev_id" not in cols and re.search(r"\bev_id\b", sql_no_strings, re.IGNORECASE):
+                exec_sql = re.sub(
+                    r"('(?:''|[^'])*'|\"(?:\"\"|[^\"])*\")|\bev_id\b",
+                    lambda m: m.group(1) if m.group(1) else "did",
+                    exec_sql,
+                    flags=re.IGNORECASE,
+                )
+            # Auto-inject `did` on non-aggregate, non-DISTINCT direct `FROM logs` queries so returned rows get E00x refs
             is_select = bool(re.match(r"^\s*SELECT\b", exec_sql, re.IGNORECASE))
             is_distinct = bool(re.match(r"^\s*SELECT\s+DISTINCT\b", exec_sql, re.IGNORECASE))
             is_agg = bool(re.search(r"\b(?:GROUP\s+BY|COUNT\s*\(|SUM\s*\(|MIN\s*\(|MAX\s*\(|AVG\s*\()", exec_sql, re.IGNORECASE))
-            if is_select and not is_agg and not is_distinct and "did" in cols and not re.search(r"\bdid\b|\*", exec_sql.split("FROM")[0], re.IGNORECASE):
+            is_direct_logs = bool(re.search(r"\bFROM\s+logs\b", exec_sql, re.IGNORECASE)) and not bool(
+                re.search(r"\bFROM\s*\(", exec_sql, re.IGNORECASE)
+            )
+            if (
+                is_select
+                and not is_agg
+                and not is_distinct
+                and is_direct_logs
+                and "did" in cols
+                and not re.search(r"\bdid\b|\*", exec_sql.split("FROM")[0], re.IGNORECASE)
+            ):
                 exec_sql = re.sub(r"^(\s*SELECT\s+)", r"\1did, ", exec_sql, count=1, flags=re.IGNORECASE)
             # Fix `OFFSET` without `LIMIT` (invalid SQLite syntax)
             if re.search(r"\bOFFSET\s+\d+", exec_sql, re.IGNORECASE) and not re.search(r"\bLIMIT\s+\d+", exec_sql, re.IGNORECASE):

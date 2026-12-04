@@ -461,7 +461,7 @@ class TestLangGraphFramework(unittest.TestCase):
         self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "high"))
         self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "high"))
         self.assertEqual(c.resolve_for_role("chain_investigator_flagship"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "medium"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "low"))
         self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "medium"))
         from submission_agent.local_tools import (
             get_adjudicator_tool_schemas,
@@ -1682,6 +1682,69 @@ class TestLangGraphFramework(unittest.TestCase):
             twin_page = hunter.evidence_store.read_tool_result(ref_twins, page=1, page_size=1)
             self.assertEqual(twin_page["filtered_total"], 2)
             self.assertEqual(twin_page["items"], [{"ev_id": "E001"}])
+
+            # 8. v26 fixes: lookup_tactic_guidance, SQL literal/ev_id fixes, precision_auditor non-TA guardrail, final-turn recovery grace, trace_lateral_movement
+            from submission_agent.attack_kb import lookup_tactic_guidance
+            from submission_agent.local_tools import LocalToolExecutor, ProvenanceGraph, get_adjudicator_tool_schemas
+
+            g_ta = lookup_tactic_guidance("TA0003 Persistence")
+            self.assertIn("TA0003", g_ta)
+            self.assertNotIn("note", g_ta)
+
+            # Adjudicator schema must NOT expose remove_ta or set_ta
+            adj_patch = next(t for t in get_adjudicator_tool_schemas() if t["function"]["name"] == "update_prediction_patch")
+            self.assertEqual(adj_patch["function"]["parameters"]["properties"]["ops"]["items"]["properties"]["op"]["enum"], ["confirm_ev", "retract_ev", "add_step"])
+
+            # precision_auditor runtime guardrail filters out remove_ta/set_ta
+            crit_ta_resp = SimpleNamespace(
+                choices=[SimpleNamespace(finish_reason="tool_calls", message=SimpleNamespace(
+                    content="",
+                    tool_calls=[SimpleNamespace(id="c_ta_block", function=SimpleNamespace(
+                        name="update_prediction_patch",
+                        arguments=json.dumps({
+                            "ops": [
+                                {"op": "remove_ta", "ta": "TA0005", "reason": "disallowed"},
+                                {"op": "confirm_ev", "ev_ids": ["pr-0002"], "reason": "allowed"},
+                            ],
+                            "finish": True,
+                        }),
+                    ))],
+                ))],
+                usage=None,
+            )
+            with patch.object(hunter.llm_client, "chat_completion", return_value=crit_ta_resp):
+                c_filt = hunter.node_independent_critic({})
+                self.assertEqual([o["op"] for o in c_filt["pending_critic_ops"]], ["confirm_ev"])
+
+            # Final-turn parse_error/length recovery gets 1 grace turn in route_loop_gate
+            self.assertEqual(
+                hunter.route_loop_gate({"turn_idx": 14, "max_turns": 14, "last_finish_reason": "recovered", "truncation_retries": 1}),
+                "cache_preserving_context",
+            )
+            self.assertEqual(
+                hunter.route_loop_gate({"turn_idx": 15, "max_turns": 14, "last_finish_reason": "recovered", "truncation_retries": 1}),
+                "critic_on_demand_gate",
+            )
+
+            # _exec_sql literal 'create' & SELECT ev_id + trace_lateral_movement summary
+            sql_db = root / "v26_sql.db"
+            sconn = sqlite3.connect(str(sql_db))
+            sconn.execute("CREATE TABLE logs (did TEXT, dhost TEXT, dsource TEXT, dkind TEXT, duser TEXT, dlogontype TEXT, dsrcip TEXT, ddstip TEXT, ddport TEXT, dimg TEXT, dms INTEGER)")
+            sconn.execute("INSERT INTO logs VALUES ('pr-0001','web-01','ecar','create','alice','10','10.0.0.5','10.0.0.9','3389','mstsc.exe',1000)")
+            sconn.execute("INSERT INTO logs VALUES ('pr-0002','web-01','security','login','alice','10','10.0.0.5','','','',2000)")
+            sconn.commit()
+            sconn.close()
+            ex26 = LocalToolExecutor(db_path=sql_db, log_store=ls, evidence_store=hunter.evidence_store, provenance_graph=ProvenanceGraph(sql_db), available_columns=["did", "dhost", "dsource", "dkind", "duser", "dlogontype", "dsrcip", "ddstip", "ddport", "dimg", "dms"])
+            res_sql, eff_sql = ex26.execute("query_unified_sql", {"sql": "SELECT ev_id, dhost FROM logs WHERE dkind IN ('start', 'create')"}, epoch=1, op_id="op_sql26")
+            self.assertNotIn("error", json.loads(res_sql))
+            self.assertEqual(eff_sql["total_rows"], 1)
+            res_del, _ = ex26.execute("query_unified_sql", {"sql": "WITH x AS (SELECT 1) DELETE FROM logs"}, epoch=1, op_id="op_del26")
+            self.assertIn("forbidden", json.loads(res_del)["error"])
+            res_lat, eff_lat = ex26.execute("trace_lateral_movement", {"entity": "alice"}, epoch=1, op_id="op_lat26")
+            lat_obj = json.loads(res_lat)
+            self.assertGreater(eff_lat["total_rows"], 0)
+            self.assertFalse(eff_lat["truncated"])
+            self.assertTrue(lat_obj["edges"][0]["ev_id"].startswith("E"))
             hunter.evidence_store.close()
 
 
