@@ -163,13 +163,12 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
                 "4720": "user_create",
                 "4768": "kerberos_tgt",
                 "4769": "kerberos_tgs",
-                "5156": "connect",
             }.get(number),
-            dimg=fields.get("NewProcessName") or fields.get("ProcessName") or fields.get("ServiceFileName") or fields.get("Application"),
+            dimg=fields.get("NewProcessName") or fields.get("ProcessName") or fields.get("ServiceFileName"),
             dcmd=fields.get("CommandLine") or fields.get("TaskContent") or fields.get("Properties"),
             dparent=fields.get("ParentProcessName"),
             dfile=fields.get("ServiceName") or fields.get("TaskName") or fields.get("ObjectName"),
-            dpid=_win_pid(fields.get("NewProcessId") or fields.get("ProcessId") or fields.get("ProcessID")),
+            dpid=_win_pid(fields.get("NewProcessId") or fields.get("ProcessId")),
             dppid=_win_pid(fields.get("ProcessId")) if number == "4688" else None,
             dlogon=(
                 fields.get("TargetLogonId")
@@ -178,11 +177,8 @@ def _parse_windows_xml_event(event: ET.Element, source: str) -> dict[str, Any]:
             ),
             duser=fields.get("TargetUserName") or fields.get("SubjectUserName"),
             dlogontype=fields.get("LogonType"),
-            dsrcip=fields.get("IpAddress") or fields.get("SourceAddress"),
-            ddstip=fields.get("TargetServerName") or fields.get("DestAddress"),
-            dsport=fields.get("SourcePort"),
-            ddport=fields.get("DestPort"),
-            dprotocol={"6": "tcp", "17": "udp", "1": "icmp"}.get(str(fields.get("Protocol") or "").strip(), fields.get("Protocol")),
+            dsrcip=fields.get("IpAddress"),
+            ddstip=fields.get("TargetServerName"),
             dticketenc=fields.get("TicketEncryptionType"),
             dauthpkg=fields.get("AuthenticationPackageName"),
             dservice=fields.get("ServiceName"),
@@ -283,8 +279,6 @@ def _parse_zeek_event(event: dict[str, Any], source: str) -> dict[str, Any]:
         row["duri"] = event.get("uri")
         row["dua"] = event.get("user_agent")
         row["dstatus"] = event.get("status_code")
-        row["dorigbytes"] = event.get("request_body_len")
-        row["drespbytes"] = event.get("response_body_len")
     elif source == "zeek_ssl":
         row["dkind"] = "ssl"
         row["dquery"] = event.get("server_name")

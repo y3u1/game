@@ -405,7 +405,7 @@ class TestLangGraphFramework(unittest.TestCase):
                 def chat_completion(self, **kwargs: Any) -> Any:
                     role = str(kwargs.get("role") or "")
                     seen_roles.append(role)
-                    if role in ("chain_investigator", "chain_investigator_flagship"):
+                    if role == "chain_investigator":
                         seen_prefixes.append(list(kwargs["messages"]))
                     resp = scripted.pop(0)
                     # Record into real ledger via reserve+settle
@@ -438,7 +438,7 @@ class TestLangGraphFramework(unittest.TestCase):
             pred = hunter.run()
 
             # 1. Verify all 4 specialist roles executed & Prefix Cache stayed immutable across chain_investigator turns!
-            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator_flagship", "chain_investigator_flagship", "chain_investigator_flagship", "precision_auditor", "precision_auditor", "tactic_mapper"])
+            self.assertEqual(seen_roles, ["triage_scout", "chain_investigator", "chain_investigator", "chain_investigator", "precision_auditor", "precision_auditor", "tactic_mapper"])
             self.assertGreaterEqual(len(seen_prefixes), 2)
             self.assertEqual(seen_prefixes[0][0], seen_prefixes[1][0])
             self.assertEqual(seen_prefixes[0][1], seen_prefixes[1][1])
@@ -458,11 +458,10 @@ class TestLangGraphFramework(unittest.TestCase):
         # 1. Verify official 5-model flagship routing + verified glm-5.3 cache pricing
         official_5 = ["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"]
         c = CompetitionLLMClient(available_models=official_5)
-        self.assertEqual(c.resolve_for_role("triage_scout"), ("glm-5.3", "low"))
+        self.assertEqual(c.resolve_for_role("triage_scout"), ("deepseek-v4.1-flash", "low"))
         self.assertEqual(c.resolve_for_role("chain_investigator"), ("deepseek-v4.1-flash", "low"))
-        self.assertEqual(c.resolve_for_role("chain_investigator_flagship"), ("glm-5.3", "low"))
-        self.assertEqual(c.resolve_for_role("precision_auditor"), ("glm-5.3", "medium"))
-        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "medium"))
+        self.assertEqual(c.resolve_for_role("precision_auditor"), ("deepseek-v4.1-flash", "low"))
+        self.assertEqual(c.resolve_for_role("tactic_mapper"), ("glm-5.3", "low"))
         from submission_agent.local_tools import (
             get_adjudicator_tool_schemas,
             get_chain_investigator_tool_schemas,
@@ -956,15 +955,15 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertEqual([p.name for p in u_rules_paths], ["unified_rules.json", "behavioral_unified_rules.json"])
 
             b_rules = json.loads((rules_dir / "curated" / "behavioral_unified_rules.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(b_rules), 33)
+            self.assertEqual(len(b_rules), 28)
             bdb = root / "b_rules.db"
             bconn = sqlite3.connect(str(bdb))
             bconn.execute(
-                "CREATE TABLE logs (did TEXT, dsource TEXT, dhost TEXT, dkind TEXT, deid TEXT, dimg TEXT, dparent TEXT, dcmd TEXT, dfile TEXT, dquery TEXT, duser TEXT, dmethod TEXT, dstatus TEXT, dlogontype TEXT, dsrcip TEXT, ddstip TEXT, ddport TEXT, dprotocol TEXT, dgrantedaccess TEXT, dticketenc TEXT, dorigbytes TEXT, drespbytes TEXT, dms INTEGER, dpid TEXT DEFAULT '', duri TEXT DEFAULT '', dsport TEXT DEFAULT '', dsensor TEXT DEFAULT '', duid TEXT DEFAULT '', dservice TEXT DEFAULT '', ddetails TEXT DEFAULT '', dppid TEXT DEFAULT '', dlogon TEXT DEFAULT '')"
+                "CREATE TABLE logs (did TEXT, dsource TEXT, dhost TEXT, dkind TEXT, deid TEXT, dimg TEXT, dparent TEXT, dcmd TEXT, dfile TEXT, dquery TEXT, duser TEXT, dmethod TEXT, dstatus TEXT, dlogontype TEXT, dsrcip TEXT, ddstip TEXT, ddport TEXT, dprotocol TEXT, dgrantedaccess TEXT, dticketenc TEXT, dorigbytes TEXT, drespbytes TEXT, dms INTEGER, dpid TEXT DEFAULT '', duri TEXT DEFAULT '', dsport TEXT DEFAULT '', dsensor TEXT DEFAULT '', duid TEXT DEFAULT '', dservice TEXT DEFAULT '', ddetails TEXT DEFAULT '')"
             )
             def ins(did, dsource, dhost, dkind, deid, dimg, dparent, dcmd, dfile, dquery, duser, dmethod, dstatus, dlogontype, dsrcip, ddstip, ddport, dprotocol, dgrantedaccess, dticketenc, dorigbytes, drespbytes, dms, dpid='', duri='', dsport='', dsensor='', duid='', dservice='', ddetails=''):
                 bconn.execute(
-                    "INSERT INTO logs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','')",
+                    "INSERT INTO logs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (did, dsource, dhost, dkind, deid, dimg, dparent, dcmd, dfile, dquery, duser, dmethod, dstatus, dlogontype, dsrcip, ddstip, ddport, dprotocol, dgrantedaccess, dticketenc, dorigbytes, drespbytes, dms, dpid, duri, dsport, dsensor, duid, dservice, ddetails),
                 )
             # B01
@@ -1167,10 +1166,8 @@ class TestLangGraphFramework(unittest.TestCase):
         from submission_agent.local_tools import LocalToolExecutor, ProvenanceGraph
         from submission_agent.log_store import ScenarioLogStore
 
-        # 1. P1 #1: Default budget cap respects A-board 5 RMB limit and B-board 20 RMB limit
-        self.assertLessEqual(runner_mod.AGENT_A_BOARD_MAX_COST_RMB, 5.0)
-        self.assertLessEqual(runner_mod.AGENT_MAX_COST_RMB, 20.0)
-        self.assertGreaterEqual(runner_mod.AGENT_MAX_COST_RMB, 15.0)
+        # 1. P1 #1: Default budget cap respects README's 5.0 RMB limit even for >= 4 scenarios
+        self.assertLessEqual(runner_mod.AGENT_MAX_COST_RMB, 5.0)
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -1430,227 +1427,6 @@ class TestLangGraphFramework(unittest.TestCase):
             for name, tout in recorded_timeouts:
                 self.assertLessEqual(tout, 3, f"{name} timeout {tout} exceeded remaining budget")
                 self.assertGreaterEqual(tout, 1)
-
-    def test_14_v20_security_5156_and_browser_chain_rules(self) -> None:
-        import xml.etree.ElementTree as ET
-        from submission_agent.log_store import ScenarioLogStore
-        from submission_agent.unified_engine import (
-            UnifiedZircoliteEngine,
-            _parse_windows_xml_event,
-            _parse_zeek_event,
-        )
-
-        # 1. Security 5156 & Zeek HTTP body length parsing
-        ev_5156 = ET.fromstring(
-            '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">'
-            '<System><Channel>Security</Channel><EventID>5156</EventID>'
-            '<TimeCreated SystemTime="2024-01-01T00:00:00Z"/><Computer>WKS99</Computer></System>'
-            '<EventData><Data Name="ProcessID">4321</Data>'
-            '<Data Name="Application">\\device\\harddiskvolume1\\users\\alice\\appdata\\roaming\\drop.exe</Data>'
-            '<Data Name="SourceAddress">10.0.0.99</Data><Data Name="SourcePort">51000</Data>'
-            '<Data Name="DestAddress">198.51.100.99</Data><Data Name="DestPort">80</Data>'
-            '<Data Name="Protocol">6</Data></EventData></Event>'
-        )
-        p5156 = _parse_windows_xml_event(ev_5156, "security")
-        self.assertEqual(p5156["dkind"], "connect")
-        self.assertEqual(p5156["dpid"], "4321")
-        self.assertEqual(p5156["dsrcip"], "10.0.0.99")
-        self.assertEqual(p5156["ddstip"], "198.51.100.99")
-        self.assertEqual(p5156["dsport"], "51000")
-        self.assertEqual(p5156["ddport"], "80")
-        self.assertEqual(p5156["dprotocol"], "tcp")
-
-        phttp = _parse_zeek_event(
-            {"ts": 1704067200.0, "uid": "Chttp99", "id.orig_h": "10.0.0.99", "id.resp_h": "198.51.100.99",
-             "id.orig_p": 51000, "id.resp_p": 80, "proto": "tcp", "method": "POST", "host": "example.test",
-             "uri": "/upload", "status_code": 200, "request_body_len": 12000, "response_body_len": 400},
-            "zeek_http",
-        )
-        self.assertEqual(phttp["dorigbytes"], 12000)
-        self.assertEqual(phttp["drespbytes"], 400)
-
-        # 2. End-to-end normalized DB test for B27-B33 + 0 FP on benign background
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            data_dir = root / "data"
-            sec_xml = (
-                "<Events>\n"
-                '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>4624</EventID><TimeCreated SystemTime="2024-01-01T00:00:10Z"/><Computer>WKS99</Computer></System><EventData><Data Name="TargetUserName">alice</Data><Data Name="LogonType">2</Data><Data Name="TargetLogonId">0x9999</Data></EventData></Event>\n'
-                '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>5156</EventID><TimeCreated SystemTime="2024-01-01T00:01:02Z"/><Computer>WKS99</Computer></System><EventData><Data Name="ProcessID">1000</Data><Data Name="Application">C:\\Program Files\\Internet Explorer\\iexplore.exe</Data><Data Name="SourceAddress">10.0.0.99</Data><Data Name="SourcePort">51001</Data><Data Name="DestAddress">198.51.100.99</Data><Data Name="DestPort">80</Data><Data Name="Protocol">6</Data></EventData></Event>\n'
-                '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>5156</EventID><TimeCreated SystemTime="2024-01-01T00:02:10Z"/><Computer>WKS99</Computer></System><EventData><Data Name="ProcessID">2000</Data><Data Name="Application">C:\\Users\\alice\\AppData\\Roaming\\drop.exe</Data><Data Name="SourceAddress">10.0.0.99</Data><Data Name="SourcePort">51002</Data><Data Name="DestAddress">198.51.100.99</Data><Data Name="DestPort">80</Data><Data Name="Protocol">6</Data></EventData></Event>\n'
-                '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Channel>Security</Channel><EventID>4689</EventID><TimeCreated SystemTime="2024-01-01T00:02:12Z"/><Computer>WKS99</Computer></System><EventData><Data Name="ProcessId">2000</Data><Data Name="ProcessName">C:\\Users\\alice\\AppData\\Roaming\\drop.exe</Data><Data Name="SubjectLogonId">0x9999</Data></EventData></Event>\n'
-                "</Events>\n"
-            )
-            ecar_lines = [
-                {"hostname": "WKS99", "timestamp_ms": 1704067260000, "object": "PROCESS", "action": "CREATE", "objectID": "p-ie", "pid": "1000", "ppid": "500", "properties": {"image_path": "C:\\Program Files\\Internet Explorer\\iexplore.exe", "parent_image_path": "C:\\Windows\\explorer.exe", "logon_id": "0x9999"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067261000, "object": "FLOW", "action": "CONNECT", "actorID": "p-ie", "pid": "1000", "properties": {"image_path": "C:\\Program Files\\Internet Explorer\\iexplore.exe", "src_ip": "10.0.0.99", "dst_ip": "198.51.100.99", "src_port": 51001, "dst_port": 80, "protocol": "tcp"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067262000, "object": "FILE", "action": "WRITE", "actorID": "p-ie", "pid": "1000", "properties": {"image_path": "C:\\Program Files\\Internet Explorer\\iexplore.exe", "file_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067263000, "object": "PROCESS", "action": "CREATE", "objectID": "p-drop", "actorID": "p-ie", "pid": "2000", "ppid": "1000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "parent_image_path": "C:\\Program Files\\Internet Explorer\\iexplore.exe"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067265000, "object": "FILE", "action": "WRITE", "actorID": "p-drop", "pid": "2000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "file_path": "C:\\Users\\alice\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\drop.lnk"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067300000, "object": "FILE", "action": "READ", "actorID": "p-drop", "pid": "2000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "file_path": "C:\\Users\\alice\\Documents\\report.docx"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067302000, "object": "FILE", "action": "WRITE", "actorID": "p-drop", "pid": "2000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "file_path": "C:\\ProgramData\\stage.tmp"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067325000, "object": "FILE", "action": "READ", "actorID": "p-drop", "pid": "2000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "file_path": "C:\\ProgramData\\stage.tmp"}},
-                {"hostname": "WKS99", "timestamp_ms": 1704067330000, "object": "FLOW", "action": "CONNECT", "actorID": "p-drop", "pid": "2000", "properties": {"image_path": "C:\\Users\\alice\\AppData\\Roaming\\drop.exe", "src_ip": "10.0.0.99", "dst_ip": "198.51.100.99", "src_port": 51002, "dst_port": 80, "protocol": "tcp"}},
-                # Benign noise: notepad reading report.docx must NOT trigger B32
-                {"hostname": "WKS99", "timestamp_ms": 1704067305000, "object": "FILE", "action": "READ", "actorID": "p-benign", "pid": "9000", "properties": {"image_path": "C:\\Windows\\System32\\notepad.exe", "file_path": "C:\\Users\\alice\\Documents\\report.docx"}},
-            ]
-            dns_lines = [
-                {"ts": 1704067260.5, "uid": "Cdns99", "id.orig_h": "10.0.0.99", "id.resp_h": "10.0.0.2", "id.orig_p": 55000, "id.resp_p": 53, "proto": "udp", "query": "example.test", "rcode_name": "NOERROR"},
-            ]
-            conn_lines = [
-                {"ts": 1704067260.5, "uid": "Cdns99", "id.orig_h": "10.0.0.99", "id.resp_h": "10.0.0.2", "id.orig_p": 55000, "id.resp_p": 53, "proto": "udp", "conn_state": "SF"},
-                {"ts": 1704067261.2, "uid": "Cie99", "id.orig_h": "10.0.0.99", "id.resp_h": "198.51.100.99", "id.orig_p": 51001, "id.resp_p": 80, "proto": "tcp", "conn_state": "SF"},
-                {"ts": 1704067330.2, "uid": "Cdrop99", "id.orig_h": "10.0.0.99", "id.resp_h": "198.51.100.99", "id.orig_p": 51002, "id.resp_p": 80, "proto": "tcp", "conn_state": "SF"},
-            ]
-            http_lines = [
-                {"ts": 1704067261.3, "uid": "Cie99", "id.orig_h": "10.0.0.99", "id.resp_h": "198.51.100.99", "id.orig_p": 51001, "id.resp_p": 80, "proto": "tcp", "method": "GET", "host": "example.test", "uri": "/dl.exe", "status_code": 200, "request_body_len": 0, "response_body_len": 5000},
-                {"ts": 1704067330.3, "uid": "Cdrop99", "id.orig_h": "10.0.0.99", "id.resp_h": "198.51.100.99", "id.orig_p": 51002, "id.resp_p": 80, "proto": "tcp", "method": "POST", "host": "198.51.100.99", "uri": "/upload", "status_code": 200, "request_body_len": 12000, "response_body_len": 300},
-            ]
-            (data_dir / "WKS99").mkdir(parents=True, exist_ok=True)
-            (data_dir / "NET1").mkdir(parents=True, exist_ok=True)
-            (data_dir / "WKS99" / "windows_event_security.xml").write_text(sec_xml, encoding="utf-8")
-            (data_dir / "WKS99" / "ecar.json").write_text("\n".join(json.dumps(x) for x in ecar_lines) + "\n", encoding="utf-8")
-            (data_dir / "NET1" / "dns.json").write_text("\n".join(json.dumps(x) for x in dns_lines) + "\n", encoding="utf-8")
-            (data_dir / "NET1" / "conn.json").write_text("\n".join(json.dumps(x) for x in conn_lines) + "\n", encoding="utf-8")
-            (data_dir / "NET1" / "http.json").write_text("\n".join(json.dumps(x) for x in http_lines) + "\n", encoding="utf-8")
-
-            idx = {
-                "pr-login": {"filepath": "data/WKS99/windows_event_security.xml", "linenumber": 1},
-                "pr-5156-ie": {"filepath": "data/WKS99/windows_event_security.xml", "linenumber": 2},
-                "pr-5156-drop": {"filepath": "data/WKS99/windows_event_security.xml", "linenumber": 3},
-                "pr-4689-drop": {"filepath": "data/WKS99/windows_event_security.xml", "linenumber": 4},
-                "pr-ie-start": {"filepath": "data/WKS99/ecar.json", "linenumber": 1},
-                "pr-ie-conn": {"filepath": "data/WKS99/ecar.json", "linenumber": 2},
-                "pr-ie-write": {"filepath": "data/WKS99/ecar.json", "linenumber": 3},
-                "pr-drop-start": {"filepath": "data/WKS99/ecar.json", "linenumber": 4},
-                "pr-drop-lnk": {"filepath": "data/WKS99/ecar.json", "linenumber": 5},
-                "pr-doc-read": {"filepath": "data/WKS99/ecar.json", "linenumber": 6},
-                "pr-stage-write": {"filepath": "data/WKS99/ecar.json", "linenumber": 7},
-                "pr-stage-read": {"filepath": "data/WKS99/ecar.json", "linenumber": 8},
-                "pr-drop-conn": {"filepath": "data/WKS99/ecar.json", "linenumber": 9},
-                "pr-benign-read": {"filepath": "data/WKS99/ecar.json", "linenumber": 10},
-                "pr-zdns": {"filepath": "data/NET1/dns.json", "linenumber": 1},
-                "pr-zconn-dns": {"filepath": "data/NET1/conn.json", "linenumber": 1},
-                "pr-zconn-ie": {"filepath": "data/NET1/conn.json", "linenumber": 2},
-                "pr-zconn-drop": {"filepath": "data/NET1/conn.json", "linenumber": 3},
-                "pr-zhttp-ie": {"filepath": "data/NET1/http.json", "linenumber": 1},
-                "pr-zhttp-drop": {"filepath": "data/NET1/http.json", "linenumber": 2},
-            }
-            idx_path = root / "Label_Index.json"
-            idx_path.write_text(json.dumps(idx), encoding="utf-8")
-
-            ls = ScenarioLogStore("v20_scen", idx_path, data_dir)
-            eng = UnifiedZircoliteEngine(ls, root / "u")
-            res = eng.run(skip_rules=True)
-            b_rules = {
-                r["title"].split()[0]: r["rule"][0]
-                for r in json.loads(
-                    (Path(__file__).resolve().parent.parent / "rules" / "curated" / "behavioral_unified_rules.json").read_text(encoding="utf-8")
-                )
-            }
-            conn = sqlite3.connect(str(res.db_path))
-            conn.row_factory = sqlite3.Row
-            try:
-                def hits(k: str) -> set[str]:
-                    return {row["did"] for row in conn.execute(b_rules[k]).fetchall()}
-
-                self.assertIn("pr-4689-drop", hits("B27"))
-                self.assertEqual(hits("B28"), {"pr-zconn-drop", "pr-zhttp-drop", "pr-5156-drop"})
-                self.assertEqual(hits("B29"), {"pr-drop-lnk"})
-                self.assertEqual(hits("B30"), {"pr-login", "pr-ie-start", "pr-ie-conn", "pr-ie-write", "pr-5156-ie"})
-                self.assertEqual(hits("B31"), {"pr-zconn-ie", "pr-zhttp-ie", "pr-5156-ie", "pr-zdns", "pr-zconn-dns"})
-                self.assertEqual(hits("B32"), {"pr-doc-read", "pr-stage-write"})
-                self.assertNotIn("pr-benign-read", hits("B32"))
-                self.assertEqual(hits("B33"), {"pr-stage-read", "pr-drop-conn", "pr-zconn-drop", "pr-zhttp-drop", "pr-5156-drop"})
-            finally:
-                conn.close()
-
-    def test_15_v21_bboard_budget_and_flagship_fallback(self) -> None:
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from submission_agent.budget_ledger import BudgetLedger
-        from submission_agent.langgraph_agent import LangGraphThreatHunter
-        from submission_agent.log_store import ScenarioLogStore
-
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            # 1. Ordered graceful fallback: glm-5.3 reserve fails -> falls back to deepseek-v4.1-flash first (NOT hy4-flash)
-            ledger = BudgetLedger(root / "l.db", run_id="r21", hard_limit_rmb=0.06, mode="global", total_scenarios=1)
-            client = CompetitionLLMClient(
-                base_url="http://localhost:9999/v1",
-                api_key="test",
-                available_models=["glm-5.3-flash", "glm-5.3", "deepseek-v4.1-flash", "hy4", "hy4-flash"],
-                budget_ledger=ledger,
-            )
-            called_models: list[str] = []
-
-            class DummyCompletions:
-                def create(self, **kwargs):
-                    called_models.append(kwargs["model"])
-                    return SimpleNamespace(
-                        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok", tool_calls=[]))],
-                        usage=SimpleNamespace(prompt_tokens=100, completion_tokens=20),
-                    )
-
-            dummy_client = SimpleNamespace(chat=SimpleNamespace(completions=DummyCompletions()))
-            with patch.object(client, "_get_client", return_value=dummy_client):
-                client.chat_completion(
-                    messages=[{"role": "user", "content": "hi" * 200}],
-                    max_tokens=4096,
-                    role="precision_auditor",
-                    scenario_id="s1",
-                )
-            self.assertEqual(called_models, ["deepseek-v4.1-flash"])
-            ledger.close()
-
-            # 2. Zero-Tier1 scenario with >= 0.75 RMB remaining uses chain_investigator_flagship; Tier1-matched uses chain_investigator
-            _, idx_p, data_d = _create_synthetic_scenario(root)
-            ls = ScenarioLogStore("v21_scen", idx_p, data_d)
-            ledger2 = BudgetLedger(root / "l2.db", run_id="r21b", hard_limit_rmb=18.8, mode="global", total_scenarios=4)
-
-            h_zero = LangGraphThreatHunter(
-                log_store=ls,
-                llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
-                workdir=root / "h_zero",
-                run_id="r21_z",
-                budget_ledger=ledger2,
-            )
-            seen_roles: list[str] = []
-
-            def fake_chat(**kwargs):
-                seen_roles.append(kwargs["role"])
-                return SimpleNamespace(
-                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="done", tool_calls=[]))],
-                    usage=None,
-                )
-
-            with patch.object(h_zero.llm_client, "chat_completion", side_effect=fake_chat):
-                h_zero.node_core_hunter({"messages": [], "turn_idx": 0})
-            self.assertEqual(seen_roles, ["chain_investigator_flagship"])
-            h_zero.evidence_store.close()
-
-            h_t1 = LangGraphThreatHunter(
-                log_store=ls,
-                llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
-                workdir=root / "h_t1",
-                run_id="r21_t",
-                budget_ledger=ledger2,
-            )
-            h_t1._tier1_ev_ids = ["E001"]
-            seen_roles_t1: list[str] = []
-
-            def fake_chat_t1(**kwargs):
-                seen_roles_t1.append(kwargs["role"])
-                return SimpleNamespace(
-                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="done", tool_calls=[]))],
-                    usage=None,
-                )
-
-            with patch.object(h_t1.llm_client, "chat_completion", side_effect=fake_chat_t1):
-                h_t1.node_core_hunter({"messages": [], "turn_idx": 0})
-            self.assertEqual(seen_roles_t1, ["chain_investigator"])
-            h_t1.evidence_store.close()
-            ledger2.close()
 
 
 if __name__ == "__main__":
