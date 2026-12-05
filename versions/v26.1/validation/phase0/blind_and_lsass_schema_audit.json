@@ -1,0 +1,2634 @@
+{
+  "cases": {
+    "LSASS_campaign_01": [
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_security.xml",
+        "indexed": 2153,
+        "normalized": 2153,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 2153
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 2153
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 2042
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 47906,
+        "normalized": 47906,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 47906
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 47906
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1946
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_other.xml",
+        "indexed": 3639,
+        "normalized": 3639,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 3639
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 82,
+          "System": 4,
+          "Windows PowerShell": 472,
+          "Microsoft-Windows-PowerShell/Operational": 3081
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3639
+      },
+      {
+        "file": "data/zeek/analyzer.json",
+        "indexed": 6,
+        "normalized": 0,
+        "empty_or_unsupported": 6,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzer_kind|analyzer_name|cause|failure_reason|id.orig_h|id.orig_p|id.resp_h|id.resp_p|ts|uid": 6
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 112,
+        "normalized": 112,
+        "empty_or_unsupported": 0,
+        "missing_time": 112,
+        "sources": {
+          "zeek_conn": 112
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 63,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 17,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 28,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 3,
+          "conn_state|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 96,
+        "normalized": 96,
+        "empty_or_unsupported": 0,
+        "missing_time": 96,
+        "sources": {
+          "zeek_dns": 96
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 68,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 27,
+          "AA|RA|RD|TC|TTLs|Z|answers|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|query|rcode|rcode_name|rejected|trans_id|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_files": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 2,
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_http": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 3
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 10,
+        "normalized": 0,
+        "empty_or_unsupported": 10,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 2,
+          "cipher|client|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 8
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/ssl.json",
+        "indexed": 5,
+        "normalized": 5,
+        "empty_or_unsupported": 0,
+        "missing_time": 5,
+        "sources": {
+          "zeek_ssl": 5
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "cert_chain_fps|cipher|curve|established|id.orig_h|id.orig_p|id.resp_h|id.resp_p|resumed|ssl_history|ts|uid|version": 4,
+          "cipher|established|id.orig_h|id.orig_p|id.resp_h|id.resp_p|resumed|ssl_history|ts|uid|version": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 22,
+        "normalized": 0,
+        "empty_or_unsupported": 22,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 19,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/x509.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_x509": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "basic_constraints.ca|certificate.exponent|certificate.issuer|certificate.key_alg|certificate.key_length|certificate.key_type|certificate.not_valid_after|certificate.not_valid_before|certificate.serial|certificate.sig_alg|certificate.subject|certificate.version|client_cert|fingerprint|host_cert|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_02": [
+      {
+        "file": "data/ACCT01.pandalab.com/windows_event_security.xml",
+        "indexed": 1181,
+        "normalized": 1181,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 1181
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 1181
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1032
+      },
+      {
+        "file": "data/ACCT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 37592,
+        "normalized": 37592,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 37592
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 37592
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 638
+      },
+      {
+        "file": "data/ACCT01.pandalab.com/windows_other.xml",
+        "indexed": 3709,
+        "normalized": 3709,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 3709
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 143,
+          "System": 30,
+          "Windows PowerShell": 461,
+          "Microsoft-Windows-PowerShell/Operational": 3075
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3709
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 119,
+        "normalized": 119,
+        "empty_or_unsupported": 0,
+        "missing_time": 119,
+        "sources": {
+          "zeek_conn": 119
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 90,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 21,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 6,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1,
+          "conn_state|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 147,
+        "normalized": 147,
+        "empty_or_unsupported": 0,
+        "missing_time": 147,
+        "sources": {
+          "zeek_dns": 147
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 132,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 15
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 2,
+        "normalized": 2,
+        "empty_or_unsupported": 0,
+        "missing_time": 2,
+        "sources": {
+          "zeek_files": 2
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_http": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 2,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 6,
+        "normalized": 0,
+        "empty_or_unsupported": 6,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 5
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_03": [
+      {
+        "file": "data/PRD01.pandalab.com/windows_event_security.xml",
+        "indexed": 1355,
+        "normalized": 1355,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 1355
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 1355
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1240
+      },
+      {
+        "file": "data/PRD01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 36993,
+        "normalized": 36993,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 36993
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 36993
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 568
+      },
+      {
+        "file": "data/PRD01.pandalab.com/windows_other.xml",
+        "indexed": 3606,
+        "normalized": 3606,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 3606
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 5,
+          "Windows PowerShell": 483,
+          "Microsoft-Windows-PowerShell/Operational": 3118
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3606
+      },
+      {
+        "file": "data/zeek/analyzer.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzer_kind|analyzer_name|cause|failure_reason|id.orig_h|id.orig_p|id.resp_h|id.resp_p|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 126,
+        "normalized": 126,
+        "empty_or_unsupported": 0,
+        "missing_time": 126,
+        "sources": {
+          "zeek_conn": 126
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 76,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 34,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 12,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 2,
+          "conn_state|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 149,
+        "normalized": 149,
+        "empty_or_unsupported": 0,
+        "missing_time": 149,
+        "sources": {
+          "zeek_dns": 149
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 122,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 27
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_files": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_http": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 5,
+        "normalized": 0,
+        "empty_or_unsupported": 5,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 3,
+          "cipher|client|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 19,
+        "normalized": 0,
+        "empty_or_unsupported": 19,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 17,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_04": [
+      {
+        "file": "data/IT01.pandalab.com/windows_event_security.xml",
+        "indexed": 2043,
+        "normalized": 2043,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 2043
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 2043
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1831
+      },
+      {
+        "file": "data/IT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 34741,
+        "normalized": 34741,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 34741
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 34741
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 390
+      },
+      {
+        "file": "data/IT01.pandalab.com/windows_other.xml",
+        "indexed": 3784,
+        "normalized": 3784,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 3784
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 28,
+          "Windows PowerShell": 488,
+          "Microsoft-Windows-PowerShell/Operational": 3268
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3784
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 116,
+        "normalized": 116,
+        "empty_or_unsupported": 0,
+        "missing_time": 116,
+        "sources": {
+          "zeek_conn": 116
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 84,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 11,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 18,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 2,
+          "conn_state|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 121,
+        "normalized": 121,
+        "empty_or_unsupported": 0,
+        "missing_time": 121,
+        "sources": {
+          "zeek_dns": 121
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 94,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 27
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 4,
+        "sources": {
+          "zeek_files": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 3,
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 4,
+        "sources": {
+          "zeek_http": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 4
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 18,
+        "normalized": 0,
+        "empty_or_unsupported": 18,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 15,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_05": [
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_security.xml",
+        "indexed": 1592,
+        "normalized": 1592,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 1592
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 1592
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1574
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 57523,
+        "normalized": 57523,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 57523
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 57523
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 446
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_other.xml",
+        "indexed": 592,
+        "normalized": 592,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 592
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 451,
+          "System": 18,
+          "Windows PowerShell": 8,
+          "Microsoft-Windows-PowerShell/Operational": 115
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 592
+      },
+      {
+        "file": "data/zeek/analyzer.json",
+        "indexed": 16,
+        "normalized": 0,
+        "empty_or_unsupported": 16,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzer_kind|analyzer_name|cause|failure_reason|id.orig_h|id.orig_p|id.resp_h|id.resp_p|ts|uid": 16
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 895,
+        "normalized": 895,
+        "empty_or_unsupported": 0,
+        "missing_time": 895,
+        "sources": {
+          "zeek_conn": 895
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 797,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 84,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 11,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 3
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 2872,
+        "normalized": 2872,
+        "empty_or_unsupported": 0,
+        "missing_time": 2872,
+        "sources": {
+          "zeek_dns": 2872
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 2856,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 15,
+          "AA|RA|RD|TC|TTLs|Z|answers|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|query|rcode|rcode_name|rejected|trans_id|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_files": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 2,
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_http": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 3
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 5,
+        "normalized": 0,
+        "empty_or_unsupported": 5,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 1,
+          "cipher|client|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 4
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/ssl.json",
+        "indexed": 2,
+        "normalized": 2,
+        "empty_or_unsupported": 0,
+        "missing_time": 2,
+        "sources": {
+          "zeek_ssl": 2
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "cert_chain_fps|cipher|curve|established|id.orig_h|id.orig_p|id.resp_h|id.resp_p|resumed|ssl_history|ts|uid|version": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 26,
+        "normalized": 0,
+        "empty_or_unsupported": 26,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 23,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/x509.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_x509": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "basic_constraints.ca|certificate.exponent|certificate.issuer|certificate.key_alg|certificate.key_length|certificate.key_type|certificate.not_valid_after|certificate.not_valid_before|certificate.serial|certificate.sig_alg|certificate.subject|certificate.version|client_cert|fingerprint|host_cert|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_06": [
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_security.xml",
+        "indexed": 1215,
+        "normalized": 1215,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 1215
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 1215
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1187
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 56403,
+        "normalized": 56403,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 56403
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 56403
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 441
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_other.xml",
+        "indexed": 478,
+        "normalized": 478,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 478
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 324,
+          "System": 27,
+          "Windows PowerShell": 8,
+          "Microsoft-Windows-PowerShell/Operational": 119
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 478
+      },
+      {
+        "file": "data/zeek/analyzer.json",
+        "indexed": 21,
+        "normalized": 0,
+        "empty_or_unsupported": 21,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzer_kind|analyzer_name|cause|failure_reason|id.orig_h|id.orig_p|id.resp_h|id.resp_p|ts|uid": 21
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 777,
+        "normalized": 777,
+        "empty_or_unsupported": 0,
+        "missing_time": 777,
+        "sources": {
+          "zeek_conn": 777
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 628,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 138,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 10,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 2312,
+        "normalized": 2312,
+        "empty_or_unsupported": 0,
+        "missing_time": 2312,
+        "sources": {
+          "zeek_dns": 2312
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 2298,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 14
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_files": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 2,
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_http": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 3
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 5,
+        "normalized": 0,
+        "empty_or_unsupported": 5,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 1,
+          "cipher|client|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 4
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/ssl.json",
+        "indexed": 2,
+        "normalized": 2,
+        "empty_or_unsupported": 0,
+        "missing_time": 2,
+        "sources": {
+          "zeek_ssl": 2
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "cert_chain_fps|cipher|curve|established|id.orig_h|id.orig_p|id.resp_h|id.resp_p|resumed|ssl_history|ts|uid|version": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 27,
+        "normalized": 0,
+        "empty_or_unsupported": 27,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 24,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/x509.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_x509": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "basic_constraints.ca|certificate.exponent|certificate.issuer|certificate.key_alg|certificate.key_length|certificate.key_type|certificate.not_valid_after|certificate.not_valid_before|certificate.serial|certificate.sig_alg|certificate.subject|certificate.version|client_cert|fingerprint|host_cert|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "LSASS_campaign_07": [
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_security.xml",
+        "indexed": 841,
+        "normalized": 841,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 841
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 841
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 789
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_event_sysmon.xml",
+        "indexed": 56374,
+        "normalized": 56374,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 56374
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 56374
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 562
+      },
+      {
+        "file": "data/MKT01.pandalab.com/windows_other.xml",
+        "indexed": 509,
+        "normalized": 509,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 509
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 329,
+          "System": 55,
+          "Windows PowerShell": 8,
+          "Microsoft-Windows-PowerShell/Operational": 117
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 509
+      },
+      {
+        "file": "data/zeek/analyzer.json",
+        "indexed": 15,
+        "normalized": 0,
+        "empty_or_unsupported": 15,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "analyzer_kind|analyzer_name|cause|failure_reason|id.orig_h|id.orig_p|id.resp_h|id.resp_p|ts|uid": 15
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/conn.json",
+        "indexed": 566,
+        "normalized": 566,
+        "empty_or_unsupported": 0,
+        "missing_time": 566,
+        "sources": {
+          "zeek_conn": 566
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|service|ts|uid": 436,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|service|ts|uid": 117,
+          "conn_state|duration|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_bytes|orig_ip_bytes|orig_pkts|proto|resp_bytes|resp_ip_bytes|resp_pkts|ts|uid": 12,
+          "conn_state|history|id.orig_h|id.orig_p|id.resp_h|id.resp_p|local_orig|local_resp|missed_bytes|orig_ip_bytes|orig_pkts|proto|resp_ip_bytes|resp_pkts|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/dns.json",
+        "indexed": 1523,
+        "normalized": 1523,
+        "empty_or_unsupported": 0,
+        "missing_time": 1523,
+        "sources": {
+          "zeek_dns": 1523
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|rcode|rcode_name|rejected|trans_id|ts|uid": 1508,
+          "AA|RA|RD|TC|Z|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|qclass|qclass_name|qtype|qtype_name|query|rejected|trans_id|ts|uid": 14,
+          "AA|RA|RD|TC|TTLs|Z|answers|id.orig_h|id.orig_p|id.resp_h|id.resp_p|proto|query|rcode|rcode_name|rejected|trans_id|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/files.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_files": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 2,
+          "analyzers|depth|duration|fuid|id.orig_h|id.orig_p|id.resp_h|id.resp_p|is_orig|local_orig|mime_type|missing_bytes|overflow_bytes|seen_bytes|source|timedout|total_bytes|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/http.json",
+        "indexed": 3,
+        "normalized": 3,
+        "empty_or_unsupported": 0,
+        "missing_time": 3,
+        "sources": {
+          "zeek_http": 3
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|request_body_len|resp_fuids|resp_mime_types|response_body_len|status_code|status_msg|trans_depth|ts|uid|version": 3
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/kerberos.json",
+        "indexed": 5,
+        "normalized": 0,
+        "empty_or_unsupported": 5,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "error_msg|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 1,
+          "cipher|client|id.orig_h|id.orig_p|id.resp_h|id.resp_p|service|success|ts|uid": 4
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/packet_filter.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "filter|init|node|success|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/pe.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_pe": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "compile_ts|has_cert_table|has_debug_data|has_export_table|has_import_table|id|is_64bit|is_exe|machine|os|section_names|subsystem|ts|uses_aslr|uses_code_integrity|uses_dep|uses_seh": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/smb_mapping.json",
+        "indexed": 1,
+        "normalized": 0,
+        "empty_or_unsupported": 1,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|share_type|ts|uid": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/ssl.json",
+        "indexed": 2,
+        "normalized": 2,
+        "empty_or_unsupported": 0,
+        "missing_time": 2,
+        "sources": {
+          "zeek_ssl": 2
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "cert_chain_fps|cipher|curve|established|id.orig_h|id.orig_p|id.resp_h|id.resp_p|resumed|ssl_history|ts|uid|version": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/weird.json",
+        "indexed": 31,
+        "normalized": 0,
+        "empty_or_unsupported": 31,
+        "missing_time": 0,
+        "sources": {},
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts": 1,
+          "id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 28,
+          "addl|id.orig_h|id.orig_p|id.resp_h|id.resp_p|name|notice|peer|source|ts|uid": 2
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      },
+      {
+        "file": "data/zeek/x509.json",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 1,
+        "sources": {
+          "zeek_x509": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {},
+        "json_signatures": {
+          "basic_constraints.ca|certificate.exponent|certificate.issuer|certificate.key_alg|certificate.key_length|certificate.key_type|certificate.not_valid_after|certificate.not_valid_before|certificate.serial|certificate.sig_alg|certificate.subject|certificate.version|client_cert|fingerprint|host_cert|ts": 1
+        },
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "blind-01": [
+      {
+        "file": "data/a647683633b5e3d7/windows_other.xml",
+        "indexed": 13,
+        "normalized": 13,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 13
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 13
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 13
+      }
+    ],
+    "blind-02": [
+      {
+        "file": "data/e072b5676a8e05b7/windows_event_security.xml",
+        "indexed": 19,
+        "normalized": 19,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 19
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 19
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 19
+      }
+    ],
+    "blind-03": [
+      {
+        "file": "data/02531b41cc2bb7ee/windows_other.xml",
+        "indexed": 1,
+        "normalized": 1,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 1
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 1
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 1
+      },
+      {
+        "file": "data/100262c7b93978d7/windows_other.xml",
+        "indexed": 1100,
+        "normalized": 1100,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 1100
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 1100
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 1100
+      },
+      {
+        "file": "data/113f58be3f33e129/windows_other.xml",
+        "indexed": 66,
+        "normalized": 66,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 66
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 66
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 66
+      },
+      {
+        "file": "data/34ca5e409f8edca5/windows_other.xml",
+        "indexed": 971,
+        "normalized": 971,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 971
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 971
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 971
+      },
+      {
+        "file": "data/444e57a226f27c34/windows_other.xml",
+        "indexed": 76,
+        "normalized": 76,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 76
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 76
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 76
+      },
+      {
+        "file": "data/988d4705fb30262d/windows_other.xml",
+        "indexed": 2,
+        "normalized": 2,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 2
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Application": 2
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 2
+      }
+    ],
+    "blind-04": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 8715,
+        "normalized": 8715,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 8715
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 8715
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 117
+      },
+      {
+        "file": "data/113f58be3f33e129/windows_event_security.xml",
+        "indexed": 368,
+        "normalized": 368,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 368
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 368
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 273
+      },
+      {
+        "file": "data/34ca5e409f8edca5/windows_event_security.xml",
+        "indexed": 4102,
+        "normalized": 4102,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 4102
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 4102
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3436
+      },
+      {
+        "file": "data/444e57a226f27c34/windows_event_security.xml",
+        "indexed": 38,
+        "normalized": 38,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 38
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 38
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 18
+      }
+    ],
+    "blind-05": [
+      {
+        "file": "data/100262c7b93978d7/windows_other.xml",
+        "indexed": 4239,
+        "normalized": 4239,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 4239
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 4239
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 4239
+      },
+      {
+        "file": "data/113f58be3f33e129/windows_other.xml",
+        "indexed": 377,
+        "normalized": 377,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 377
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 377
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 377
+      },
+      {
+        "file": "data/34ca5e409f8edca5/windows_other.xml",
+        "indexed": 3526,
+        "normalized": 3526,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 3526
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 3526
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 3526
+      },
+      {
+        "file": "data/444e57a226f27c34/windows_other.xml",
+        "indexed": 272,
+        "normalized": 272,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 272
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 272
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 272
+      }
+    ],
+    "blind-06": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 4
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1
+      }
+    ],
+    "blind-07": [
+      {
+        "file": "data/100262c7b93978d7/windows_other.xml",
+        "indexed": 7,
+        "normalized": 7,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 7
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 7
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 7
+      }
+    ],
+    "blind-08": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 8,
+        "normalized": 8,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 8
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 8
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1
+      }
+    ],
+    "blind-09": [
+      {
+        "file": "data/100262c7b93978d7/windows_other.xml",
+        "indexed": 5,
+        "normalized": 5,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 5
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "System": 5
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 5
+      }
+    ],
+    "blind-10": [
+      {
+        "file": "data/7a303633439f576c/windows_event_security.xml",
+        "indexed": 5,
+        "normalized": 5,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 5
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 5
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3
+      }
+    ],
+    "blind-11": [
+      {
+        "file": "data/e072b5676a8e05b7/windows_event_security.xml",
+        "indexed": 13,
+        "normalized": 13,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 13
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 13
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 13
+      }
+    ],
+    "blind-12": [
+      {
+        "file": "data/7a303633439f576c/windows_event_security.xml",
+        "indexed": 6,
+        "normalized": 6,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 6
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 6
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 2
+      }
+    ],
+    "blind-13": [
+      {
+        "file": "data/34ca5e409f8edca5/windows_event_security.xml",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 4
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3
+      }
+    ],
+    "blind-14": [
+      {
+        "file": "data/6b09ec7b520ee834/windows_other.xml",
+        "indexed": 66,
+        "normalized": 66,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 66
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-PowerShell/Operational": 66
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 66
+      }
+    ],
+    "blind-15": [
+      {
+        "file": "data/6b09ec7b520ee834/windows_other.xml",
+        "indexed": 302,
+        "normalized": 302,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 302
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-PowerShell/Operational": 302
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 302
+      }
+    ],
+    "blind-16": [
+      {
+        "file": "data/6b09ec7b520ee834/windows_other.xml",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-PowerShell/Operational": 4
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 4
+      }
+    ],
+    "blind-17": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 27,
+        "normalized": 27,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 27
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 27
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1
+      }
+    ],
+    "blind-18": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 4
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1
+      }
+    ],
+    "blind-19": [
+      {
+        "file": "data/100262c7b93978d7/windows_event_security.xml",
+        "indexed": 24,
+        "normalized": 24,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 24
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 24
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 1
+      }
+    ],
+    "blind-20": [
+      {
+        "file": "data/47f7fe75fab97ef2/windows_event_security.xml",
+        "indexed": 3561,
+        "normalized": 3561,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "security": 3561
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Security": 3561
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-ce94f2bd83c0": [
+      {
+        "file": "data/1c1b42208d6b0d18/windows_event_sysmon.xml",
+        "indexed": 23,
+        "normalized": 23,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 23
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 23
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 3
+      }
+    ],
+    "sealed-4ee3de8ac48d": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 50,
+        "normalized": 50,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 50
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 50
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-dd771b5c6f30": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 4,
+        "normalized": 4,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 4
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 4
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-7a58c4055659": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 7,
+        "normalized": 7,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 7
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 7
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-ead8a4c6c822": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 18,
+        "normalized": 18,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 18
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 18
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-9c1371a0632d": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 122,
+        "normalized": 122,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 122
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 122
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ],
+    "sealed-6903dff9f218": [
+      {
+        "file": "data/b16b32f17a562e04/windows_event_sysmon.xml",
+        "indexed": 565,
+        "normalized": 565,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 565
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 565
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 6
+      }
+    ],
+    "sealed-d7bebbe4a9bd": [
+      {
+        "file": "data/b16b32f17a562e04/windows_other.xml",
+        "indexed": 11,
+        "normalized": 11,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "xml": 11
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Windows Defender/Operational": 11
+        },
+        "json_signatures": {},
+        "dkind_column_absent": true,
+        "normalized_null_kind": 11
+      }
+    ],
+    "sealed-1de377518014": [
+      {
+        "file": "data/2ec0b0223bd927b6/windows_event_sysmon.xml",
+        "indexed": 7,
+        "normalized": 7,
+        "empty_or_unsupported": 0,
+        "missing_time": 0,
+        "sources": {
+          "sysmon": 7
+        },
+        "unread_index_positions": 0,
+        "channels": {
+          "Microsoft-Windows-Sysmon/Operational": 7
+        },
+        "json_signatures": {},
+        "dkind_column_absent": false,
+        "normalized_null_kind": 0
+      }
+    ]
+  },
+  "missing_by_format": {
+    "analyzer.json": 59,
+    "kerberos.json": 31,
+    "packet_filter.json": 7,
+    "smb_mapping.json": 6,
+    "weird.json": 149
+  },
+  "examples": {
+    "analyzer.json": [
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/analyzer.log#9",
+        "path": "data/zeek/analyzer.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692161668.553848",
+          "cause": "violation",
+          "analyzer_kind": "protocol",
+          "analyzer_name": "NTP",
+          "uid": "Ctk7BQ1YbfnpBAx2i8",
+          "id.orig_h": "192.168.1.4",
+          "id.orig_p": "123",
+          "id.resp_h": "192.168.1.41",
+          "id.resp_p": "123",
+          "failure_reason": "Binpac exception: binpac exception: out_of_bound: Extension_Field:value: -1542453870 > 72"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/analyzer.log#10",
+        "path": "data/zeek/analyzer.json",
+        "line": 2,
+        "raw": {
+          "ts": "1692161674.667337",
+          "cause": "violation",
+          "analyzer_kind": "protocol",
+          "analyzer_name": "HTTP",
+          "uid": "C6lHTD1NEfitEA9vDc",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "51129",
+          "id.resp_h": "10.0.5.13",
+          "id.resp_p": "8080",
+          "failure_reason": "not a http reply line"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/analyzer.log#11",
+        "path": "data/zeek/analyzer.json",
+        "line": 3,
+        "raw": {
+          "ts": "1692161685.536254",
+          "cause": "violation",
+          "analyzer_kind": "protocol",
+          "analyzer_name": "HTTP",
+          "uid": "CwPdEL3GjlTuYf5iAd",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "51130",
+          "id.resp_h": "10.0.5.13",
+          "id.resp_p": "8080",
+          "failure_reason": "not a http reply line"
+        }
+      }
+    ],
+    "kerberos.json": [
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/kerberos.log#9",
+        "path": "data/zeek/kerberos.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692161647.506749",
+          "uid": "C9kgIj1Hnh6x9Wd8ak",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "55216",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "88",
+          "service": "krbtgt/PANDALAB.COM",
+          "success": "F",
+          "error_msg": "KDC_ERR_PREAUTH_REQUIRED"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/kerberos.log#10",
+        "path": "data/zeek/kerberos.json",
+        "line": 2,
+        "raw": {
+          "ts": "1692161647.516771",
+          "uid": "CE5w9p2vqahtUxMkTj",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "55217",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "88",
+          "client": "stevie.marie/PANDALAB.COM",
+          "service": "krbtgt/PANDALAB.COM",
+          "success": "T",
+          "cipher": "aes256-cts-hmac-sha1-96"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/kerberos.log#11",
+        "path": "data/zeek/kerberos.json",
+        "line": 3,
+        "raw": {
+          "ts": "1692161647.527015",
+          "uid": "CjixA93pDspoWRlfkc",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "55218",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "88",
+          "client": "stevie.marie/PANDALAB.COM",
+          "service": "LDAP/DC01.pandalab.com/pandalab.com",
+          "success": "T",
+          "cipher": "aes256-cts-hmac-sha1-96"
+        }
+      }
+    ],
+    "packet_filter.json": [
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/packet_filter.log#9",
+        "path": "data/zeek/packet_filter.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692163735.003071",
+          "node": "zeek",
+          "filter": "ip or not ip",
+          "init": "T",
+          "success": "T"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_02",
+        "id": "LSASS_campaign_02/packet_filter.log#9",
+        "path": "data/zeek/packet_filter.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692147977.908495",
+          "node": "zeek",
+          "filter": "ip or not ip",
+          "init": "T",
+          "success": "T"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_03",
+        "id": "LSASS_campaign_03/packet_filter.log#9",
+        "path": "data/zeek/packet_filter.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692375861.857004",
+          "node": "zeek",
+          "filter": "ip or not ip",
+          "init": "T",
+          "success": "T"
+        }
+      }
+    ],
+    "smb_mapping.json": [
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/smb_mapping.log#9",
+        "path": "data/zeek/smb_mapping.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692161687.379241",
+          "uid": "CFk0K7CmGGGMIgep9",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "51132",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "445",
+          "share_type": "PIPE"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_03",
+        "id": "LSASS_campaign_03/smb_mapping.log#9",
+        "path": "data/zeek/smb_mapping.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692374163.992043",
+          "uid": "CFkkxy3d2YvKT8uv0a",
+          "id.orig_h": "192.168.1.42",
+          "id.orig_p": "49604",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "445",
+          "share_type": "PIPE"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_04",
+        "id": "LSASS_campaign_04/smb_mapping.log#9",
+        "path": "data/zeek/smb_mapping.json",
+        "line": 1,
+        "raw": {
+          "ts": "1693174137.040015",
+          "uid": "CryjihYDLegJfmLve",
+          "id.orig_h": "192.168.1.40",
+          "id.orig_p": "56700",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "445",
+          "share_type": "PIPE"
+        }
+      }
+    ],
+    "weird.json": [
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/weird.log#9",
+        "path": "data/zeek/weird.json",
+        "line": 1,
+        "raw": {
+          "ts": "1692161618.098276",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "0",
+          "id.resp_h": "239.255.255.250",
+          "id.resp_p": "0",
+          "name": "bad_IP_checksum",
+          "notice": "F",
+          "peer": "zeek",
+          "source": "IP"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/weird.log#10",
+        "path": "data/zeek/weird.json",
+        "line": 2,
+        "raw": {
+          "ts": "1692161647.497157",
+          "uid": "Cwj75o47xOkJZpWfUh",
+          "id.orig_h": "192.168.1.4",
+          "id.orig_p": "49669",
+          "id.resp_h": "192.168.1.41",
+          "id.resp_p": "55215",
+          "name": "connection_originator_SYN_ack",
+          "notice": "F",
+          "peer": "zeek",
+          "source": "TCP"
+        }
+      },
+      {
+        "scenario": "LSASS_campaign_01",
+        "id": "LSASS_campaign_01/weird.log#11",
+        "path": "data/zeek/weird.json",
+        "line": 3,
+        "raw": {
+          "ts": "1692161647.563101",
+          "uid": "Cwj75o47xOkJZpWfUh",
+          "id.orig_h": "192.168.1.41",
+          "id.orig_p": "55215",
+          "id.resp_h": "192.168.1.4",
+          "id.resp_p": "49669",
+          "name": "data_before_established",
+          "notice": "F",
+          "peer": "zeek",
+          "source": "TCP"
+        }
+      }
+    ]
+  }
+}

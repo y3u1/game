@@ -1,0 +1,290 @@
+# Zircolite Configuration File
+# =============================
+# Every supported key appears below at its default value.
+#
+#   Use with:  python3 zircolite.py --yaml-config my_config.yaml
+#   Regenerate: python3 zircolite.py --generate-config my_config.yaml
+#
+# CLI arguments override this file, with two exceptions. transform_categories,
+# add_index and remove_index are *added* to whatever this file lists. And an
+# on/off setting can only be switched on: no flag undoes `package: true` or
+# `recursive: false` written here.
+#
+# This is a *run* configuration: which logs to read, which rules to apply and
+# where to write. It is unrelated to -c/--config, which points at the field
+# mappings and transforms configuration (config/config.yaml).
+
+# Input configuration
+input:
+  # Path to log file or directory containing log files
+  path: null  # Required: set this or use -e/--evtx CLI argument
+
+  # Input format:
+  #   sqlite        a database saved by a previous run (same as --db-input)
+  #   json          JSON Lines (JSONL/NDJSON), one event per line
+  #   json_array    a single JSON array of events
+  #   xml           EVTX exported to XML
+  #   sysmon_linux  Sysmon for Linux (syslog header plus XML)
+  #   auditd        Linux auditd logs
+  #   csv           CSV, with the delimiter sniffed from the first lines
+  #   evtxtract     EVTXtract recovery output
+  #   evtx          Windows Event Log files (default)
+  format: evtx
+
+  # Search recursively in directories
+  recursive: true
+
+  # File glob pattern, applied instead of the format's default extension
+  file_pattern: null  # Example: "Security*.evtx"
+
+  # File extension filter, an alternative to file_pattern
+  file_extension: null  # Example: evtx
+
+  # Include only files whose *filename* contains one of these strings.
+  # Matching is on the filename alone, not the directory path.
+  select: null  # Example: ["Security", "Sysmon"]
+
+  # Exclude files whose filename contains one of these strings, applied
+  # after `select`.
+  avoid: null  # Example: ["backup", "old"]
+
+  # Encoding for the formats read as text (Sysmon for Linux, Auditd,
+  # EVTXtract, CSV). null uses the per-format default. XML always uses the
+  # encoding declared in the document, and JSON is always read as UTF-8.
+  encoding: null  # Example: ISO-8859-1
+
+# Rules and rulesets configuration
+rules:
+  # Ruleset files or directories. Accepts both the Zircolite JSON format and
+  # directories of native Sigma YAML rules.
+  rulesets:
+    - rules/rules_windows_merged.json
+    # - rules/rules_windows_sysmon.json
+    # - /path/to/sigma/rules/windows/process_creation/
+
+  # pySigma pipelines applied when converting native Sigma rules.
+  # Run `--pipeline-list` to see what is installed.
+  pipelines: null  # Example: ["sysmon", "windows-logsources"]
+
+  # Drop rules whose title contains one of these strings (case sensitive)
+  filters: null  # Example: ["Noisy Rule", "Test"]
+
+  # Write the converted Sigma -> Zircolite ruleset to disk
+  save_ruleset: false
+
+  # Load only the rules at this level or above: informational, low, medium,
+  # high or critical. A rule without a level counts as informational.
+  min_level: null  # Example: medium
+
+  # Load only the rules with one of these statuses: stable, test, experimental,
+  # deprecated or unsupported. A rule without a status counts as experimental.
+  status: null  # Example: [stable, test]
+
+  # Load only the rules carrying one of these tags or a tag below one, ignoring
+  # case: attack.t1059 also selects attack.t1059.001.
+  include_tags: null  # Example: [attack.execution, attack.persistence]
+
+  # Leave out the rules carrying one of these tags; wins over include_tags.
+  exclude_tags: null  # Example: [detection.threat-hunting]
+
+  # How the time field is written, for correlation rules converted from native
+  # Sigma rules: iso, unix, unix_ms or unix_us. Compiled JSON rulesets keep the
+  # format they were converted with.
+  # timestamp_format: iso
+
+# Output configuration
+output:
+  # Output file path. Left unset it is detected_events.json, or
+  # detected_events.csv with format: csv. Naming a file here fixes it for both,
+  # which is why it ships commented out.
+  # file: detected_events.json
+
+  # Output format: json, csv
+  # CSV takes its header from every column of the events table, so a rule
+  # returning wider rows than the ones before it does not lose fields.
+  # CSV rejects more than one ruleset.
+  format: json
+
+  # Delimiter used when format is csv
+  csv_delimiter: ";"
+
+  # Jinja2 templates, as template/output pairs
+  templates: null
+  # Example:
+  # templates:
+  #   - template: templates/exportForSplunk.tmpl
+  #     output: splunk_events.json
+  #   - template: templates/exportForELK.tmpl
+  #     output: elk_events.json
+
+  # Append to template output files instead of overwriting them on each run.
+  # Useful for accumulating results across multiple runs (e.g. cumulative
+  # NDJSON exports). Not all templates produce append-safe output: single-
+  # document JSON exports (such as the ATT&CK Navigator layer) become
+  # invalid when concatenated.
+  template_append: false
+
+  # Create a package for the offline viewer (every event plus the detections)
+  package: false
+  package_dir: ""  # Where to write it; empty means the working directory
+  package_explore_index: false  # Build a package with a chronological Explore index
+
+  # A chronological .csv, .jsonl or .ndjson
+  # file, or "-" for JSONL on stdout. Off when null.
+  timeline: null  # Example: timeline.csv
+  timeline_scope: all  # all for every ingested record plus correlation alerts, or detections
+  timeline_profile: standard  # minimal, standard, full, or a profile of timeline_config
+  timeline_config: config/timeline.yaml  # Profiles, column fields and Details settings
+  # In detections scope, keep repeated rows from another copy of the same log
+  keep_duplicates: false
+  # Time zone of the timestamps: UTC, local, a quoted offset such as "+02:00",
+  # or a name such as Europe/Paris. Rows are ordered by instant whatever it is.
+  timezone: UTC
+
+  # Also write the flattened events as JSONL: true for flattened_events_<RAND>.json
+  # in the working directory, or the name of the file to write. Only events
+  # Zircolite actually processed are included, so events dropped by early event
+  # filtering or by the time filter are absent; combine with
+  # event_filter_enabled: false to capture everything.
+  keep_flat: false
+
+  # Keep the SQLite database, for debugging or to re-analyse with input
+  # format `sqlite` later. Zircolite refuses to overwrite an existing file.
+  db_file: null  # Example: events.db
+
+  # Optional performance report: timings, accelerator use and sampled RSS.
+  # Written even with no_output; keep it outside the input directory.
+  performance_json: null  # Example: performance.json
+
+  # Log file path
+  log_file: zircolite.log
+
+  # Write no log or result files at all
+  no_output: false
+
+# Processing configuration
+processing:
+  # One database for every file instead of one per file. Required for Sigma
+  # correlation rules that need to see events across files, at the cost of
+  # holding everything in memory at once.
+  unified_db: false
+
+  # Let Zircolite pick the processing mode from file count, file sizes,
+  # available RAM and CPU count. Set false to force per-file mode.
+  auto_mode: true
+
+  # Working storage is separate from output.db_file (database export).
+  # Disk mode limits the page cache and allows query scratch data on disk.
+  working_db: memory  # memory or disk
+  working_db_dir: null  # Existing directory; null uses the system temp directory
+  sqlite_cache_mib: 64  # Per disk database, not a process memory limit
+
+  # Auto uses compiled flattening when built, otherwise the Python implementation.
+  flatten_backend: auto  # auto, python or cython
+  # Auto builds literal candidates for at least 1000 events and 32 eligible queries.
+  # SQLite always evaluates the original predicates on the candidate rows.
+  rule_prefilter: auto  # auto, 'off' or literal (force construction)
+
+  # Discard results from any rule matching more than this many events, which
+  # keeps a single noisy rule from dominating the output. -1 disables it.
+  limit: -1
+
+  # Field holding the event timestamp. Left unset it is auto-detected from the
+  # events, falling back to SystemTime. Naming one here pins it and turns that
+  # detection off, which is why it ships commented out.
+  # time_field: SystemTime
+
+  # Skip events whose Channel/EventID cannot match any loaded rule, before
+  # the expensive flattening step. Applies to Windows-shaped inputs only.
+  event_filter_enabled: true
+
+  # Enable debug logging
+  debug: false
+
+  # Run every transform defined in config/config.yaml, ignoring its
+  # enabled_transforms list
+  all_transforms: false
+
+  # Enable transforms by category. Categories are defined in the
+  # transform_categories section of config/config.yaml; `--transform-list`
+  # prints them. Added to any passed with --transform-category.
+  transform_categories: []  # Example: ["commandline", "process"]
+
+  # Strict EVTX parsing: abort the run on a corrupted or malformed chunk.
+  # When false (lenient), keeps as many events as can be recovered from a
+  # damaged file and warns.
+  strict_evtx: false
+
+  # Database indexes. Zircolite indexes `eventid` when that column is present,
+  # and `Channel` together with it (or alone, without one). Like
+  # transform_categories, these are added to their CLI equivalents rather than
+  # replaced by them.
+  add_index: []       # Extra columns to index, e.g. ["SystemTime", "Computer"]
+  remove_index: []    # SQLite index names to drop after creation
+  auto_index: 0       # >0 = also index the top-N columns that the most rules
+                      # filter on (5 is a reasonable value). Ranked by rule
+                      # count, not by how often a column appears.
+                      # Never recreates an index listed in remove_index.
+
+# Time-based event filtering
+time_filter:
+  # Process only events at or after this timestamp, inclusive (UTC)
+  # Format: YYYY-MM-DDTHH:MM:SS
+  after: "1970-01-01T00:00:00"
+
+  # Process only events at or before this timestamp, inclusive (UTC)
+  before: "9999-12-12T23:59:59"
+
+# Parallel processing configuration
+# Files are processed concurrently when that is likely to help. Zircolite
+# enables it automatically unless:
+#   - there is only one file, too small to be cut into slices
+#   - less than 1 GB of RAM is available
+#   - the estimated worker count comes out at 1
+#   - the largest file, or the largest slice once EVTX files are cut into
+#     slices, would need more than 60% of usable RAM
+parallel:
+  # Set false to disable automatic parallel processing entirely
+  enabled: true
+  # auto selects processes when the inputs hold 32 MiB or more in total and
+  # CPU/RAM permit at least two workers; otherwise it selects threads.
+  # Explicit thread/process values override selection.
+  executor: auto
+
+  # How much of a large EVTX file one slice spans, in MiB; each slice is a
+  # working database of its own. auto starts from 128 and halves it, down to
+  # 16, while the input holds less than one slice per CPU core, so that a few
+  # hundred MiB still give every core a share, and while a worker per core
+  # would not fit in half the machine's memory (under about 1 GB per core).
+  # A number sets the size whatever the machine: 128 is what auto gives a
+  # large input where memory is not short.
+  slice_size: auto
+
+  # Maximum number of workers. null = auto-detect, which takes the smallest of:
+  #   - memory:    (available RAM x 0.85) / estimated memory per file
+  #   - CPU:       2x CPU cores
+  #   - file count: at most 3x CPU cores, and never more than the number of
+  #                 files and EVTX slices
+  # then applies a floor of half the CPU cores when memory is not the
+  # constraint, and a hard ceiling of 32 to avoid context-switching overhead.
+  # Process workers also stop at the CPU count and at
+  # (available RAM x 0.85) / (128 MB + estimated memory per file).
+  max_workers: null
+
+  # Floor for process workers when max_workers is unset; the file, CPU and
+  # memory caps above still apply
+  min_workers: 1
+
+  # System memory usage above which new file submissions are deferred
+  memory_limit_percent: 85.0
+
+  # Recalibrate the memory-per-file estimate from what the first completed
+  # file actually used, instead of trusting the size-based heuristic alone.
+  adaptive: true
+
+# Memory per file is estimated from the average input size, since smaller
+# files carry proportionally more per-event overhead:
+#   < 10 MB  -> 5.0x    < 50 MB -> 4.0x    >= 50 MB -> 3.5x
+# Uncompressed EVTX averaging 100 MB or more counts at 2.5x, and 2.0x from
+# 512 MB, since its records are bulkier than the rows they become.
+# These multipliers are informational; they are not configurable.

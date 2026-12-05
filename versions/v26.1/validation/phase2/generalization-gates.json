@@ -1,0 +1,38 @@
+{
+  "standard": {
+    "lsass_restored": 252,
+    "restored_kinds": {
+      "analyzer": 59,
+      "kerberos": 31,
+      "packet_filter": 7,
+      "smb_mapping": 6,
+      "weird": 149
+    },
+    "wfp_full": 193796,
+    "defender_routed_alerts": 11,
+    "blind_nonempty": 16,
+    "blind_over_one": 7,
+    "baseline_blind_nonempty": 11,
+    "baseline_blind_over_one": 2,
+    "blind_maximum": 17,
+    "routed_rule_errors": {}
+  },
+  "zero_a": {
+    "lsass_restored": 252,
+    "restored_kinds": {
+      "analyzer": 59,
+      "kerberos": 31,
+      "packet_filter": 7,
+      "smb_mapping": 6,
+      "weird": 149
+    },
+    "wfp_full": 193796,
+    "defender_routed_alerts": 11,
+    "blind_nonempty": 16,
+    "blind_over_one": 7,
+    "baseline_blind_nonempty": 11,
+    "baseline_blind_over_one": 2,
+    "blind_maximum": 17,
+    "routed_rule_errors": {}
+  }
+}

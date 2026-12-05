@@ -1,0 +1,756 @@
+[
+  {
+    "author": "404secnotfound",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects Sysmon image load (EID 7) into lsass.exe of any module that is not validly signed, that is Signed is not true or SignatureStatus is not Valid. Custom security support providers, authentication packages and password filter DLLs are loaded into LSASS at boot or through AddSecurityPackage; attacker builds of these (mimilib, custom SSPs, password-capturing filters) are almost never validly signed, whatever the file is named. Generic catch-all behind the name-based mimikatz_dll_image_load_lsass.",
+    "eventid": [
+      7
+    ],
+    "falsepositives": [
+      "Legacy third-party password filters or authentication packages that ship unsigned (inventory HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa Notification Packages, Authentication Packages and Security Packages first, then filter by exact ImageLoaded path and hash)",
+      "Modules whose signature could not be checked at load time, which Sysmon reports with a SignatureStatus other than Valid"
+    ],
+    "filename": "sysmon_enriched/lsass_unsigned_dll_image_load.yml",
+    "id": "d161c917-af34-4268-a1be-b0f223932f44",
+    "level": "high",
+    "license": "MIT",
+    "logsource": {
+      "category": "image_load",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "SignatureStatus",
+      "Signed"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=7 AND (Image LIKE '%\\\\lsass.exe' ESCAPE '\\' AND ((Signed IS NOT NULL AND NOT COALESCE((Signed='true' AND SignatureStatus='Valid'), 0)))))"
+    ],
+    "schema_version": 2,
+    "source": "adpack",
+    "source_table": "logs",
+    "status": "experimental",
+    "tags": [
+      "attack.persistence",
+      "attack.credential_access",
+      "attack.t1547.005",
+      "attack.t1556.002",
+      "stp.4k"
+    ],
+    "title": "LSASS Loaded a DLL Without a Valid Signature"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects modification addition to the 'TypedPaths' key in the user or admin registry from a non standard application. Which might indicate persistence attempt",
+    "eventid": [
+      13
+    ],
+    "falsepositives": [
+      "Unlikely"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_persistence_typed_paths.yml",
+    "id": "086ae989-9ca6-4fe7-895a-759c5544f247",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "registry_set",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND (TargetObject LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\TypedPaths\\\\%' ESCAPE '\\' AND (NOT COALESCE((Image LIKE 'C:\\\\Windows\\\\explorer.exe' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\SysWOW64\\\\explorer.exe' ESCAPE '\\'), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence"
+    ],
+    "title": "Potential Persistence Via TypedPaths - Sysmon"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Security"
+    ],
+    "description": "Detects modification addition to the 'TypedPaths' key in the user or admin registry from a non standard application. Which might indicate persistence attempt",
+    "eventid": [
+      4657
+    ],
+    "falsepositives": [
+      "Unlikely"
+    ],
+    "filename": "rules/windows/registry/registry_set/registry_set_persistence_typed_paths.yml",
+    "id": "086ae989-9ca6-4fe7-895a-759c5544f247",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "ObjectName",
+      "OperationType",
+      "ProcessName"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND ((EventID=4657 AND OperationType='Existing registry value modified') AND (ObjectName LIKE '%\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Explorer\\\\TypedPaths\\\\%' ESCAPE '\\' AND (NOT COALESCE((ProcessName LIKE 'C:\\\\Windows\\\\explorer.exe' ESCAPE '\\' OR ProcessName LIKE 'C:\\\\Windows\\\\SysWOW64\\\\explorer.exe' ESCAPE '\\'), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence"
+    ],
+    "title": "Potential Persistence Via TypedPaths - Generic"
+  },
+  {
+    "author": "Nasreddine Bencherchali (Nextron Systems)",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "description": "Detects DLL sideloading of DLLs usually located in system locations (System32, SysWOW64, etc.).",
+    "eventid": [
+      7
+    ],
+    "falsepositives": [
+      "Legitimate applications loading their own versions of the DLLs mentioned in this rule"
+    ],
+    "filename": "rules/windows/image_load/image_load_side_load_from_non_system_location.yml",
+    "id": "4fc0deee-0057-4998-ab31-d24e46e0aba4",
+    "level": "high",
+    "license": "DRL-1.1",
+    "logsource": {
+      "category": "image_load",
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "ImageLoaded"
+    ],
+    "result_type": "event",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=7 AND (((ImageLoaded LIKE '%\\\\aclui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\activeds.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\adsldpc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\aepic.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\apphelp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\applicationframe.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appvpolicy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appxalluserstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appxdeploymentclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\archiveint.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\atl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\audioses.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\auditpolcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\authfwcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\authz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\avrt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\batmeter.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcd.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcp47langs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcp47mrm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bcrypt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bderepair.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bootmenuux.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\bootux.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cabinet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cabview.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\certcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\certenroll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cfgmgr32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cldapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\clipc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\clusapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cmpbk32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cmutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coloradapterclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\colorui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\comdlg32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\configmanager2.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\connect.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coredplus.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coremessaging.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\coreuicomponents.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\credui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptdll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cryptxml.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cscapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\cscobj.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\cscui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d2d1.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10\\_1.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10\\_1core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d10warp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d11.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d12.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3d9.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\d3dx9\\_43.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dataexchange.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\davclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dcntel.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dcomp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\defragproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\desktopshellext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\deviceassociation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devicecredential.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devicepairing.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devobj.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\devrtl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcmonitor.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dhcpcsvc6.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\directmanipulation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dismapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dismcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcfgutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcmnutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmcommandlineutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmenrollengine.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmenterprisediagnostics.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmiso8601utils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmoleaututils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmprocessxmlfiltered.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmpushproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dmxmlhelputils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dnsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dot3api.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dot3cfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dpx.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\drprov.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\drvstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsparse.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsprop.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsreg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsrole.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dui70.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\duser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dusmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwmcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dwrite.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxgi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxva2.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dynamoapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\eappcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\eappprxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\edgeiso.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\edputil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\efsadu.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\efsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\esent.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\execmodelproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\explorerframe.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fastprox.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\faultrep.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fddevquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\feclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fhcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fhsvcctl.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\firewallapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\flightsettings.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fltlib.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\framedynos.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fveapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fveskybackup.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fvewiz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwcfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwpolicyiomgr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fwpuclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxsst.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\fxstiff.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\getuname.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\gpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\hid.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\hnetmon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\httpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\icmp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\idstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ieadvpack.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iedkcs32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iernonce.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iertutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ifmon.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\ifsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\inproclogger.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iphlpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iri.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iscsidsc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iscsium.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\isv.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iumbase.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\iumsdk.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\joinutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\kdstub.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ksuser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ktmw32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\licensemanagerapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\licensingdiagspp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\linkinfo.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\loadperf.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lockhostingframework.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\logoncli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\logoncontroller.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lpksetupproxyserv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\lrwizdll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\magnification.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\maintenanceui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mapistub.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mbaexmlparser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mdmdiagnostics.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfc42u.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mfplat.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\midimap.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mintdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\miutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mlang.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mmdevapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mobilenetworking.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mpr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mprapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mrmcorer.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msacm32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mscms.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mscoree.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msctf.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msctfmonitor.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdrm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdtctm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msftedit.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msiso.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\msutb.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msvcp110\\_win.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mswb7.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mswsock.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msxml3.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\mtxclu.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\napinsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ncrypt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ndfapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netid.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netiohlp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netjoin.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netplwiz.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netprofm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netprovfw.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netsetupapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netshell.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nettrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\netutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\networkexplorer.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\newdev.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ninput.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nlaapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nlansp\\_c.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\npmproxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshhttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshipsec.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\nshwfp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntdsapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntlanman.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntlmshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntmarta.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ntshrui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\oleacc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\omadmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\onex.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\opcservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osbaseln.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osksupport.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\osuninst.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p2p.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p2pnetsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\p9np.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pcaui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\peerdistsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pkeyhelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\pla.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\playsndsrv.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\pnrpnsp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\policymanager.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\polstore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\powrprof.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\printui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\prntvpt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\profapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\propsys.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\proximitycommon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\proximityservicepal.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\prvdmofcomp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\puiapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\radcui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasdlg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasgcw.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasman.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rasmontr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\reagent.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\regapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\reseteng.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\resetengine.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\resutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rmclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rpcnsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rtutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rtworkq.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\samcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\samlib.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sapi\\_onecore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sas.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\scansetting.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\scecli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\schedcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\secur32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\security.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sensapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\shell32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\shfolder.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\slc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\snmpapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\spectrumsyncclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\spp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sppc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sppcext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srclient.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srmtrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\srpapi.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\srvcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssp\\_isv.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssp.exe\\_rsaenh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sspicli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ssshim.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\staterepository.core.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\structuredquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\sxshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\systemsettings.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\systemsettingsthresholdadminflowui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tbs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tdh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\textshaping.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\timesync.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tpmcoreprovisioning.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tquery.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\tsworkspace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\ttdrecord.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twinapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\twinui.appcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uianimation.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uiautomationcore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uireng.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uiribbon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\umpdc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\unattend.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\updatepolicy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\upshared.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\urlmon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\userenv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\utildll.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uxinit.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\uxtheme.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vaultcli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vdsutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\version.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\virtdisk.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vssapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\vsstrace.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemprox.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wcmapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wcnnetsh.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wdi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wdscore.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\webservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wecapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wer.dll' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\wevtapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\whhelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wimgapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winbio.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winbrand.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.storage.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.storage.search.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windows.ui.immersive.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowscodecs.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowscodecsext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\windowsudk.shellcommon.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winhttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wininet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winipsec.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winmde.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winmm.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winnsi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winrnr.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winscard.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsqlite3.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsta.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\winsync.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wkscli.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlanapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlancfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wldp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wlidprov.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmiclnt.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmidcom.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmiutils.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmpdui.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wmsgapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wofutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wpdshext.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wscapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wsdapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wshbth.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wshelper.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wsmsvc.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wtsapi32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wwancfg.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wwapi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xmllite.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xolehlp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xpsservices.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xwizards.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\xwtpw32.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\amsi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\appraiser.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\COMRES.DLL' ESCAPE '\\') OR (ImageLoaded LIKE '%\\\\cryptnet.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\DispBroker.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dsound.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\dxilconv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\FxsCompose.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\FXSRESM.DLL' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\msdtcVSp1res.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\PrintIsolationProxy.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rdpendp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\rpchttp.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\storageusage.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\utcutil.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WfsR.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igd10iumd64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igd12umd64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igdumdim64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\igdusc64.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\TSMSISrv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\TSVIPSrv.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wbemcomn.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WLBSCTRL.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\wow64log.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\WptsExtensions.dll' ESCAPE '\\')) AND (NOT COALESCE(((ImageLoaded LIKE '%C:\\\\$WINDOWS.~BT\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\$WinREAgent\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SoftwareDistribution\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\System32\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SystemTemp\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SysWOW64\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\WinSxS\\\\%' ESCAPE '\\' OR ImageLoaded LIKE '%C:\\\\Windows\\\\SyChpe32\\\\%' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Windows\\\\Temp\\\\%' ESCAPE '\\' AND (Image LIKE 'C:\\\\Windows\\\\WinSxS\\\\arm64%' ESCAPE '\\' OR Image LIKE 'C:\\\\Windows\\\\UUS\\\\arm64\\\\%' ESCAPE '\\') AND (Image LIKE '%\\\\TiWorker.exe' ESCAPE '\\' OR Image LIKE '%\\\\wuaucltcore.exe' ESCAPE '\\')) OR (ImageLoaded LIKE 'C:\\\\Windows\\\\Microsoft.NET\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\cscui.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\ProgramData\\\\Microsoft\\\\Windows Defender\\\\Platform\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\version.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\Microsoft.DirectXRuntime\\_%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\d3dx9\\_43.dll' ESCAPE '\\') OR ImageLoaded LIKE 'C:\\\\Windows\\\\ImmersiveControlPanel\\\\SystemSettings.dll' ESCAPE '\\'), 0)) AND (NOT COALESCE(((ImageLoaded LIKE 'C:\\\\Program Files\\\\Microsoft\\\\Exchange Server\\\\%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\mswb7.dll' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\Arsenal-Image-Mounter-%' ESCAPE '\\' AND (ImageLoaded LIKE '%\\\\mi.dll' ESCAPE '\\' OR ImageLoaded LIKE '%\\\\miutils.dl' ESCAPE '\\')) OR (Image LIKE 'C:\\\\Program Files\\\\Common Files\\\\microsoft shared\\\\ClickToRun\\\\OfficeClickToRun.exe' ESCAPE '\\' AND ImageLoaded LIKE 'C:\\\\Program Files\\\\Common Files\\\\microsoft shared\\\\ClickToRun\\\\AppVPolicy.dll' ESCAPE '\\') OR ImageLoaded LIKE 'C:\\\\Packages\\\\Plugins\\\\Microsoft.GuestConfiguration.ConfigurationforWindows\\\\%' ESCAPE '\\' OR ((Image LIKE '%C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\' OR Image LIKE '%C:\\\\Windows\\\\System32\\\\backgroundTaskHost.exe%' ESCAPE '\\') AND ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\') OR (ImageLoaded LIKE 'C:\\\\Program Files\\\\WindowsApps\\\\DellInc.DellSupportAssistforPCs%' ESCAPE '\\' AND ImageLoaded LIKE '%\\\\wldp.dll' ESCAPE '\\') OR ((Image LIKE 'C:\\\\Program Files\\\\CheckPoint\\\\%' ESCAPE '\\' OR Image LIKE 'C:\\\\Program Files (x86)\\\\CheckPoint\\\\%' ESCAPE '\\') AND Image LIKE '%\\\\SmartConsole.exe' ESCAPE '\\' AND (ImageLoaded LIKE 'C:\\\\Program Files\\\\CheckPoint\\\\%' ESCAPE '\\' OR ImageLoaded LIKE 'C:\\\\Program Files (x86)\\\\CheckPoint\\\\%' ESCAPE '\\') AND ImageLoaded LIKE '%\\\\PolicyManager.dll' ESCAPE '\\')), 0))))"
+    ],
+    "schema_version": 2,
+    "source": "sigmahq",
+    "source_table": "logs",
+    "status": "test",
+    "tags": [
+      "attack.persistence",
+      "attack.privilege-escalation",
+      "attack.execution",
+      "attack.stealth",
+      "attack.t1574.001"
+    ],
+    "title": "Potential System DLL Sideloading From Non System Locations"
+  },
+  {
+    "title": "Microsoft Defender Exclusion Written to the Registry",
+    "id": "6655ed23-e516-4d6a-ab2e-c1bb5c8378d7",
+    "status": "experimental",
+    "description": "Detects a value written under the machine-wide Microsoft Defender path, process, extension or IP address exclusion keys, including their policy equivalents. Exclusions can leave activity outside Defender's monitoring. This rule uses kernel registry telemetry and can alert independently of Defender Operational event 5007.",
+    "author": "rustinel-rules",
+    "tags": [
+      "attack.defense-evasion",
+      "attack.t1562.001"
+    ],
+    "falsepositives": [
+      "Administrators and endpoint management tools setting approved Defender exclusions."
+    ],
+    "level": "medium",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=13 AND TargetObject REGEXP '(?i)^(?:HKLM|HKEY_LOCAL_MACHINE|\\\\REGISTRY\\\\MACHINE)\\\\SOFTWARE\\\\(?:Policies\\\\)?Microsoft\\\\Windows Defender\\\\Exclusions\\\\(?:Paths|Processes|Extensions|IpAddresses)\\\\.+$')"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      13
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "TargetObject"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "product": "windows",
+      "category": "registry_set",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated LSASS MiniDump via Comsvcs or Procdump",
+    "id": "c3a10001-0001-4000-8000-000000000001",
+    "status": "test",
+    "level": "critical",
+    "tags": [
+      "attack.ta0006",
+      "attack.t1003.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%comsvcs.dll%' AND CommandLine LIKE '%MiniDump%') OR (CommandLine LIKE '%procdump%' AND CommandLine LIKE '%lsass%') OR CommandLine LIKE '%sekurlsa::%' OR CommandLine LIKE '%lsadump::%'"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Shadow Copy and Backup Deletion",
+    "id": "c3a10001-0002-4000-8000-000000000002",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0040",
+      "attack.t1490"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%vssadmin%' AND CommandLine LIKE '%delete%' AND CommandLine LIKE '%shadows%') OR (CommandLine LIKE '%wbadmin%' AND CommandLine LIKE '%delete%' AND CommandLine LIKE '%catalog%') OR (CommandLine LIKE '%bcdedit%' AND CommandLine LIKE '%recoveryenabled no%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Windows Event Log Clearing via Wevtutil",
+    "id": "c3a10001-0003-4000-8000-000000000003",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0005",
+      "attack.t1070.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%wevtutil%' AND (CommandLine LIKE '% cl %' OR CommandLine LIKE '%clear-log%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Certutil or Bitsadmin Remote Download",
+    "id": "c3a10001-0004-4000-8000-000000000004",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%certutil%' AND CommandLine LIKE '%urlcache%' AND CommandLine LIKE '%http%') OR (CommandLine LIKE '%bitsadmin%' AND CommandLine LIKE '%/transfer%' AND CommandLine LIKE '%http%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Scheduled Task Created from Staging Directory",
+    "id": "c3a10001-0005-4000-8000-000000000005",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0003",
+      "attack.t1053.005"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%schtasks%' AND CommandLine LIKE '%/create%' AND (CommandLine LIKE '%\\Temp\\%' OR CommandLine LIKE '%\\Users\\Public\\%' OR CommandLine LIKE '%\\ProgramData\\%' OR CommandLine LIKE '%powershell%')"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "sysmon"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Windows Security Audit Log Cleared (EID 1102)",
+    "id": "c3a10001-0006-4000-8000-000000000006",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0005",
+      "attack.t1070.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Security' AND EventID=1102"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "security"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Interactive Reverse Shell",
+    "id": "c3a10001-0007-4000-8000-000000000007",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0011",
+      "attack.t1059.004"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%/dev/tcp/%' OR CommandLine LIKE '%bash -i >&%' OR CommandLine LIKE '%nc -e %' OR CommandLine LIKE '%ncat -e %' OR CommandLine LIKE '%pty.spawn(%'"
+    ],
+    "logsource": {
+      "product": "linux",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Credential File Harvesting",
+    "id": "c3a10001-0008-4000-8000-000000000008",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0006",
+      "attack.t1003.008"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE ((CommandLine LIKE '%base64 %' OR CommandLine LIKE '%curl %' OR CommandLine LIKE '%nc %' OR CommandLine LIKE '%/tmp/%') AND (CommandLine LIKE '%/etc/shadow%' OR CommandLine LIKE '%id_rsa%')) OR CommandLine LIKE '%unshadow%'"
+    ],
+    "logsource": {
+      "product": "linux",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Curl or Wget Piped to Shell",
+    "id": "c3a10001-0009-4000-8000-000000000009",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (CommandLine LIKE '%curl %' OR CommandLine LIKE '%wget %') AND (CommandLine LIKE '%| sh%' OR CommandLine LIKE '%| bash%' OR CommandLine LIKE '%|sh%' OR CommandLine LIKE '%|bash%')"
+    ],
+    "logsource": {
+      "product": "linux",
+      "category": "process_creation"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Syslog Root SSH Login Accepted",
+    "id": "c3a10001-0010-4000-8000-000000000010",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0008",
+      "attack.t1078"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE app='sshd' AND message LIKE '%Accepted %' AND message LIKE '% for root from %'"
+    ],
+    "logsource": {
+      "product": "linux",
+      "service": "sshd"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Linux Syslog Sudo Shell Escape",
+    "id": "c3a10001-0011-4000-8000-000000000011",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0004",
+      "attack.t1548.003"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE app='sudo' AND (message LIKE '%COMMAND=/bin/sh%' OR message LIKE '%COMMAND=/bin/bash%' OR message LIKE '%COMMAND=/usr/bin/python%' OR message LIKE '%COMMAND=/usr/bin/perl%')"
+    ],
+    "logsource": {
+      "product": "linux",
+      "service": "sudo"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Webshell Command Execution in HTTP Access Log",
+    "id": "c3a10001-0012-4000-8000-000000000012",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002",
+      "attack.t1505.003"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (`c-uri` LIKE '%.php%' OR `c-uri` LIKE '%.jsp%' OR `c-uri` LIKE '%.aspx%') AND (`cs-uri-query` LIKE '%cmd=%' OR `cs-uri-query` LIKE '%exec=%' OR `cs-uri-query` LIKE '%whoami%' OR `cs-uri-query` LIKE '%powershell%')"
+    ],
+    "logsource": {
+      "category": "webserver"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Log4Shell JNDI Exploit Attempt",
+    "id": "c3a10001-0013-4000-8000-000000000013",
+    "status": "test",
+    "level": "critical",
+    "tags": [
+      "attack.ta0001",
+      "attack.t1190"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `c-uri` LIKE '%${jndi:%' OR `cs-user-agent` LIKE '%${jndi:%'"
+    ],
+    "logsource": {
+      "category": "webserver"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek HTTP Script or Binary Fetch by CLI User-Agent",
+    "id": "c3a10001-0014-4000-8000-000000000014",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE (`cs-user-agent` LIKE '%curl/%' OR `cs-user-agent` LIKE '%Wget/%' OR `cs-user-agent` LIKE '%python-requests%' OR `cs-user-agent` LIKE '%PowerShell%') AND (`c-uri` LIKE '%.exe%' OR `c-uri` LIKE '%.dll%' OR `c-uri` LIKE '%.ps1%' OR `c-uri` LIKE '%.sh%')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "http"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek X509 Self-Signed IP-CN Certificate",
+    "id": "c3a10001-0015-4000-8000-000000000015",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1573"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `certificate.subject` = `certificate.issuer` AND `certificate.subject` LIKE 'CN=%.%.%.%' AND `certificate.subject` NOT LIKE '%,%'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "x509"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek SMTP Suspicious Executable or Macro Subject",
+    "id": "c3a10001-0016-4000-8000-000000000016",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0001",
+      "attack.t1566.001"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE subject LIKE '%invoice%.zip%' OR subject LIKE '%urgent%password%' OR mailfrom LIKE '%@%.top' OR mailfrom LIKE '%@%.icu'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "smtp"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek Files PE Executable Transfer",
+    "id": "c3a10001-0017-4000-8000-000000000017",
+    "status": "test",
+    "level": "medium",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1105"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE mime_type = 'application/x-dosexec' AND (filename LIKE '%.exe' OR filename LIKE '%.dll')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Curated Zeek DNS OAST or Tunneling Tool Domain",
+    "id": "c3a10001-0018-4000-8000-000000000018",
+    "status": "test",
+    "level": "high",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1071.004"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `query` LIKE '%.oastify.com' OR `query` LIKE '%.interact.sh' OR `query` LIKE '%.burpcollaborator.net' OR `query` LIKE '%.dnslog.cn'"
+    ],
+    "logsource": {
+      "category": "dns"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Network context: Executable content with document extension",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d02",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0005",
+      "attack.t1036.007"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE mime_type IN ('application/x-dosexec','application/vnd.microsoft.portable-executable') AND (filename LIKE '%.pdf' OR filename LIKE '%.docx' OR filename LIKE '%.xlsx')"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Network context: Script double extension in network transfer",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d03",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "high",
+    "tags": [
+      "attack.ta0001",
+      "attack.ta0002",
+      "attack.t1036.007"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE filename LIKE '%.pdf.js' OR filename LIKE '%.docx.vbs' OR filename LIKE '%.xlsx.hta'"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "files"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Network context: Self-issued certificate with legacy signature and small RSA key",
+    "id": "9377a203-6aa2-401f-9ce1-b52a60582d04",
+    "status": "test",
+    "description": "Candidate for network review using offline Zeek telemetry.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0011",
+      "attack.t1573"
+    ],
+    "rule": [
+      "SELECT * FROM logs WHERE `certificate.subject`=`certificate.issuer` AND `certificate.sig_alg` LIKE '%md5%' AND CAST(`certificate.key_length` AS INTEGER) BETWEEN 1 AND 1024"
+    ],
+    "logsource": {
+      "product": "zeek",
+      "service": "x509"
+    },
+    "schema_version": 2
+  },
+  {
+    "title": "Command Shell Obfuscated Commands",
+    "id": "a30afe67-bde7-450f-a143-96a1a86d26d9",
+    "status": "experimental",
+    "description": "Looks for the execution of Windows Command Shell with unusually high counts of characters used for obfuscation. Inspired by the 2022 Red Canary Threat Detection report.",
+    "author": "Micah Babinski",
+    "tags": [
+      "attack.execution",
+      "attack.t1059.003",
+      "attack.defense_evasion",
+      "attack.t1027"
+    ],
+    "falsepositives": [
+      "Legitimate processes with long or convoluted command lines."
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND (Image LIKE '%\\\\cmd.exe' ESCAPE '\\' AND CommandLine REGEXP '^([^^=%![(; ]*[\\^=%![(; ]){8,}[^^=%![(; ]*$'))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      1
+    ],
+    "required_fields": [
+      "Channel",
+      "CommandLine",
+      "EventID",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows"
+    },
+    "schema_version": 2,
+    "source_rule_key": "Sigma-Rules/2022_RedCanary_ThreatDetectionReport/cmd_obfuscated_commands.yml#0"
+  },
+  {
+    "title": "Suspicious Powershell Cmdlets",
+    "id": "b3dfac86-1056-4b6b-9c67-db4a10a9e812",
+    "status": "experimental",
+    "description": "Looks for look for cmdlets, methods, and switches that may indicate malicious activity. Inspired by the 2022 Red Canary Threat Detection report.",
+    "author": "Micah Babinski",
+    "tags": [
+      "attack.execution",
+      "attack.t1059",
+      "attack.t1059.001"
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND (Image LIKE '%\\\\powershell.exe' ESCAPE '\\' AND (CommandLine LIKE '%-nop%' ESCAPE '\\' OR CommandLine LIKE '%/nop%' ESCAPE '\\' OR CommandLine LIKE '%–nop%' ESCAPE '\\' OR CommandLine LIKE '%—nop%' ESCAPE '\\' OR CommandLine LIKE '%―nop%' ESCAPE '\\' OR CommandLine LIKE '%-noni%' ESCAPE '\\' OR CommandLine LIKE '%/noni%' ESCAPE '\\' OR CommandLine LIKE '%–noni%' ESCAPE '\\' OR CommandLine LIKE '%—noni%' ESCAPE '\\' OR CommandLine LIKE '%―noni%' ESCAPE '\\' OR CommandLine LIKE '%invoke-expression%' ESCAPE '\\' OR CommandLine LIKE '%invoke/expression%' ESCAPE '\\' OR CommandLine LIKE '%invoke–expression%' ESCAPE '\\' OR CommandLine LIKE '%invoke—expression%' ESCAPE '\\' OR CommandLine LIKE '%invoke―expression%' ESCAPE '\\' OR CommandLine LIKE '%iex%' ESCAPE '\\' OR CommandLine LIKE '%downloadstring%' ESCAPE '\\' OR CommandLine LIKE '%downloadfile%' ESCAPE '\\' OR CommandLine LIKE '%downloadata%' ESCAPE '\\')))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      1
+    ],
+    "required_fields": [
+      "Channel",
+      "CommandLine",
+      "EventID",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows"
+    },
+    "schema_version": 2,
+    "source_rule_key": "Sigma-Rules/2022_RedCanary_ThreatDetectionReport/powershell_susp_cmdlets.yml#0"
+  },
+  {
+    "title": "Process Creation without .exe File Extension",
+    "id": "02dc3892-2fd0-4dd5-b2d7-62052a837abe",
+    "status": "experimental",
+    "description": "Detects process creations where the Image does not have a .exe file extension.",
+    "author": "Micah Babinski",
+    "tags": [
+      "attack.defense_evasion",
+      "attack.t1036.003",
+      "attack.t1036",
+      "attack.s1020"
+    ],
+    "falsepositives": [
+      "Unknown"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND (NOT COALESCE((Image LIKE '%.exe' ESCAPE '\\'), 0)))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      1
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows"
+    },
+    "schema_version": 2,
+    "source_rule_key": "Sigma-Rules/2022_RenameSystemUtilities/proc_creation_non_exe_demo.yml#0"
+  },
+  {
+    "title": "Office Application Spawns a Command or Script Interpreter",
+    "id": "4e5f6071-8293-4a4b-cd5e-6f7081920314",
+    "status": "experimental",
+    "description": "Detects Word, Excel, PowerPoint, or Outlook spawning a shell or script host. This is the classic macro / malicious-attachment execution chain and a very high-fidelity signal - Office apps rarely have a legitimate reason to launch cmd, PowerShell, wscript, or mshta.",
+    "author": "Marie Haccandy",
+    "tags": [
+      "attack.initial-access",
+      "attack.t1566.001",
+      "attack.execution",
+      "attack.t1204.002"
+    ],
+    "falsepositives": [
+      "Rare legitimate document automation",
+      "Some add-ins"
+    ],
+    "level": "high",
+    "rule": [
+      "SELECT * FROM logs WHERE Channel='Microsoft-Windows-Sysmon/Operational' AND (EventID=1 AND ((ParentImage LIKE '%\\\\winword.exe' ESCAPE '\\' OR ParentImage LIKE '%\\\\excel.exe' ESCAPE '\\' OR ParentImage LIKE '%\\\\powerpnt.exe' ESCAPE '\\' OR ParentImage LIKE '%\\\\outlook.exe' ESCAPE '\\' OR ParentImage LIKE '%\\\\mspub.exe' ESCAPE '\\' OR ParentImage LIKE '%\\\\visio.exe' ESCAPE '\\') AND (Image LIKE '%\\\\cmd.exe' ESCAPE '\\' OR Image LIKE '%\\\\powershell.exe' ESCAPE '\\' OR Image LIKE '%\\\\pwsh.exe' ESCAPE '\\' OR Image LIKE '%\\\\wscript.exe' ESCAPE '\\' OR Image LIKE '%\\\\cscript.exe' ESCAPE '\\' OR Image LIKE '%\\\\mshta.exe' ESCAPE '\\' OR Image LIKE '%\\\\rundll32.exe' ESCAPE '\\' OR Image LIKE '%\\\\regsvr32.exe' ESCAPE '\\' OR Image LIKE '%\\\\bitsadmin.exe' ESCAPE '\\' OR Image LIKE '%\\\\certutil.exe' ESCAPE '\\')))"
+    ],
+    "filename": "",
+    "channel": [
+      "Microsoft-Windows-Sysmon/Operational"
+    ],
+    "eventid": [
+      1
+    ],
+    "required_fields": [
+      "Channel",
+      "EventID",
+      "Image",
+      "ParentImage"
+    ],
+    "result_type": "event",
+    "source_table": "logs",
+    "logsource": {
+      "category": "process_creation",
+      "product": "windows"
+    },
+    "schema_version": 2,
+    "source_rule_key": "sigma-detections/rules/windows/office_spawning_shell.yml#0"
+  }
+]

@@ -1,0 +1,269 @@
+[
+  {
+    "id": "1d253479-275b-5915-91e5-d16671c7a16b",
+    "title": "A01 HeadLace-style download or template script execution",
+    "status": "test",
+    "description": "Detects an observed download basename or cmd launching a batch script under the Windows Templates directory.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('start')\n        AND (e.dimg LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (e.dimg LIKE '%\\cmd.exe' AND\n          (e.dparent LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (e.dcmd LIKE '%\\downloads\\news!_week!_6\\%' ESCAPE '!' AND e.dcmd LIKE '%calc.cmd%')\n          OR e.dcmd LIKE '%\\appdata\\roaming\\microsoft\\windows\\templates\\%%.bat%'))))"
+    ]
+  },
+  {
+    "id": "c66c9e8c-3a1e-52b8-aa2e-61181d0f442a",
+    "title": "A02 WindowsCodecs library loaded from Downloads",
+    "status": "test",
+    "description": "Detects a WindowsCodecs.dll load where both the loading process and the DLL reside in Downloads.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('sysmon','ecar') AND e.dkind IN ('load') AND e.dimg LIKE '%\\downloads\\%.exe'\n       AND e.dfile LIKE '%\\downloads\\%\\windowscodecs.dll'"
+    ]
+  },
+  {
+    "id": "19cc5586-7774-5b42-9d4d-70b6d22826bf",
+    "title": "A03 Script written into Windows Templates by command shell",
+    "status": "test",
+    "description": "Detects executable script artifacts in the per-user Windows Templates directory.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('sysmon','ecar') AND e.dkind IN ('write') AND e.dimg LIKE '%\\cmd.exe'\n       AND (e.dfile LIKE '%\\appdata\\roaming\\microsoft\\windows\\templates\\%%.vbs' OR e.dfile LIKE '%\\appdata\\roaming\\microsoft\\windows\\templates\\%%.bat')"
+    ]
+  },
+  {
+    "id": "2f10bfc6-da34-57e2-9fd0-38eb5f0c8a66",
+    "title": "A04 HeadLace process lifecycle evidence",
+    "status": "test",
+    "description": "Links process termination and the sample-related RPC module load to prior process creation.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('stop') OR (e.dsource IN ('ecar') AND e.dkind IN ('load')\n       AND e.dimg LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' AND e.dfile LIKE '%\\system32\\rpcrt4.dll'))\n       AND EXISTS (SELECT 1 FROM logs AS s WHERE (s.dsource IN ('sysmon','security','ecar') AND s.dkind IN ('start')\n        AND (s.dimg LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (s.dimg LIKE '%\\cmd.exe' AND\n          (s.dparent LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (s.dcmd LIKE '%\\downloads\\news!_week!_6\\%' ESCAPE '!' AND s.dcmd LIKE '%calc.cmd%')\n          OR s.dcmd LIKE '%\\appdata\\roaming\\microsoft\\windows\\templates\\%%.bat%')))) AND e.dkey = s.dkey AND e.dimg = s.dimg\n    AND s.dms BETWEEN e.dms + (-86400000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "957ca133-da04-5c51-8816-b1f19d9b5443",
+    "title": "A05 Interactive Windows logon associated with suspicious execution",
+    "status": "test",
+    "description": "Correlates a successful local interactive session with a subsequent download execution on the same host.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('security','ecar') AND e.dkind IN ('login') AND e.dlogontype = '2'\n       AND e.dlogon NOT IN ('0x0','0x3e7')\n       AND EXISTS (SELECT 1 FROM logs AS s WHERE (s.dsource IN ('sysmon','security','ecar') AND s.dkind IN ('start')\n        AND (s.dimg LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (s.dimg LIKE '%\\cmd.exe' AND\n          (s.dparent LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' OR (s.dcmd LIKE '%\\downloads\\news!_week!_6\\%' ESCAPE '!' AND s.dcmd LIKE '%calc.cmd%')\n          OR s.dcmd LIKE '%\\appdata\\roaming\\microsoft\\windows\\templates\\%%.bat%')))) AND s.dimg LIKE '%\\downloads\\%\\news!_week!_6.exe' ESCAPE '!' AND s.dsource = e.dsource AND s.dhost = e.dhost AND s.dlogon = e.dlogon AND s.dms BETWEEN e.dms + (0) AND e.dms + (1800000))"
+    ]
+  },
+  {
+    "id": "4ce6cd08-7584-5274-8440-750ad6e0bc96",
+    "title": "A06 AD FS local version library copy or write",
+    "status": "test",
+    "description": "Detects command-shell placement of version.dll in the AD FS application directory.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('start') AND e.dcmd LIKE '%\\cmd.exe%' AND e.dcmd LIKE '% copy %' AND e.dcmd LIKE '%\\windows\\adfs\\version.dll%') OR (e.dsource IN ('sysmon','ecar') AND e.dkind IN ('write') AND e.dimg LIKE '%\\cmd.exe' AND e.dfile LIKE '%\\windows\\adfs\\version.dll')"
+    ]
+  },
+  {
+    "id": "870175c0-b865-583c-9a86-e4b95886c6bb",
+    "title": "A07 Windows time zone resource replaced by command shell",
+    "status": "test",
+    "description": "Detects command-shell copies and writes targeting a PRI resource under the Windows time-zone resource directory.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('start') AND e.dcmd LIKE '%\\cmd.exe%' AND e.dcmd LIKE '% copy %' AND e.dcmd LIKE '%\\systemresources\\windows.data.timezones\\pris\\%.pri%') OR\n       (e.dsource IN ('sysmon','ecar') AND e.dkind IN ('write') AND e.dimg LIKE '%\\cmd.exe' AND e.dfile LIKE '%\\systemresources\\windows.data.timezones\\pris\\%.pri')"
+    ]
+  },
+  {
+    "id": "521368a1-3c8a-570e-9104-47f1e7f10f4f",
+    "title": "A08 AD FS service loads adjacent version library",
+    "status": "test",
+    "description": "Detects AD FS ServiceHost loading version.dll from its own application directory.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('sysmon','ecar') AND e.dkind IN ('load') AND e.dimg LIKE '%\\windows\\adfs\\microsoft.identityserver.servicehost.exe' AND e.dfile LIKE '%\\windows\\adfs\\version.dll'"
+    ]
+  },
+  {
+    "id": "8b93b94c-e803-5e1c-b1f7-2639ee5477ed",
+    "title": "A09 AD FS process and resource use following library placement",
+    "status": "test",
+    "description": "Links service start, selected module loads and a time-zone resource read to earlier file placement on the same host.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dimg LIKE '%\\windows\\adfs\\microsoft.identityserver.servicehost.exe' AND EXISTS (SELECT 1 FROM logs AS a WHERE a.dhost = e.dhost AND a.dms BETWEEN e.dms + (-2700000) AND e.dms + (0) AND ((a.dsource IN ('sysmon','ecar') AND a.dkind IN ('write') AND a.dimg LIKE '%\\cmd.exe' AND a.dfile LIKE '%\\windows\\adfs\\version.dll') OR (a.dsource IN ('sysmon','security','ecar') AND a.dkind IN ('start') AND a.dcmd LIKE '%\\cmd.exe%' AND a.dcmd LIKE '% copy %' AND a.dcmd LIKE '%\\windows\\adfs\\version.dll%'))) AND (\n       e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('start')\n       OR (e.dsource IN ('sysmon','ecar') AND e.dkind IN ('load') AND (e.dfile LIKE '%\\system32\\mscoreei.dll'\n           OR (e.dsource = 'ecar' AND e.dfile LIKE '%\\system32\\kernelbase.dll')))\n       OR (e.dsource IN ('ecar') AND e.dkind IN ('read') AND e.dfile LIKE '%\\systemresources\\windows.data.timezones\\pris\\%.pri'))"
+    ]
+  },
+  {
+    "id": "d38cbe4d-92b6-5db3-bde3-d28e3f7e73b2",
+    "title": "A10 Process termination after AD FS library placement",
+    "status": "test",
+    "description": "Links the termination to a previously detected process identity.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002",
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('stop') AND EXISTS (SELECT 1 FROM logs AS s WHERE s.dkind = 'start' AND ((s.dcmd LIKE '%\\cmd.exe%' AND s.dcmd LIKE '% copy %' AND s.dcmd LIKE '%\\windows\\adfs\\version.dll%' OR (s.dimg LIKE '%\\windows\\adfs\\microsoft.identityserver.servicehost.exe' AND EXISTS (SELECT 1 FROM logs AS a WHERE a.dhost = s.dhost AND a.dms BETWEEN s.dms - 2700000 AND s.dms AND (a.dsource IN ('sysmon','ecar') AND a.dkind IN ('write') AND a.dimg LIKE '%\\cmd.exe' AND a.dfile LIKE '%\\windows\\adfs\\version.dll'))))) AND e.dkey = s.dkey AND e.dimg = s.dimg\n    AND s.dms BETWEEN e.dms + (-86400000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "4b85e688-c368-505b-8261-d7cb2b43736d",
+    "title": "A11 Process termination after time-zone resource copy",
+    "status": "test",
+    "description": "Links the termination to a previously detected process identity.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource IN ('sysmon','security','ecar') AND e.dkind IN ('stop') AND EXISTS (SELECT 1 FROM logs AS s WHERE s.dkind = 'start' AND (s.dcmd LIKE '%\\cmd.exe%' AND s.dcmd LIKE '% copy %' AND s.dcmd LIKE '%\\systemresources\\windows.data.timezones\\pris\\%.pri%') AND e.dkey = s.dkey AND e.dimg = s.dimg\n    AND s.dms BETWEEN e.dms + (-86400000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "a5c876f9-ec92-5efd-9f77-d534e5c43089",
+    "title": "A12 Appliance process execution before configuration interaction",
+    "status": "test",
+    "description": "Detects ECAR execution and termination of the observed local lina binary before the configuration command.",
+    "level": "high",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dkind IN ('start','stop') AND e.dimg = '/usr/local/bin/lina' AND NOT EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind = 'start' AND s.dcmd = '/usr/bin/show configuration' AND s.dhost = e.dhost AND s.dsession = e.dsession AND s.duser = e.duser AND s.dms BETWEEN e.dms + (-600000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "c85c2fe2-5e95-5b13-980a-10fa8de22727",
+    "title": "A13 Appliance configuration command and matching process termination",
+    "status": "test",
+    "description": "Detects the observed configuration command in a session with lina and links its exit using the ECAR process UUID.",
+    "level": "high",
+    "tags": [
+      "attack.ta0112"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dimg = '/usr/bin/show' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dkind IN ('start','stop') AND p.dimg = '/usr/local/bin/lina' AND p.dkind = 'start' AND p.dhost = e.dhost AND p.dsession = e.dsession AND p.duser = e.duser AND p.dms BETWEEN e.dms + (0) AND e.dms + (14400000)) AND\n       ((e.dkind = 'start' AND e.dcmd = '/usr/bin/show configuration') OR\n       (e.dkind = 'stop' AND EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind = 'start' AND s.dcmd = '/usr/bin/show configuration' AND e.dkey = s.dkey AND e.dimg = s.dimg\n    AND s.dms BETWEEN e.dms + (-86400000) AND e.dms + (0))))"
+    ]
+  },
+  {
+    "id": "cd9a57dd-2596-5e37-8fb8-c1d4c014341f",
+    "title": "A14 Appliance process activity after configuration interaction",
+    "status": "test",
+    "description": "Detects the observed local lina binary in the same session within ten minutes after configuration evidence.",
+    "level": "high",
+    "tags": [
+      "attack.ta0003",
+      "attack.ta0006",
+      "attack.ta0112"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dkind IN ('start','stop') AND e.dimg = '/usr/local/bin/lina' AND EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind = 'start' AND s.dcmd = '/usr/bin/show configuration' AND s.dhost = e.dhost AND s.dsession = e.dsession AND s.duser = e.duser AND s.dms BETWEEN e.dms + (-600000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "c4d7ae3d-559c-53be-a760-2127f542869f",
+    "title": "A15 Appliance crash dump program activity",
+    "status": "test",
+    "description": "Detects the observed ECAR process image for the crash dump program in an appliance session.",
+    "level": "high",
+    "tags": [
+      "attack.ta0005"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dkind IN ('start','stop') AND e.dimg = '/usr/local/bin/crash_dump'\n       AND EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind IN ('start','stop') AND s.dimg = '/usr/local/bin/lina' AND s.dkind = 'start' AND s.dhost = e.dhost AND s.dsession = e.dsession AND s.duser = e.duser AND s.dms BETWEEN e.dms + (-14400000) AND e.dms + (0))"
+    ]
+  },
+  {
+    "id": "e3eae74d-f61d-52da-bbc8-67d87591b86e",
+    "title": "A16 ECAR interactive context for appliance execution",
+    "status": "test",
+    "description": "Links local logon and selected shell or session manager events to the appliance program within the same session.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dsession IS NOT NULL AND (\n       ((e.dkind = 'login' AND e.dsessiontype = 'local')\n       OR (e.dkind = 'start' AND (e.dcmd = '/usr/lib/systemd/systemd --user'\n            OR e.dcmd LIKE 'login -- %' OR (e.dcmd = '-bash' AND e.dparent = '/bin/login'))))\n       AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dkind IN ('start','stop') AND p.dimg = '/usr/local/bin/lina' AND p.dkind = 'start' AND p.dhost = e.dhost AND p.dsession = e.dsession AND p.duser = e.duser AND p.dms BETWEEN e.dms + (0) AND e.dms + (14400000))\n       OR (e.dkind = 'stop' AND e.dimg = '/bin/login' AND\n           EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind = 'start' AND s.dcmd LIKE 'login -- %' AND e.dkey = s.dkey AND e.dimg = s.dimg\n    AND s.dms BETWEEN e.dms + (-86400000) AND e.dms + (0) AND s.dhost = e.dhost AND s.dsession = e.dsession AND s.duser = e.duser AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dkind IN ('start','stop') AND p.dimg = '/usr/local/bin/lina' AND p.dkind = 'start' AND p.dhost = s.dhost AND p.dsession = s.dsession AND p.duser = s.duser AND p.dms BETWEEN s.dms AND s.dms + 14400000))))"
+    ]
+  },
+  {
+    "id": "2e4f5cae-c3c0-5272-9f36-1ec9603edefa",
+    "title": "A17 Linux syslog session corroborates appliance execution",
+    "status": "test",
+    "description": "Links RFC 5424 login or session messages to the ECAR login of a session that later executes the observed binary.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0002"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'syslog' AND e.dkind IN ('login','session') AND\n       EXISTS (SELECT 1 FROM logs AS s WHERE s.dsource = 'ecar' AND s.dkind = 'login' AND s.dsessiontype = 'local' AND s.dhost = e.dhost AND s.duser = e.duser AND (e.dkind = 'login' OR s.dsession = e.dsession) AND s.dms BETWEEN e.dms + (-10000) AND e.dms + (10000) AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dkind IN ('start','stop') AND p.dimg = '/usr/local/bin/lina' AND p.dkind = 'start' AND p.dhost = s.dhost AND p.dsession = s.dsession AND p.duser = s.duser AND p.dms BETWEEN s.dms AND s.dms + 14400000))"
+    ]
+  },
+  {
+    "id": "68a431a3-192f-59df-ac78-1fa84420bd52",
+    "title": "A18 Observed Java service command and outbound TLS flow",
+    "status": "test",
+    "description": "Identifies the observed JAR only when associated with the case-specific destination over TCP 443.",
+    "level": "high",
+    "tags": [
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE e.dsource = 'ecar' AND e.dimg = '/usr/bin/java' AND e.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND ((e.dkind = 'connect' AND e.dprotocol = 'tcp' AND e.ddport = '443' AND e.ddstip = '192.36.57.181') OR (e.dkind = 'start' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181' AND p.dkey = e.dkey AND p.dms BETWEEN e.dms + (0) AND e.dms + (3600000))))"
+    ]
+  },
+  {
+    "id": "63d5c865-c583-56e6-9215-03554fb90fb1",
+    "title": "A19 Zeek connection and TLS session linked to ECAR flow",
+    "status": "test",
+    "description": "Matches the endpoint flow tuple and timestamp to Zeek conn, then links SSL by connection UID.",
+    "level": "high",
+    "tags": [
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_conn' AND e.dprotocol = 'tcp' AND e.dnetworkservice = 'ssl' AND e.ddstip = '192.36.57.181' AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = e.dsrcip AND p.ddstip = e.ddstip\n        AND p.dsport = e.dsport AND p.ddport = e.ddport\n        AND p.dms BETWEEN e.dms - 10000 AND e.dms + 10000))\n     OR (e.dsource = 'zeek_ssl' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = e.dsensor AND z.duid = e.duid AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000)))"
+    ]
+  },
+  {
+    "id": "08914e46-6950-5c92-95a7-65cf74bb2230",
+    "title": "A20 Zeek certificate records linked to the outbound TLS flow",
+    "status": "test",
+    "description": "Pivots from the matched connection UID to the Zeek files and x509 records via the certificate FUID.",
+    "level": "medium",
+    "tags": [
+      "attack.ta0011"
+    ],
+    "rule": [
+      "SELECT e.* FROM logs AS e WHERE (e.dsource = 'zeek_files' AND e.dmime = 'application/pkix-cert' AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = e.dsensor AND instr(e.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN e.dms - 120000 AND e.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000)))\n     OR (e.dsource = 'zeek_x509' AND EXISTS (SELECT 1 FROM logs AS f WHERE f.dsource = 'zeek_files' AND f.dmime = 'application/pkix-cert' AND f.dfuid = e.dfuid AND f.dsensor = e.dsensor AND f.dms BETWEEN e.dms + (-120000) AND e.dms + (120000) AND EXISTS (SELECT 1 FROM logs AS z WHERE z.dsource = 'zeek_conn' AND z.dprotocol = 'tcp' AND z.dnetworkservice = 'ssl' AND z.ddstip = '192.36.57.181' AND z.dsensor = f.dsensor AND instr(f.dconnuids, '|' || z.duid || '|') > 0 AND z.dms BETWEEN f.dms - 120000 AND f.dms + 120000 AND EXISTS (SELECT 1 FROM logs AS p WHERE p.dsource = 'ecar' AND p.dimg = '/usr/bin/java' AND p.dcmd LIKE '% -jar /opt/meridian/service-healthcheck.jar %' AND p.dkind = 'connect' AND p.dprotocol = 'tcp' AND p.ddport = '443' AND p.ddstip = '192.36.57.181'\n        AND p.dsrcip = z.dsrcip AND p.ddstip = z.ddstip\n        AND p.dsport = z.dsport AND p.ddport = z.ddport\n        AND p.dms BETWEEN z.dms - 10000 AND z.dms + 10000))))"
+    ]
+  }
+]

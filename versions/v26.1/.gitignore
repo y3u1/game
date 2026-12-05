@@ -1,0 +1,17 @@
+.DS_Store
+._*
+**/._*
+*:Zone.Identifier
+**/*:Zone.Identifier
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+dist/
+.local-output/
+data/
+*.zip
+*.tar
+*.tar.gz
+*.tgz

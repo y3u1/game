@@ -1,0 +1,345 @@
+{
+  "zircolite_version": "4.9.0",
+  "evaluation_dataset": "A-board public training data",
+  "rules": 20,
+  "scenes": {
+    "2024-05-30-apt28": {
+      "events_scanned": 209109,
+      "scan_status": "complete",
+      "custom_rules_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 2,
+          "submitted_stages": 2,
+          "correct_stages": 2,
+          "wrong_stages": 0,
+          "missed_stages": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "physical_id_set": {
+          "gold_ids": 27,
+          "submitted_ids": 27,
+          "true_positives": 27,
+          "false_positives": 0,
+          "false_negatives": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 10,
+          "hit_steps": 10,
+          "missed_steps": 0,
+          "recall": 1.0,
+          "physical_id_precision": 1.0,
+          "score": 1.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "overall_score": 1.0,
+        "overall_score_100": 100.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "starter_keyword_baseline_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 2,
+          "submitted_stages": 1,
+          "correct_stages": 0,
+          "wrong_stages": 1,
+          "missed_stages": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "physical_id_set": {
+          "gold_ids": 27,
+          "submitted_ids": 508,
+          "true_positives": 0,
+          "false_positives": 508,
+          "false_negatives": 27,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 10,
+          "hit_steps": 0,
+          "missed_steps": 10,
+          "recall": 0.0,
+          "physical_id_precision": 0.0,
+          "score": 0.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.0,
+          "physical_id_f1": 0.0,
+          "attack_step": 0.0
+        },
+        "overall_score": 0.0,
+        "overall_score_100": 0.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "matches_by_rule": {
+        "A01": 9,
+        "A02": 2,
+        "A03": 4,
+        "A04": 10,
+        "A05": 2
+      }
+    },
+    "apt29-adfs": {
+      "events_scanned": 312299,
+      "scan_status": "complete",
+      "custom_rules_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 2,
+          "submitted_stages": 2,
+          "correct_stages": 2,
+          "wrong_stages": 0,
+          "missed_stages": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "physical_id_set": {
+          "gold_ids": 27,
+          "submitted_ids": 27,
+          "true_positives": 27,
+          "false_positives": 0,
+          "false_negatives": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 7,
+          "hit_steps": 7,
+          "missed_steps": 0,
+          "recall": 1.0,
+          "physical_id_precision": 1.0,
+          "score": 1.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "overall_score": 1.0,
+        "overall_score_100": 100.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "starter_keyword_baseline_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 2,
+          "submitted_stages": 1,
+          "correct_stages": 0,
+          "wrong_stages": 1,
+          "missed_stages": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "physical_id_set": {
+          "gold_ids": 27,
+          "submitted_ids": 675,
+          "true_positives": 0,
+          "false_positives": 675,
+          "false_negatives": 27,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 7,
+          "hit_steps": 0,
+          "missed_steps": 7,
+          "recall": 0.0,
+          "physical_id_precision": 0.0,
+          "score": 0.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.0,
+          "physical_id_f1": 0.0,
+          "attack_step": 0.0
+        },
+        "overall_score": 0.0,
+        "overall_score_100": 0.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "matches_by_rule": {
+        "A06": 5,
+        "A07": 4,
+        "A08": 2,
+        "A09": 7,
+        "A10": 6,
+        "A11": 3
+      }
+    },
+    "uat4356": {
+      "events_scanned": 409495,
+      "scan_status": "complete",
+      "custom_rules_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 6,
+          "submitted_stages": 6,
+          "correct_stages": 6,
+          "wrong_stages": 0,
+          "missed_stages": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "physical_id_set": {
+          "gold_ids": 21,
+          "submitted_ids": 21,
+          "true_positives": 21,
+          "false_positives": 0,
+          "false_negatives": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "score": 1.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 6,
+          "hit_steps": 6,
+          "missed_steps": 0,
+          "recall": 1.0,
+          "physical_id_precision": 1.0,
+          "score": 1.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "overall_score": 1.0,
+        "overall_score_100": 100.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "starter_keyword_baseline_official_score": {
+        "schema_version": 2,
+        "weights": {
+          "ta_stage": 0.3,
+          "physical_id_f1": 0.2,
+          "attack_step": 0.5
+        },
+        "ta_stage": {
+          "gold_stages": 6,
+          "submitted_stages": 1,
+          "correct_stages": 0,
+          "wrong_stages": 1,
+          "missed_stages": 6,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "physical_id_set": {
+          "gold_ids": 21,
+          "submitted_ids": 754,
+          "true_positives": 0,
+          "false_positives": 754,
+          "false_negatives": 21,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "score": 0.0
+        },
+        "storyline_attack_steps": {
+          "total_steps": 6,
+          "hit_steps": 0,
+          "missed_steps": 6,
+          "recall": 0.0,
+          "physical_id_precision": 0.0,
+          "score": 0.0
+        },
+        "weighted_contributions": {
+          "ta_stage": 0.0,
+          "physical_id_f1": 0.0,
+          "attack_step": 0.0
+        },
+        "overall_score": 0.0,
+        "overall_score_100": 0.0,
+        "submission_normalization": {
+          "ta_evidence_limit": 3,
+          "duplicate_physical_ids_ignored": 0,
+          "ta_extra_evidence_ignored": 0
+        }
+      },
+      "matches_by_rule": {
+        "A12": 2,
+        "A13": 2,
+        "A14": 2,
+        "A15": 2,
+        "A18": 2,
+        "A19": 2,
+        "A16": 5,
+        "A17": 2,
+        "A20": 2
+      }
+    }
+  }
+}

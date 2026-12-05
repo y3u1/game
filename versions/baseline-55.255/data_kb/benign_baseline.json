@@ -1,0 +1,37 @@
+{
+  "description": "Offline benign enterprise telemetry baseline patterns for false-positive risk flagging.",
+  "benign_parent_child_pairs": [
+    ["services.exe", "svchost.exe"],
+    ["wininit.exe", "services.exe"],
+    ["svchost.exe", "dllhost.exe"],
+    ["svchost.exe", "backgroundtaskhost.exe"],
+    ["svchost.exe", "searchindexer.exe"],
+    ["systemd", "systemd-journald"],
+    ["systemd", "cron"]
+  ],
+  "benign_command_regexes": [
+    "(?i)\\b(?:get-eventlog|get-process|get-service|get-winevent|get-hotfix|get-itemproperty)\\b",
+    "(?i)\\b(?:gpupdate|w32tm|apt-get\\s+update|yum\\s+check-update|systemctl\\s+status|df\\s+-h|uptime)\\b"
+  ],
+  "trusted_root_ca_prefixes": [
+    "cn=digicert",
+    "cn=microsoft rsa root",
+    "cn=gts root",
+    "cn=amazon root ca",
+    "cn=usertrust",
+    "cn=isrg root",
+    "cn=sectigo",
+    "cn=globalsign",
+    "cn=baltimore",
+    "cn=comodo"
+  ],
+  "benign_system_images": [
+    "c:\\windows\\system32\\svchost.exe",
+    "c:\\windows\\system32\\conhost.exe",
+    "c:\\windows\\system32\\backgroundtaskhost.exe",
+    "c:\\windows\\system32\\searchindexer.exe",
+    "c:\\windows\\system32\\wmiprvse.exe",
+    "/usr/sbin/cron",
+    "/usr/lib/systemd/systemd-journald"
+  ]
+}

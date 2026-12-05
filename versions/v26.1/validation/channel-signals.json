@@ -1,0 +1,104 @@
+[
+  {
+    "id": "e4955c30-07b1-5e52-8220-168a013417a3",
+    "title": "Defender threat detection",
+    "status": "test",
+    "level": "high",
+    "description": "Defender threat detection",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "defender"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE EventID IN (1116,1117)"
+    ]
+  },
+  {
+    "id": "372e9b78-8e3c-57be-90b4-8ecf050bac46",
+    "title": "System service installed from writable directory",
+    "status": "test",
+    "level": "high",
+    "description": "System service installed from writable directory",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "system"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE EventID=7045 AND (ImagePath LIKE '%\\Temp\\%' OR ImagePath LIKE '%\\Users\\Public\\%')"
+    ]
+  },
+  {
+    "id": "e17bc212-b6e0-5233-a648-0fa6ff87f5fd",
+    "title": "PowerShell in-memory assembly load",
+    "status": "test",
+    "level": "high",
+    "description": "PowerShell in-memory assembly load",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "powershell"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE EventID IN (4103,4104) AND ScriptBlockText LIKE '%FromBase64String%' AND ScriptBlockText LIKE '%Assembly%Load%'"
+    ]
+  },
+  {
+    "id": "8c7b0bd0-6be9-5dfb-9c3e-c2145e506930",
+    "title": "Task action in writable directory",
+    "status": "test",
+    "level": "high",
+    "description": "Task action in writable directory",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "taskscheduler"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE EventID=200 AND (ActionName LIKE '%\\Temp\\%' OR ActionName LIKE '%\\Users\\Public\\%')"
+    ]
+  },
+  {
+    "id": "c43df5be-e883-58b7-b796-98a40d024fd9",
+    "title": "WMI persistent event consumer binding",
+    "status": "test",
+    "level": "high",
+    "description": "WMI persistent event consumer binding",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "wmi"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE EventID=5861 AND Operation LIKE '%Consumer%'"
+    ]
+  },
+  {
+    "id": "9dcff0a7-63a1-5ee1-a92f-5205daf08f25",
+    "title": "Shadow copy removal command across Windows providers",
+    "status": "test",
+    "level": "high",
+    "description": "Shadow copy removal command across Windows providers",
+    "tags": [
+      "attack.defense-evasion"
+    ],
+    "logsource": {
+      "product": "windows",
+      "service": "other_win"
+    },
+    "rule": [
+      "SELECT * FROM logs WHERE CommandLine LIKE '%vssadmin%delete%shadows%'"
+    ]
+  }
+]

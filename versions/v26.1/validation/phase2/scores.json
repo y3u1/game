@@ -1,0 +1,2923 @@
+{
+  "standard": {
+    "muddywater": {
+      "selected": 9,
+      "ids": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-b6ea2db53d00584ffe5c3b95"
+        ],
+        "TA0004": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-b6ea2db53d00584ffe5c3b95"
+        ]
+      },
+      "indexed": 200391,
+      "normalized": 200391,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 53.418367346938766,
+      "fp": [],
+      "tp": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "steps": {
+        "S1": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-956aa297c35c3b696d97de04",
+          "pr-f390660a2c3581d4de55290b"
+        ],
+        "S2": [],
+        "S3": [
+          "pr-8b5803717b88b0f345fab87e",
+          "pr-b6ea2db53d00584ffe5c3b95",
+          "pr-f0081398af18713a48b3c6b7"
+        ],
+        "S4": [
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-2db982b30b9f463e64a6891e",
+          "pr-c565c6f3a12ef276ab6046c2"
+        ],
+        "S5": []
+      },
+      "gold": 40
+    },
+    "dragonfly": {
+      "selected": 48,
+      "ids": [
+        "pr-079254fe65963c324430ba20",
+        "pr-07e8e3639644e91940fff475",
+        "pr-1759329892df649fd15fdd59",
+        "pr-1fb7ba10b9461ac3911c7aca",
+        "pr-1fe63e31479b37f65c8163e3",
+        "pr-273842a3a74822da591ca4a9",
+        "pr-2a684016e251a6f17321cff6",
+        "pr-2c219bdc2826594071292368",
+        "pr-2f88e5dced31fbf92a16d77e",
+        "pr-339ea9035cd3ebafa13d6bd8",
+        "pr-3c0d5a9793d91add1d8290a1",
+        "pr-42e89386285c86906d65cbd1",
+        "pr-44c6d73c7b900774adcd8a23",
+        "pr-4a3a17a3eee71f66bd3fa3a4",
+        "pr-4e497e132905d416123b17bd",
+        "pr-57f4beee5314ef32056f6127",
+        "pr-5ae741716baa3d2d2aee67d9",
+        "pr-5df84c7ad734f3e4f8872954",
+        "pr-5ff7333861b076b522fdd27d",
+        "pr-609134112d4979d4840930a9",
+        "pr-67963203d039bda3ba459e1c",
+        "pr-690ffbfc3cce7d8b2e0edb4e",
+        "pr-6b254fb0f61b879783d58c91",
+        "pr-6df6de16c0ef04860ea467ca",
+        "pr-7393cf80d4e238aaf2389309",
+        "pr-7615e7a409c040d4eb5ad7ea",
+        "pr-7704d901c638cd7c9f3090be",
+        "pr-7a50c9eb1a7692eb36cf6510",
+        "pr-7ce961352f6c8ade494309df",
+        "pr-87bf05bc8716d06e3cbfa968",
+        "pr-9521eef48991c962fed544e1",
+        "pr-95d5c1dc6fb32ae3f155419e",
+        "pr-9818c7b962d44e40e5db1bb6",
+        "pr-98a8cbb6b8fd13b16007b8ee",
+        "pr-98de3650a412d80234bc2c36",
+        "pr-996f8c54901469fada7f5103",
+        "pr-9cf7edf44cfd3300e2e64907",
+        "pr-9f58865a47d415e48c2e27da",
+        "pr-b2981bab3beed386fb385fa7",
+        "pr-b79f6ff102d1047794bdcc17",
+        "pr-d4a338b86e06b2b8a3ea7855",
+        "pr-e05fee4079a6be957733cf25",
+        "pr-e8b4beda3bd62d4b75923e98",
+        "pr-e8e3fb2c2ed3cd89cd58167a",
+        "pr-ead1d377a1fbbd52f0538815",
+        "pr-ec6a66a99a3df36e8c7be38f",
+        "pr-eeccf77c1a44ed2f9a537598",
+        "pr-ff47527a7421e7242aadc80f"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-07e8e3639644e91940fff475",
+          "pr-1759329892df649fd15fdd59",
+          "pr-1fb7ba10b9461ac3911c7aca"
+        ],
+        "TA0003": [
+          "pr-07e8e3639644e91940fff475",
+          "pr-1759329892df649fd15fdd59",
+          "pr-1fb7ba10b9461ac3911c7aca"
+        ],
+        "TA0011": [
+          "pr-079254fe65963c324430ba20",
+          "pr-2c219bdc2826594071292368",
+          "pr-4a3a17a3eee71f66bd3fa3a4"
+        ]
+      },
+      "indexed": 109005,
+      "normalized": 109005,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 73.32231404958678,
+      "fp": [],
+      "tp": [
+        "pr-079254fe65963c324430ba20",
+        "pr-07e8e3639644e91940fff475",
+        "pr-1759329892df649fd15fdd59",
+        "pr-1fb7ba10b9461ac3911c7aca",
+        "pr-1fe63e31479b37f65c8163e3",
+        "pr-273842a3a74822da591ca4a9",
+        "pr-2a684016e251a6f17321cff6",
+        "pr-2c219bdc2826594071292368",
+        "pr-2f88e5dced31fbf92a16d77e",
+        "pr-339ea9035cd3ebafa13d6bd8",
+        "pr-3c0d5a9793d91add1d8290a1",
+        "pr-42e89386285c86906d65cbd1",
+        "pr-44c6d73c7b900774adcd8a23",
+        "pr-4a3a17a3eee71f66bd3fa3a4",
+        "pr-4e497e132905d416123b17bd",
+        "pr-57f4beee5314ef32056f6127",
+        "pr-5ae741716baa3d2d2aee67d9",
+        "pr-5df84c7ad734f3e4f8872954",
+        "pr-5ff7333861b076b522fdd27d",
+        "pr-609134112d4979d4840930a9",
+        "pr-67963203d039bda3ba459e1c",
+        "pr-690ffbfc3cce7d8b2e0edb4e",
+        "pr-6b254fb0f61b879783d58c91",
+        "pr-6df6de16c0ef04860ea467ca",
+        "pr-7393cf80d4e238aaf2389309",
+        "pr-7615e7a409c040d4eb5ad7ea",
+        "pr-7704d901c638cd7c9f3090be",
+        "pr-7a50c9eb1a7692eb36cf6510",
+        "pr-7ce961352f6c8ade494309df",
+        "pr-87bf05bc8716d06e3cbfa968",
+        "pr-9521eef48991c962fed544e1",
+        "pr-95d5c1dc6fb32ae3f155419e",
+        "pr-9818c7b962d44e40e5db1bb6",
+        "pr-98a8cbb6b8fd13b16007b8ee",
+        "pr-98de3650a412d80234bc2c36",
+        "pr-996f8c54901469fada7f5103",
+        "pr-9cf7edf44cfd3300e2e64907",
+        "pr-9f58865a47d415e48c2e27da",
+        "pr-b2981bab3beed386fb385fa7",
+        "pr-b79f6ff102d1047794bdcc17",
+        "pr-d4a338b86e06b2b8a3ea7855",
+        "pr-e05fee4079a6be957733cf25",
+        "pr-e8b4beda3bd62d4b75923e98",
+        "pr-e8e3fb2c2ed3cd89cd58167a",
+        "pr-ead1d377a1fbbd52f0538815",
+        "pr-ec6a66a99a3df36e8c7be38f",
+        "pr-eeccf77c1a44ed2f9a537598",
+        "pr-ff47527a7421e7242aadc80f"
+      ],
+      "steps": {
+        "S1": [],
+        "S2": [
+          "pr-1759329892df649fd15fdd59",
+          "pr-44c6d73c7b900774adcd8a23",
+          "pr-7a50c9eb1a7692eb36cf6510"
+        ],
+        "S3": [
+          "pr-2a684016e251a6f17321cff6",
+          "pr-5df84c7ad734f3e4f8872954",
+          "pr-9818c7b962d44e40e5db1bb6",
+          "pr-98a8cbb6b8fd13b16007b8ee"
+        ],
+        "S4": [
+          "pr-1fe63e31479b37f65c8163e3",
+          "pr-273842a3a74822da591ca4a9",
+          "pr-2c219bdc2826594071292368",
+          "pr-2f88e5dced31fbf92a16d77e",
+          "pr-4a3a17a3eee71f66bd3fa3a4",
+          "pr-4e497e132905d416123b17bd",
+          "pr-57f4beee5314ef32056f6127",
+          "pr-5ff7333861b076b522fdd27d",
+          "pr-609134112d4979d4840930a9",
+          "pr-67963203d039bda3ba459e1c",
+          "pr-690ffbfc3cce7d8b2e0edb4e",
+          "pr-6b254fb0f61b879783d58c91",
+          "pr-6df6de16c0ef04860ea467ca",
+          "pr-7393cf80d4e238aaf2389309",
+          "pr-7704d901c638cd7c9f3090be",
+          "pr-7ce961352f6c8ade494309df",
+          "pr-87bf05bc8716d06e3cbfa968",
+          "pr-9521eef48991c962fed544e1",
+          "pr-95d5c1dc6fb32ae3f155419e",
+          "pr-98de3650a412d80234bc2c36",
+          "pr-9cf7edf44cfd3300e2e64907",
+          "pr-9f58865a47d415e48c2e27da",
+          "pr-b2981bab3beed386fb385fa7",
+          "pr-b79f6ff102d1047794bdcc17",
+          "pr-d4a338b86e06b2b8a3ea7855",
+          "pr-e05fee4079a6be957733cf25",
+          "pr-e8b4beda3bd62d4b75923e98",
+          "pr-e8e3fb2c2ed3cd89cd58167a",
+          "pr-ead1d377a1fbbd52f0538815",
+          "pr-ec6a66a99a3df36e8c7be38f",
+          "pr-eeccf77c1a44ed2f9a537598",
+          "pr-ff47527a7421e7242aadc80f"
+        ],
+        "S5": [
+          "pr-1fb7ba10b9461ac3911c7aca",
+          "pr-3c0d5a9793d91add1d8290a1",
+          "pr-5ae741716baa3d2d2aee67d9",
+          "pr-7615e7a409c040d4eb5ad7ea"
+        ],
+        "S6": [
+          "pr-079254fe65963c324430ba20",
+          "pr-07e8e3639644e91940fff475",
+          "pr-339ea9035cd3ebafa13d6bd8",
+          "pr-42e89386285c86906d65cbd1",
+          "pr-996f8c54901469fada7f5103"
+        ]
+      },
+      "gold": 73
+    },
+    "uat4356": {
+      "selected": 21,
+      "ids": [
+        "pr-05ea4a1d678bbf04a1859710",
+        "pr-065f99860ddce6dd1f6d8292",
+        "pr-0e7029760e94b929aa59d94c",
+        "pr-192233771f557f3c54775f96",
+        "pr-1fc2079515a4f5fbb619cc3c",
+        "pr-31be895d2c08deda1d0b7848",
+        "pr-3479390c868c7fec6fabd636",
+        "pr-422ba0611d212ae399cd954a",
+        "pr-51abd41065f1b0d58dcef500",
+        "pr-59e51d9a34ebd94e52a896af",
+        "pr-5ae2a2ae48b2586832fdaf9a",
+        "pr-6c125de39880ad5d4d0c18c9",
+        "pr-78dfc63763374d9541895e36",
+        "pr-7bbbf12116b825e05d9498bb",
+        "pr-857dda4ddcd4ab062472db78",
+        "pr-8fce34daeb2605e50461e893",
+        "pr-b05a974d249bfd90cc5b0bbf",
+        "pr-e3a2b95267da2d91c58f8dbf",
+        "pr-e473aea2b0ac8718e85e95bd",
+        "pr-e8ec5c7924bb59ed99fe25fc",
+        "pr-fc3e5cc13b7db0f8b6f18010"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-6c125de39880ad5d4d0c18c9",
+          "pr-51abd41065f1b0d58dcef500",
+          "pr-e473aea2b0ac8718e85e95bd"
+        ],
+        "TA0003": [
+          "pr-857dda4ddcd4ab062472db78",
+          "pr-1fc2079515a4f5fbb619cc3c"
+        ],
+        "TA0005": [
+          "pr-8fce34daeb2605e50461e893",
+          "pr-0e7029760e94b929aa59d94c"
+        ],
+        "TA0006": [
+          "pr-857dda4ddcd4ab062472db78",
+          "pr-1fc2079515a4f5fbb619cc3c"
+        ],
+        "TA0011": [
+          "pr-e8ec5c7924bb59ed99fe25fc",
+          "pr-422ba0611d212ae399cd954a",
+          "pr-5ae2a2ae48b2586832fdaf9a"
+        ],
+        "TA0112": [
+          "pr-b05a974d249bfd90cc5b0bbf",
+          "pr-3479390c868c7fec6fabd636",
+          "pr-857dda4ddcd4ab062472db78"
+        ]
+      },
+      "indexed": 409495,
+      "normalized": 409495,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 100.0,
+      "fp": [],
+      "tp": [
+        "pr-05ea4a1d678bbf04a1859710",
+        "pr-065f99860ddce6dd1f6d8292",
+        "pr-0e7029760e94b929aa59d94c",
+        "pr-192233771f557f3c54775f96",
+        "pr-1fc2079515a4f5fbb619cc3c",
+        "pr-31be895d2c08deda1d0b7848",
+        "pr-3479390c868c7fec6fabd636",
+        "pr-422ba0611d212ae399cd954a",
+        "pr-51abd41065f1b0d58dcef500",
+        "pr-59e51d9a34ebd94e52a896af",
+        "pr-5ae2a2ae48b2586832fdaf9a",
+        "pr-6c125de39880ad5d4d0c18c9",
+        "pr-78dfc63763374d9541895e36",
+        "pr-7bbbf12116b825e05d9498bb",
+        "pr-857dda4ddcd4ab062472db78",
+        "pr-8fce34daeb2605e50461e893",
+        "pr-b05a974d249bfd90cc5b0bbf",
+        "pr-e3a2b95267da2d91c58f8dbf",
+        "pr-e473aea2b0ac8718e85e95bd",
+        "pr-e8ec5c7924bb59ed99fe25fc",
+        "pr-fc3e5cc13b7db0f8b6f18010"
+      ],
+      "steps": {
+        "S1": [
+          "pr-31be895d2c08deda1d0b7848",
+          "pr-7bbbf12116b825e05d9498bb",
+          "pr-e473aea2b0ac8718e85e95bd"
+        ],
+        "S2": [
+          "pr-065f99860ddce6dd1f6d8292",
+          "pr-51abd41065f1b0d58dcef500",
+          "pr-6c125de39880ad5d4d0c18c9",
+          "pr-78dfc63763374d9541895e36",
+          "pr-e3a2b95267da2d91c58f8dbf",
+          "pr-fc3e5cc13b7db0f8b6f18010"
+        ],
+        "S3": [
+          "pr-3479390c868c7fec6fabd636",
+          "pr-b05a974d249bfd90cc5b0bbf"
+        ],
+        "S4": [
+          "pr-1fc2079515a4f5fbb619cc3c",
+          "pr-857dda4ddcd4ab062472db78"
+        ],
+        "S5": [
+          "pr-05ea4a1d678bbf04a1859710",
+          "pr-192233771f557f3c54775f96",
+          "pr-422ba0611d212ae399cd954a",
+          "pr-59e51d9a34ebd94e52a896af",
+          "pr-5ae2a2ae48b2586832fdaf9a",
+          "pr-e8ec5c7924bb59ed99fe25fc"
+        ],
+        "S6": [
+          "pr-0e7029760e94b929aa59d94c",
+          "pr-8fce34daeb2605e50461e893"
+        ]
+      },
+      "gold": 21
+    },
+    "apt29-adfs": {
+      "selected": 27,
+      "ids": [
+        "pr-0ee3f06cd143f406b20e1876",
+        "pr-1240ae44f8ffb486627d0d9a",
+        "pr-14a12cc88198c73ba108e401",
+        "pr-15b6c027c38d515d6b97aaec",
+        "pr-171de066264f681e4f8cf52e",
+        "pr-17e9a03b8e2075af766813a3",
+        "pr-1877e2ff4f3d57440f5e5eef",
+        "pr-2014d9107fc80aea1ee35dff",
+        "pr-22fc473dabce943bd79200e5",
+        "pr-384980398c2724d153808b82",
+        "pr-3bcac1e470a4cca6fdc56b5e",
+        "pr-3bde4e4ad212f265d35f6431",
+        "pr-3c18d2f664e5f8028d7d299b",
+        "pr-4b5bb4e3018c144f64a4a79f",
+        "pr-5ae89ad98c4b611fb2fbc648",
+        "pr-61a3b0ff76c099d7dae92c4c",
+        "pr-66264e0de16b1ee7cfab8901",
+        "pr-6823f38d8d7d4a748937065e",
+        "pr-8c4b78659acc69dbc0bb6f15",
+        "pr-90410465afd03b938ddbd59a",
+        "pr-990ab7fd3e2fd9d89d628b69",
+        "pr-a167cd42603530b986e8d570",
+        "pr-a97ded07bc75afa2b147f71f",
+        "pr-aca496618a43649c0e5f87a7",
+        "pr-e1d1b5f8f30576c16c4271f5",
+        "pr-ee864056e8333ea4dcf30f7b",
+        "pr-eefb6090997bde699d11effa"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-171de066264f681e4f8cf52e",
+          "pr-990ab7fd3e2fd9d89d628b69",
+          "pr-1877e2ff4f3d57440f5e5eef"
+        ],
+        "TA0005": [
+          "pr-171de066264f681e4f8cf52e",
+          "pr-990ab7fd3e2fd9d89d628b69",
+          "pr-1877e2ff4f3d57440f5e5eef"
+        ]
+      },
+      "indexed": 312299,
+      "normalized": 312299,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 100.0,
+      "fp": [],
+      "tp": [
+        "pr-0ee3f06cd143f406b20e1876",
+        "pr-1240ae44f8ffb486627d0d9a",
+        "pr-14a12cc88198c73ba108e401",
+        "pr-15b6c027c38d515d6b97aaec",
+        "pr-171de066264f681e4f8cf52e",
+        "pr-17e9a03b8e2075af766813a3",
+        "pr-1877e2ff4f3d57440f5e5eef",
+        "pr-2014d9107fc80aea1ee35dff",
+        "pr-22fc473dabce943bd79200e5",
+        "pr-384980398c2724d153808b82",
+        "pr-3bcac1e470a4cca6fdc56b5e",
+        "pr-3bde4e4ad212f265d35f6431",
+        "pr-3c18d2f664e5f8028d7d299b",
+        "pr-4b5bb4e3018c144f64a4a79f",
+        "pr-5ae89ad98c4b611fb2fbc648",
+        "pr-61a3b0ff76c099d7dae92c4c",
+        "pr-66264e0de16b1ee7cfab8901",
+        "pr-6823f38d8d7d4a748937065e",
+        "pr-8c4b78659acc69dbc0bb6f15",
+        "pr-90410465afd03b938ddbd59a",
+        "pr-990ab7fd3e2fd9d89d628b69",
+        "pr-a167cd42603530b986e8d570",
+        "pr-a97ded07bc75afa2b147f71f",
+        "pr-aca496618a43649c0e5f87a7",
+        "pr-e1d1b5f8f30576c16c4271f5",
+        "pr-ee864056e8333ea4dcf30f7b",
+        "pr-eefb6090997bde699d11effa"
+      ],
+      "steps": {
+        "S1": [
+          "pr-171de066264f681e4f8cf52e",
+          "pr-17e9a03b8e2075af766813a3",
+          "pr-1877e2ff4f3d57440f5e5eef",
+          "pr-61a3b0ff76c099d7dae92c4c",
+          "pr-990ab7fd3e2fd9d89d628b69",
+          "pr-a167cd42603530b986e8d570",
+          "pr-aca496618a43649c0e5f87a7",
+          "pr-eefb6090997bde699d11effa"
+        ],
+        "S2": [
+          "pr-14a12cc88198c73ba108e401",
+          "pr-15b6c027c38d515d6b97aaec",
+          "pr-384980398c2724d153808b82",
+          "pr-3bde4e4ad212f265d35f6431",
+          "pr-5ae89ad98c4b611fb2fbc648",
+          "pr-a97ded07bc75afa2b147f71f",
+          "pr-ee864056e8333ea4dcf30f7b"
+        ],
+        "S3": [
+          "pr-1240ae44f8ffb486627d0d9a",
+          "pr-2014d9107fc80aea1ee35dff",
+          "pr-4b5bb4e3018c144f64a4a79f",
+          "pr-6823f38d8d7d4a748937065e"
+        ],
+        "S4": [
+          "pr-3c18d2f664e5f8028d7d299b",
+          "pr-8c4b78659acc69dbc0bb6f15"
+        ],
+        "S5": [
+          "pr-0ee3f06cd143f406b20e1876",
+          "pr-e1d1b5f8f30576c16c4271f5"
+        ],
+        "S6": [
+          "pr-22fc473dabce943bd79200e5"
+        ],
+        "S7": [
+          "pr-3bcac1e470a4cca6fdc56b5e",
+          "pr-66264e0de16b1ee7cfab8901",
+          "pr-90410465afd03b938ddbd59a"
+        ]
+      },
+      "gold": 27
+    },
+    "2024-05-30-apt28": {
+      "selected": 27,
+      "ids": [
+        "pr-0749fc1f8ee347ec0dee4a85",
+        "pr-1f90c2db675ca28eb5a886c9",
+        "pr-2188e7b60f904d8e252a5de9",
+        "pr-232f5e35b56fd22f2f54133b",
+        "pr-2474d4e6fd93de7a94fb69cf",
+        "pr-3a91dbc6b1941984f050705e",
+        "pr-4146178b9ea6e8817d1690c6",
+        "pr-4352617863dffb17b237bfc0",
+        "pr-4b045fed0aa7a8aea22ea278",
+        "pr-4f4006dec784e1cda02e1139",
+        "pr-6e26cfc8c46fa54e9c68c161",
+        "pr-6e45e928809f6fd0dd522d6d",
+        "pr-833e49fb5bc52e5848e35b59",
+        "pr-887b3adbb4d5d582c4951029",
+        "pr-9e01f18d85ec88b6845edd30",
+        "pr-9eaf271f3f4cea30ebd6a53e",
+        "pr-a622e573f915e88c95de3b0f",
+        "pr-b739caced7edcbf0ee74f197",
+        "pr-c37b683bbd70532c43b8f3ca",
+        "pr-c4b9ed62e4545ba116a981b4",
+        "pr-c99c645d79225223f945e2bf",
+        "pr-d3e11c9316477d3db422f28a",
+        "pr-d71fbfb819f47dded16cfe6b",
+        "pr-e13d755ee9144a4e6acfc511",
+        "pr-e1d29ca05f03085a67716269",
+        "pr-ee42f4eecc006a5e6bf1544b",
+        "pr-f223e0a28c5a7d4bc8cb1245"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-4f4006dec784e1cda02e1139",
+          "pr-ee42f4eecc006a5e6bf1544b",
+          "pr-4b045fed0aa7a8aea22ea278"
+        ],
+        "TA0005": [
+          "pr-833e49fb5bc52e5848e35b59",
+          "pr-2188e7b60f904d8e252a5de9"
+        ]
+      },
+      "indexed": 209109,
+      "normalized": 209109,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 100.0,
+      "fp": [],
+      "tp": [
+        "pr-0749fc1f8ee347ec0dee4a85",
+        "pr-1f90c2db675ca28eb5a886c9",
+        "pr-2188e7b60f904d8e252a5de9",
+        "pr-232f5e35b56fd22f2f54133b",
+        "pr-2474d4e6fd93de7a94fb69cf",
+        "pr-3a91dbc6b1941984f050705e",
+        "pr-4146178b9ea6e8817d1690c6",
+        "pr-4352617863dffb17b237bfc0",
+        "pr-4b045fed0aa7a8aea22ea278",
+        "pr-4f4006dec784e1cda02e1139",
+        "pr-6e26cfc8c46fa54e9c68c161",
+        "pr-6e45e928809f6fd0dd522d6d",
+        "pr-833e49fb5bc52e5848e35b59",
+        "pr-887b3adbb4d5d582c4951029",
+        "pr-9e01f18d85ec88b6845edd30",
+        "pr-9eaf271f3f4cea30ebd6a53e",
+        "pr-a622e573f915e88c95de3b0f",
+        "pr-b739caced7edcbf0ee74f197",
+        "pr-c37b683bbd70532c43b8f3ca",
+        "pr-c4b9ed62e4545ba116a981b4",
+        "pr-c99c645d79225223f945e2bf",
+        "pr-d3e11c9316477d3db422f28a",
+        "pr-d71fbfb819f47dded16cfe6b",
+        "pr-e13d755ee9144a4e6acfc511",
+        "pr-e1d29ca05f03085a67716269",
+        "pr-ee42f4eecc006a5e6bf1544b",
+        "pr-f223e0a28c5a7d4bc8cb1245"
+      ],
+      "steps": {
+        "S1": [
+          "pr-1f90c2db675ca28eb5a886c9",
+          "pr-f223e0a28c5a7d4bc8cb1245"
+        ],
+        "S2": [
+          "pr-4f4006dec784e1cda02e1139",
+          "pr-9e01f18d85ec88b6845edd30",
+          "pr-a622e573f915e88c95de3b0f",
+          "pr-c37b683bbd70532c43b8f3ca"
+        ],
+        "S3": [
+          "pr-2188e7b60f904d8e252a5de9",
+          "pr-833e49fb5bc52e5848e35b59"
+        ],
+        "S4": [
+          "pr-b739caced7edcbf0ee74f197",
+          "pr-d3e11c9316477d3db422f28a",
+          "pr-ee42f4eecc006a5e6bf1544b"
+        ],
+        "S5": [
+          "pr-3a91dbc6b1941984f050705e",
+          "pr-887b3adbb4d5d582c4951029"
+        ],
+        "S6": [
+          "pr-0749fc1f8ee347ec0dee4a85",
+          "pr-c4b9ed62e4545ba116a981b4"
+        ],
+        "S7": [
+          "pr-4146178b9ea6e8817d1690c6",
+          "pr-4b045fed0aa7a8aea22ea278",
+          "pr-6e26cfc8c46fa54e9c68c161"
+        ],
+        "S8": [
+          "pr-4352617863dffb17b237bfc0",
+          "pr-6e45e928809f6fd0dd522d6d",
+          "pr-e1d29ca05f03085a67716269"
+        ],
+        "S9": [
+          "pr-2474d4e6fd93de7a94fb69cf",
+          "pr-9eaf271f3f4cea30ebd6a53e",
+          "pr-c99c645d79225223f945e2bf"
+        ],
+        "S10": [
+          "pr-232f5e35b56fd22f2f54133b",
+          "pr-d71fbfb819f47dded16cfe6b",
+          "pr-e13d755ee9144a4e6acfc511"
+        ]
+      },
+      "gold": 27
+    },
+    "LSASS_campaign_01": {
+      "selected": 17,
+      "ids": [
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1830",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1923",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1983",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2037",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2065",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2067",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26562",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26599",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#28373",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#29093",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#30903",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50142",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50143",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50145"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668"
+        ],
+        "TA0003": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50145",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2037"
+        ],
+        "TA0004": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668"
+        ],
+        "TA0005": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50142",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50143",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26562"
+        ],
+        "TA0006": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#30903"
+        ]
+      },
+      "indexed": 53959,
+      "normalized": 53959,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_02": {
+      "selected": 8,
+      "ids": [
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#1081",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#1087",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23272",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23337",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23341",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23375",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23380",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#38917"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#38917"
+        ],
+        "TA0006": [
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23272",
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23341",
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23337"
+        ]
+      },
+      "indexed": 42760,
+      "normalized": 42760,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_03": {
+      "selected": 26,
+      "ids": [
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1014",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1089",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1098",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#15862",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#15893",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#17718",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22051",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38349",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38350",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38351",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38353",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38367",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38369",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38371",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38373",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38375",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38377",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38380",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38847",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38854",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38861",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38868",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38875",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38882",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38890"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38367",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38369",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38371"
+        ],
+        "TA0003": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38353",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1014"
+        ],
+        "TA0004": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22051"
+        ],
+        "TA0005": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38349",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38350",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38351"
+        ],
+        "TA0006": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#17718"
+        ]
+      },
+      "indexed": 42259,
+      "normalized": 42259,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_04": {
+      "selected": 32,
+      "ids": [
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1406",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1420",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1429",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1753",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#19172",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28412",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28611",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#29069",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#32674",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36785",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36786",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36787",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36788",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36826",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36828",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36830",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36832",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36834",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36836",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36839",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36844",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37314",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37322",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37330",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37338",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37346",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37354",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37362",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37367",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37370",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#661",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#7897"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36826",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36828",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36830"
+        ],
+        "TA0004": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28412",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28611",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#29069"
+        ],
+        "TA0005": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36785",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36786",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36787"
+        ],
+        "TA0006": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#19172"
+        ]
+      },
+      "indexed": 40835,
+      "normalized": 40835,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_05": {
+      "selected": 2,
+      "ids": [
+        "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#48339",
+        "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#59567"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#59567"
+        ],
+        "TA0006": [
+          "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#48339"
+        ]
+      },
+      "indexed": 63533,
+      "normalized": 63533,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_06": {
+      "selected": 3,
+      "ids": [
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#33808",
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#34151",
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#57943"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#57943"
+        ],
+        "TA0006": [
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#33808",
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#34151"
+        ]
+      },
+      "indexed": 61250,
+      "normalized": 61250,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_07": {
+      "selected": 3,
+      "ids": [
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656",
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#57545"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656"
+        ],
+        "TA0004": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656"
+        ],
+        "TA0005": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#57545"
+        ]
+      },
+      "indexed": 59876,
+      "normalized": 59876,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-01": {
+      "selected": 1,
+      "ids": [
+        "ev-7645e96c6d778f96-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-7645e96c6d778f96-1"
+        ]
+      },
+      "indexed": 13,
+      "normalized": 13,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-02": {
+      "selected": 1,
+      "ids": [
+        "ev-8aacbc5a4c249092-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-8aacbc5a4c249092-1"
+        ]
+      },
+      "indexed": 19,
+      "normalized": 19,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-03": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 2216,
+      "normalized": 2216,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-04": {
+      "selected": 17,
+      "ids": [
+        "ev-e1bb83d4583aaee2-112",
+        "ev-e1bb83d4583aaee2-116",
+        "ev-e1bb83d4583aaee2-12808",
+        "ev-e1bb83d4583aaee2-12809",
+        "ev-e1bb83d4583aaee2-12811",
+        "ev-e1bb83d4583aaee2-12814",
+        "ev-e1bb83d4583aaee2-12815",
+        "ev-e1bb83d4583aaee2-12817",
+        "ev-e1bb83d4583aaee2-12821",
+        "ev-e1bb83d4583aaee2-12822",
+        "ev-e1bb83d4583aaee2-12824",
+        "ev-e1bb83d4583aaee2-12853",
+        "ev-e1bb83d4583aaee2-12854",
+        "ev-e1bb83d4583aaee2-12856",
+        "ev-e1bb83d4583aaee2-6797",
+        "ev-e1bb83d4583aaee2-6798",
+        "ev-e1bb83d4583aaee2-6800"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-e1bb83d4583aaee2-6797",
+          "ev-e1bb83d4583aaee2-6798",
+          "ev-e1bb83d4583aaee2-6800"
+        ],
+        "TA0003": [
+          "ev-e1bb83d4583aaee2-112",
+          "ev-e1bb83d4583aaee2-116"
+        ],
+        "TA0004": [
+          "ev-e1bb83d4583aaee2-116",
+          "ev-e1bb83d4583aaee2-112"
+        ]
+      },
+      "indexed": 13223,
+      "normalized": 13223,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-05": {
+      "selected": 8,
+      "ids": [
+        "ev-cac38c40a0420f2d-6252",
+        "ev-cac38c40a0420f2d-6287",
+        "ev-cac38c40a0420f2d-8159",
+        "ev-cac38c40a0420f2d-8161",
+        "ev-cac38c40a0420f2d-8164",
+        "ev-cac38c40a0420f2d-8174",
+        "ev-cac38c40a0420f2d-8179",
+        "ev-cac38c40a0420f2d-8183"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-cac38c40a0420f2d-6252",
+          "ev-cac38c40a0420f2d-6287",
+          "ev-cac38c40a0420f2d-8159"
+        ]
+      },
+      "indexed": 8414,
+      "normalized": 8414,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-06": {
+      "selected": 1,
+      "ids": [
+        "ev-0c3547836951912d-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-0c3547836951912d-1"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-07": {
+      "selected": 2,
+      "ids": [
+        "ev-a6f285b356850395-1",
+        "ev-a6f285b356850395-6"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-a6f285b356850395-6"
+        ],
+        "TA0005": [
+          "ev-a6f285b356850395-1"
+        ]
+      },
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-08": {
+      "selected": 4,
+      "ids": [
+        "ev-84a086d6d4afc2a0-1",
+        "ev-84a086d6d4afc2a0-3",
+        "ev-84a086d6d4afc2a0-4",
+        "ev-84a086d6d4afc2a0-6"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-84a086d6d4afc2a0-3",
+          "ev-84a086d6d4afc2a0-4",
+          "ev-84a086d6d4afc2a0-6"
+        ],
+        "TA0005": [
+          "ev-84a086d6d4afc2a0-1"
+        ]
+      },
+      "indexed": 8,
+      "normalized": 8,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-09": {
+      "selected": 3,
+      "ids": [
+        "ev-971915aa6e7a508c-1",
+        "ev-971915aa6e7a508c-2",
+        "ev-971915aa6e7a508c-4"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-971915aa6e7a508c-2",
+          "ev-971915aa6e7a508c-4"
+        ],
+        "TA0005": [
+          "ev-971915aa6e7a508c-1"
+        ]
+      },
+      "indexed": 5,
+      "normalized": 5,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-10": {
+      "selected": 1,
+      "ids": [
+        "ev-d6d86aac6f5ce402-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-d6d86aac6f5ce402-1"
+        ]
+      },
+      "indexed": 5,
+      "normalized": 5,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-11": {
+      "selected": 1,
+      "ids": [
+        "ev-ee2278c513a42eb5-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-ee2278c513a42eb5-1"
+        ]
+      },
+      "indexed": 13,
+      "normalized": 13,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-12": {
+      "selected": 1,
+      "ids": [
+        "ev-54cd56eb11a00bba-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-54cd56eb11a00bba-1"
+        ]
+      },
+      "indexed": 6,
+      "normalized": 6,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-13": {
+      "selected": 2,
+      "ids": [
+        "ev-6f9fe51d0a5dec63-2",
+        "ev-6f9fe51d0a5dec63-4"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-6f9fe51d0a5dec63-2",
+          "ev-6f9fe51d0a5dec63-4"
+        ],
+        "TA0004": [
+          "ev-6f9fe51d0a5dec63-4",
+          "ev-6f9fe51d0a5dec63-2"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-14": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 66,
+      "normalized": 66,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-15": {
+      "selected": 5,
+      "ids": [
+        "ev-2fa243e52ab2bba2-229",
+        "ev-2fa243e52ab2bba2-25",
+        "ev-2fa243e52ab2bba2-68",
+        "ev-2fa243e52ab2bba2-81",
+        "ev-2fa243e52ab2bba2-91"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-2fa243e52ab2bba2-25",
+          "ev-2fa243e52ab2bba2-68",
+          "ev-2fa243e52ab2bba2-81"
+        ]
+      },
+      "indexed": 302,
+      "normalized": 302,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-16": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-17": {
+      "selected": 1,
+      "ids": [
+        "ev-b9d805537ca768fc-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-b9d805537ca768fc-1"
+        ]
+      },
+      "indexed": 27,
+      "normalized": 27,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-18": {
+      "selected": 1,
+      "ids": [
+        "ev-d22f54beca194d8b-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-d22f54beca194d8b-1"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-19": {
+      "selected": 1,
+      "ids": [
+        "ev-2207cef54b911475-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-2207cef54b911475-1"
+        ]
+      },
+      "indexed": 24,
+      "normalized": 24,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-20": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 3561,
+      "normalized": 3561,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-ce94f2bd83c0": {
+      "selected": 3,
+      "ids": [
+        "ev-ce94f2bd83c0adf2-14",
+        "ev-ce94f2bd83c0adf2-19",
+        "ev-ce94f2bd83c0adf2-7"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-ce94f2bd83c0adf2-19"
+        ],
+        "TA0005": [
+          "ev-ce94f2bd83c0adf2-7",
+          "ev-ce94f2bd83c0adf2-14"
+        ]
+      },
+      "indexed": 23,
+      "normalized": 23,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-4ee3de8ac48d": {
+      "selected": 1,
+      "ids": [
+        "ev-4ee3de8ac48d973a-1"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-4ee3de8ac48d973a-1"
+        ],
+        "TA0004": [
+          "ev-4ee3de8ac48d973a-1"
+        ]
+      },
+      "indexed": 50,
+      "normalized": 50,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-dd771b5c6f30": {
+      "selected": 1,
+      "ids": [
+        "ev-dd771b5c6f30a258-4"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-dd771b5c6f30a258-4"
+        ],
+        "TA0004": [
+          "ev-dd771b5c6f30a258-4"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-7a58c4055659": {
+      "selected": 1,
+      "ids": [
+        "ev-7a58c4055659045d-2"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-7a58c4055659045d-2"
+        ]
+      },
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-ead8a4c6c822": {
+      "selected": 3,
+      "ids": [
+        "ev-ead8a4c6c822da22-10",
+        "ev-ead8a4c6c822da22-11",
+        "ev-ead8a4c6c822da22-8"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-ead8a4c6c822da22-8",
+          "ev-ead8a4c6c822da22-10",
+          "ev-ead8a4c6c822da22-11"
+        ]
+      },
+      "indexed": 18,
+      "normalized": 18,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-9c1371a0632d": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 122,
+      "normalized": 122,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-6903dff9f218": {
+      "selected": 23,
+      "ids": [
+        "ev-6903dff9f218fa02-146",
+        "ev-6903dff9f218fa02-147",
+        "ev-6903dff9f218fa02-148",
+        "ev-6903dff9f218fa02-149",
+        "ev-6903dff9f218fa02-150",
+        "ev-6903dff9f218fa02-151",
+        "ev-6903dff9f218fa02-546",
+        "ev-6903dff9f218fa02-547",
+        "ev-6903dff9f218fa02-548",
+        "ev-6903dff9f218fa02-549",
+        "ev-6903dff9f218fa02-550",
+        "ev-6903dff9f218fa02-551",
+        "ev-6903dff9f218fa02-553",
+        "ev-6903dff9f218fa02-555",
+        "ev-6903dff9f218fa02-560",
+        "ev-6903dff9f218fa02-562",
+        "ev-6903dff9f218fa02-563",
+        "ev-6903dff9f218fa02-67",
+        "ev-6903dff9f218fa02-68",
+        "ev-6903dff9f218fa02-70",
+        "ev-6903dff9f218fa02-71",
+        "ev-6903dff9f218fa02-78",
+        "ev-6903dff9f218fa02-79"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-6903dff9f218fa02-67",
+          "ev-6903dff9f218fa02-68",
+          "ev-6903dff9f218fa02-70"
+        ],
+        "TA0006": [
+          "ev-6903dff9f218fa02-553",
+          "ev-6903dff9f218fa02-146",
+          "ev-6903dff9f218fa02-147"
+        ],
+        "TA0040": [
+          "ev-6903dff9f218fa02-67",
+          "ev-6903dff9f218fa02-68",
+          "ev-6903dff9f218fa02-70"
+        ]
+      },
+      "indexed": 565,
+      "normalized": 565,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-d7bebbe4a9bd": {
+      "selected": 11,
+      "ids": [
+        "ev-d7bebbe4a9bd6fdc-1",
+        "ev-d7bebbe4a9bd6fdc-10",
+        "ev-d7bebbe4a9bd6fdc-11",
+        "ev-d7bebbe4a9bd6fdc-2",
+        "ev-d7bebbe4a9bd6fdc-3",
+        "ev-d7bebbe4a9bd6fdc-4",
+        "ev-d7bebbe4a9bd6fdc-5",
+        "ev-d7bebbe4a9bd6fdc-6",
+        "ev-d7bebbe4a9bd6fdc-7",
+        "ev-d7bebbe4a9bd6fdc-8",
+        "ev-d7bebbe4a9bd6fdc-9"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-d7bebbe4a9bd6fdc-1",
+          "ev-d7bebbe4a9bd6fdc-2",
+          "ev-d7bebbe4a9bd6fdc-3"
+        ]
+      },
+      "indexed": 11,
+      "normalized": 11,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-1de377518014": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    }
+  },
+  "zero_a": {
+    "muddywater": {
+      "selected": 9,
+      "ids": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-b6ea2db53d00584ffe5c3b95"
+        ],
+        "TA0004": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-b6ea2db53d00584ffe5c3b95"
+        ]
+      },
+      "indexed": 200391,
+      "normalized": 200391,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 53.418367346938766,
+      "fp": [],
+      "tp": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "steps": {
+        "S1": [
+          "pr-03a2da156609a5420ef54139",
+          "pr-956aa297c35c3b696d97de04",
+          "pr-f390660a2c3581d4de55290b"
+        ],
+        "S2": [],
+        "S3": [
+          "pr-8b5803717b88b0f345fab87e",
+          "pr-b6ea2db53d00584ffe5c3b95",
+          "pr-f0081398af18713a48b3c6b7"
+        ],
+        "S4": [
+          "pr-0ee43898cb885fd7b0d14822",
+          "pr-2db982b30b9f463e64a6891e",
+          "pr-c565c6f3a12ef276ab6046c2"
+        ],
+        "S5": []
+      },
+      "gold": 40
+    },
+    "dragonfly": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 109005,
+      "normalized": 109005,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 0.0,
+      "fp": [],
+      "tp": [],
+      "steps": {
+        "S1": [],
+        "S2": [],
+        "S3": [],
+        "S4": [],
+        "S5": [],
+        "S6": []
+      },
+      "gold": 73
+    },
+    "uat4356": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 409495,
+      "normalized": 409495,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 0.0,
+      "fp": [],
+      "tp": [],
+      "steps": {
+        "S1": [],
+        "S2": [],
+        "S3": [],
+        "S4": [],
+        "S5": [],
+        "S6": []
+      },
+      "gold": 21
+    },
+    "apt29-adfs": {
+      "selected": 6,
+      "ids": [
+        "pr-14a12cc88198c73ba108e401",
+        "pr-15b6c027c38d515d6b97aaec",
+        "pr-171de066264f681e4f8cf52e",
+        "pr-1877e2ff4f3d57440f5e5eef",
+        "pr-384980398c2724d153808b82",
+        "pr-990ab7fd3e2fd9d89d628b69"
+      ],
+      "ta": {
+        "TA0002": [
+          "pr-14a12cc88198c73ba108e401",
+          "pr-15b6c027c38d515d6b97aaec",
+          "pr-171de066264f681e4f8cf52e"
+        ],
+        "TA0004": [
+          "pr-14a12cc88198c73ba108e401",
+          "pr-15b6c027c38d515d6b97aaec",
+          "pr-171de066264f681e4f8cf52e"
+        ]
+      },
+      "indexed": 312299,
+      "normalized": 312299,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 44.494949494949495,
+      "fp": [],
+      "tp": [
+        "pr-14a12cc88198c73ba108e401",
+        "pr-15b6c027c38d515d6b97aaec",
+        "pr-171de066264f681e4f8cf52e",
+        "pr-1877e2ff4f3d57440f5e5eef",
+        "pr-384980398c2724d153808b82",
+        "pr-990ab7fd3e2fd9d89d628b69"
+      ],
+      "steps": {
+        "S1": [
+          "pr-171de066264f681e4f8cf52e",
+          "pr-1877e2ff4f3d57440f5e5eef",
+          "pr-990ab7fd3e2fd9d89d628b69"
+        ],
+        "S2": [
+          "pr-14a12cc88198c73ba108e401",
+          "pr-15b6c027c38d515d6b97aaec",
+          "pr-384980398c2724d153808b82"
+        ],
+        "S3": [],
+        "S4": [],
+        "S5": [],
+        "S6": [],
+        "S7": []
+      },
+      "gold": 27
+    },
+    "2024-05-30-apt28": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 209109,
+      "normalized": 209109,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": 0.0,
+      "fp": [],
+      "tp": [],
+      "steps": {
+        "S1": [],
+        "S2": [],
+        "S3": [],
+        "S4": [],
+        "S5": [],
+        "S6": [],
+        "S7": [],
+        "S8": [],
+        "S9": [],
+        "S10": []
+      },
+      "gold": 27
+    },
+    "LSASS_campaign_01": {
+      "selected": 17,
+      "ids": [
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1830",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1923",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#1983",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2037",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2065",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2067",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26562",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26599",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#28373",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#29093",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#30903",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50142",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50143",
+        "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50145"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668"
+        ],
+        "TA0003": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50145",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#2037"
+        ],
+        "TA0004": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#18139",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#20663",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#24668"
+        ],
+        "TA0005": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50142",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#50143",
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#26562"
+        ],
+        "TA0006": [
+          "LSASS_campaign_01/metasploit_logonpasswords_lsass_memory_dump.json#30903"
+        ]
+      },
+      "indexed": 53959,
+      "normalized": 53959,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_02": {
+      "selected": 8,
+      "ids": [
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#1081",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#1087",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23272",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23337",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23341",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23375",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23380",
+        "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#38917"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#38917"
+        ],
+        "TA0006": [
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23272",
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23341",
+          "LSASS_campaign_02/metasploit_procdump_lsass_memory_dump.json#23337"
+        ]
+      },
+      "indexed": 42760,
+      "normalized": 42760,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_03": {
+      "selected": 26,
+      "ids": [
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1014",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1089",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1098",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#15862",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#15893",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#17718",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22051",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38349",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38350",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38351",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38353",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38367",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38369",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38371",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38373",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38375",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38377",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38380",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38847",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38854",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38861",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38868",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38875",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38882",
+        "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38890"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38367",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38369",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38371"
+        ],
+        "TA0003": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38353",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#1014"
+        ],
+        "TA0004": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22051"
+        ],
+        "TA0005": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38349",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38350",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#38351"
+        ],
+        "TA0006": [
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#22005",
+          "LSASS_campaign_03/metasploit_comsvcs_lsass_memory_dump.json#17718"
+        ]
+      },
+      "indexed": 42259,
+      "normalized": 42259,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_04": {
+      "selected": 32,
+      "ids": [
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1406",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1420",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1429",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#1753",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#19172",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28412",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28611",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#29069",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#32674",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36785",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36786",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36787",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36788",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36826",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36828",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36830",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36832",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36834",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36836",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36839",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36844",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37314",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37322",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37330",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37338",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37346",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37354",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37362",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37367",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#37370",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#661",
+        "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#7897"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36826",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36828",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36830"
+        ],
+        "TA0004": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28412",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#28611",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#29069"
+        ],
+        "TA0005": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36785",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36786",
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#36787"
+        ],
+        "TA0006": [
+          "LSASS_campaign_04/metasploit_out-minidump_lsass_memory_dump.json#19172"
+        ]
+      },
+      "indexed": 40835,
+      "normalized": 40835,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_05": {
+      "selected": 2,
+      "ids": [
+        "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#48339",
+        "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#59567"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#59567"
+        ],
+        "TA0006": [
+          "LSASS_campaign_05/metasploit_sharpdump_lsass_memory_dump.json#48339"
+        ]
+      },
+      "indexed": 63533,
+      "normalized": 63533,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_06": {
+      "selected": 3,
+      "ids": [
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#33808",
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#34151",
+        "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#57943"
+      ],
+      "ta": {
+        "TA0005": [
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#57943"
+        ],
+        "TA0006": [
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#33808",
+          "LSASS_campaign_06/metasploit_outflank-dumpert_lsass_memory_dump.json#34151"
+        ]
+      },
+      "indexed": 61250,
+      "normalized": 61250,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "LSASS_campaign_07": {
+      "selected": 3,
+      "ids": [
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656",
+        "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#57545"
+      ],
+      "ta": {
+        "TA0002": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656"
+        ],
+        "TA0004": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#24344",
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#53656"
+        ],
+        "TA0005": [
+          "LSASS_campaign_07/metasploit_nanodump_lsass_memory_dump.json#57545"
+        ]
+      },
+      "indexed": 59876,
+      "normalized": 59876,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-01": {
+      "selected": 1,
+      "ids": [
+        "ev-7645e96c6d778f96-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-7645e96c6d778f96-1"
+        ]
+      },
+      "indexed": 13,
+      "normalized": 13,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-02": {
+      "selected": 1,
+      "ids": [
+        "ev-8aacbc5a4c249092-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-8aacbc5a4c249092-1"
+        ]
+      },
+      "indexed": 19,
+      "normalized": 19,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-03": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 2216,
+      "normalized": 2216,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-04": {
+      "selected": 17,
+      "ids": [
+        "ev-e1bb83d4583aaee2-112",
+        "ev-e1bb83d4583aaee2-116",
+        "ev-e1bb83d4583aaee2-12808",
+        "ev-e1bb83d4583aaee2-12809",
+        "ev-e1bb83d4583aaee2-12811",
+        "ev-e1bb83d4583aaee2-12814",
+        "ev-e1bb83d4583aaee2-12815",
+        "ev-e1bb83d4583aaee2-12817",
+        "ev-e1bb83d4583aaee2-12821",
+        "ev-e1bb83d4583aaee2-12822",
+        "ev-e1bb83d4583aaee2-12824",
+        "ev-e1bb83d4583aaee2-12853",
+        "ev-e1bb83d4583aaee2-12854",
+        "ev-e1bb83d4583aaee2-12856",
+        "ev-e1bb83d4583aaee2-6797",
+        "ev-e1bb83d4583aaee2-6798",
+        "ev-e1bb83d4583aaee2-6800"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-e1bb83d4583aaee2-6797",
+          "ev-e1bb83d4583aaee2-6798",
+          "ev-e1bb83d4583aaee2-6800"
+        ],
+        "TA0003": [
+          "ev-e1bb83d4583aaee2-112",
+          "ev-e1bb83d4583aaee2-116"
+        ],
+        "TA0004": [
+          "ev-e1bb83d4583aaee2-116",
+          "ev-e1bb83d4583aaee2-112"
+        ]
+      },
+      "indexed": 13223,
+      "normalized": 13223,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-05": {
+      "selected": 8,
+      "ids": [
+        "ev-cac38c40a0420f2d-6252",
+        "ev-cac38c40a0420f2d-6287",
+        "ev-cac38c40a0420f2d-8159",
+        "ev-cac38c40a0420f2d-8161",
+        "ev-cac38c40a0420f2d-8164",
+        "ev-cac38c40a0420f2d-8174",
+        "ev-cac38c40a0420f2d-8179",
+        "ev-cac38c40a0420f2d-8183"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-cac38c40a0420f2d-6252",
+          "ev-cac38c40a0420f2d-6287",
+          "ev-cac38c40a0420f2d-8159"
+        ]
+      },
+      "indexed": 8414,
+      "normalized": 8414,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-06": {
+      "selected": 1,
+      "ids": [
+        "ev-0c3547836951912d-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-0c3547836951912d-1"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-07": {
+      "selected": 2,
+      "ids": [
+        "ev-a6f285b356850395-1",
+        "ev-a6f285b356850395-6"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-a6f285b356850395-6"
+        ],
+        "TA0005": [
+          "ev-a6f285b356850395-1"
+        ]
+      },
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-08": {
+      "selected": 4,
+      "ids": [
+        "ev-84a086d6d4afc2a0-1",
+        "ev-84a086d6d4afc2a0-3",
+        "ev-84a086d6d4afc2a0-4",
+        "ev-84a086d6d4afc2a0-6"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-84a086d6d4afc2a0-3",
+          "ev-84a086d6d4afc2a0-4",
+          "ev-84a086d6d4afc2a0-6"
+        ],
+        "TA0005": [
+          "ev-84a086d6d4afc2a0-1"
+        ]
+      },
+      "indexed": 8,
+      "normalized": 8,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-09": {
+      "selected": 3,
+      "ids": [
+        "ev-971915aa6e7a508c-1",
+        "ev-971915aa6e7a508c-2",
+        "ev-971915aa6e7a508c-4"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-971915aa6e7a508c-2",
+          "ev-971915aa6e7a508c-4"
+        ],
+        "TA0005": [
+          "ev-971915aa6e7a508c-1"
+        ]
+      },
+      "indexed": 5,
+      "normalized": 5,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-10": {
+      "selected": 1,
+      "ids": [
+        "ev-d6d86aac6f5ce402-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-d6d86aac6f5ce402-1"
+        ]
+      },
+      "indexed": 5,
+      "normalized": 5,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-11": {
+      "selected": 1,
+      "ids": [
+        "ev-ee2278c513a42eb5-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-ee2278c513a42eb5-1"
+        ]
+      },
+      "indexed": 13,
+      "normalized": 13,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-12": {
+      "selected": 1,
+      "ids": [
+        "ev-54cd56eb11a00bba-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-54cd56eb11a00bba-1"
+        ]
+      },
+      "indexed": 6,
+      "normalized": 6,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-13": {
+      "selected": 2,
+      "ids": [
+        "ev-6f9fe51d0a5dec63-2",
+        "ev-6f9fe51d0a5dec63-4"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-6f9fe51d0a5dec63-2",
+          "ev-6f9fe51d0a5dec63-4"
+        ],
+        "TA0004": [
+          "ev-6f9fe51d0a5dec63-4",
+          "ev-6f9fe51d0a5dec63-2"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-14": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 66,
+      "normalized": 66,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-15": {
+      "selected": 5,
+      "ids": [
+        "ev-2fa243e52ab2bba2-229",
+        "ev-2fa243e52ab2bba2-25",
+        "ev-2fa243e52ab2bba2-68",
+        "ev-2fa243e52ab2bba2-81",
+        "ev-2fa243e52ab2bba2-91"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-2fa243e52ab2bba2-25",
+          "ev-2fa243e52ab2bba2-68",
+          "ev-2fa243e52ab2bba2-81"
+        ]
+      },
+      "indexed": 302,
+      "normalized": 302,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-16": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-17": {
+      "selected": 1,
+      "ids": [
+        "ev-b9d805537ca768fc-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-b9d805537ca768fc-1"
+        ]
+      },
+      "indexed": 27,
+      "normalized": 27,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-18": {
+      "selected": 1,
+      "ids": [
+        "ev-d22f54beca194d8b-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-d22f54beca194d8b-1"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-19": {
+      "selected": 1,
+      "ids": [
+        "ev-2207cef54b911475-1"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-2207cef54b911475-1"
+        ]
+      },
+      "indexed": 24,
+      "normalized": 24,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "blind-20": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 3561,
+      "normalized": 3561,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-ce94f2bd83c0": {
+      "selected": 3,
+      "ids": [
+        "ev-ce94f2bd83c0adf2-14",
+        "ev-ce94f2bd83c0adf2-19",
+        "ev-ce94f2bd83c0adf2-7"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-ce94f2bd83c0adf2-19"
+        ],
+        "TA0005": [
+          "ev-ce94f2bd83c0adf2-7",
+          "ev-ce94f2bd83c0adf2-14"
+        ]
+      },
+      "indexed": 23,
+      "normalized": 23,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-4ee3de8ac48d": {
+      "selected": 1,
+      "ids": [
+        "ev-4ee3de8ac48d973a-1"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-4ee3de8ac48d973a-1"
+        ],
+        "TA0004": [
+          "ev-4ee3de8ac48d973a-1"
+        ]
+      },
+      "indexed": 50,
+      "normalized": 50,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-dd771b5c6f30": {
+      "selected": 1,
+      "ids": [
+        "ev-dd771b5c6f30a258-4"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-dd771b5c6f30a258-4"
+        ],
+        "TA0004": [
+          "ev-dd771b5c6f30a258-4"
+        ]
+      },
+      "indexed": 4,
+      "normalized": 4,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-7a58c4055659": {
+      "selected": 1,
+      "ids": [
+        "ev-7a58c4055659045d-2"
+      ],
+      "ta": {
+        "TA0003": [
+          "ev-7a58c4055659045d-2"
+        ]
+      },
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-ead8a4c6c822": {
+      "selected": 3,
+      "ids": [
+        "ev-ead8a4c6c822da22-10",
+        "ev-ead8a4c6c822da22-11",
+        "ev-ead8a4c6c822da22-8"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-ead8a4c6c822da22-8",
+          "ev-ead8a4c6c822da22-10",
+          "ev-ead8a4c6c822da22-11"
+        ]
+      },
+      "indexed": 18,
+      "normalized": 18,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-9c1371a0632d": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 122,
+      "normalized": 122,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-6903dff9f218": {
+      "selected": 23,
+      "ids": [
+        "ev-6903dff9f218fa02-146",
+        "ev-6903dff9f218fa02-147",
+        "ev-6903dff9f218fa02-148",
+        "ev-6903dff9f218fa02-149",
+        "ev-6903dff9f218fa02-150",
+        "ev-6903dff9f218fa02-151",
+        "ev-6903dff9f218fa02-546",
+        "ev-6903dff9f218fa02-547",
+        "ev-6903dff9f218fa02-548",
+        "ev-6903dff9f218fa02-549",
+        "ev-6903dff9f218fa02-550",
+        "ev-6903dff9f218fa02-551",
+        "ev-6903dff9f218fa02-553",
+        "ev-6903dff9f218fa02-555",
+        "ev-6903dff9f218fa02-560",
+        "ev-6903dff9f218fa02-562",
+        "ev-6903dff9f218fa02-563",
+        "ev-6903dff9f218fa02-67",
+        "ev-6903dff9f218fa02-68",
+        "ev-6903dff9f218fa02-70",
+        "ev-6903dff9f218fa02-71",
+        "ev-6903dff9f218fa02-78",
+        "ev-6903dff9f218fa02-79"
+      ],
+      "ta": {
+        "TA0005": [
+          "ev-6903dff9f218fa02-67",
+          "ev-6903dff9f218fa02-68",
+          "ev-6903dff9f218fa02-70"
+        ],
+        "TA0006": [
+          "ev-6903dff9f218fa02-553",
+          "ev-6903dff9f218fa02-146",
+          "ev-6903dff9f218fa02-147"
+        ],
+        "TA0040": [
+          "ev-6903dff9f218fa02-67",
+          "ev-6903dff9f218fa02-68",
+          "ev-6903dff9f218fa02-70"
+        ]
+      },
+      "indexed": 565,
+      "normalized": 565,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-d7bebbe4a9bd": {
+      "selected": 11,
+      "ids": [
+        "ev-d7bebbe4a9bd6fdc-1",
+        "ev-d7bebbe4a9bd6fdc-10",
+        "ev-d7bebbe4a9bd6fdc-11",
+        "ev-d7bebbe4a9bd6fdc-2",
+        "ev-d7bebbe4a9bd6fdc-3",
+        "ev-d7bebbe4a9bd6fdc-4",
+        "ev-d7bebbe4a9bd6fdc-5",
+        "ev-d7bebbe4a9bd6fdc-6",
+        "ev-d7bebbe4a9bd6fdc-7",
+        "ev-d7bebbe4a9bd6fdc-8",
+        "ev-d7bebbe4a9bd6fdc-9"
+      ],
+      "ta": {
+        "TA0002": [
+          "ev-d7bebbe4a9bd6fdc-1",
+          "ev-d7bebbe4a9bd6fdc-2",
+          "ev-d7bebbe4a9bd6fdc-3"
+        ]
+      },
+      "indexed": 11,
+      "normalized": 11,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    },
+    "sealed-1de377518014": {
+      "selected": 0,
+      "ids": [],
+      "ta": {},
+      "indexed": 7,
+      "normalized": 7,
+      "health": {
+        "degraded_tools": {},
+        "unified_warnings": [],
+        "sigma_warnings": []
+      },
+      "score": null,
+      "fp": null,
+      "tp": null,
+      "steps": null
+    }
+  }
+}

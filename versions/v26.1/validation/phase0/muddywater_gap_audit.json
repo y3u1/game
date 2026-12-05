@@ -1,0 +1,2499 @@
+{
+  "gold": [
+    {
+      "id": "pr-016d49fe845acd30e12d0f6e",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 6559
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "stop",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "b5b9661b-253a-4c2f-9940-99a73b93a63b",
+        "dkey": "ecar:web-01:b5b9661b-253a-4c2f-9940-99a73b93a63b",
+        "dlogon": "0x3e7",
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-03274fda85628c51926de8d0",
+      "address": {
+        "filepath": "data/DC-01.example.local/windows_event_security.xml",
+        "linenumber": 20128
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "security",
+        "dkind": null,
+        "deid": "5156",
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-03a2da156609a5420ef54139",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2172
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "8446b07e-3088-403f-b93e-5a62d88e8dc5|Powershell Encoded Command Switch (RedCanary Threat Detection Report)",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "start",
+        "deid": "1",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h -c c:\\programdata\\db.ps1",
+        "dproc": "{709d896d-ed20-642f-d402-0010d2fe06a8}",
+        "dkey": "sysmon:web-01:{709d896d-ed20-642f-d402-0010d2fe06a8}",
+        "dlogon": "0x3e7",
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-0ee43898cb885fd7b0d14822",
+      "address": {
+        "filepath": "data/FS-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2149
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "8446b07e-3088-403f-b93e-5a62d88e8dc5|Powershell Encoded Command Switch (RedCanary Threat Detection Report)",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "sysmon",
+        "dkind": "start",
+        "deid": "1",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h",
+        "dproc": "{73626057-0bef-6430-dd00-000046ef983f}",
+        "dkey": "sysmon:fs-01:{73626057-0bef-6430-dd00-000046ef983f}",
+        "dlogon": "0x3e7",
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-1d2a02353fc405ade0bc9af1",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 8379
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "load",
+        "deid": null,
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": null,
+        "dproc": "8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dkey": "ecar:web-01:8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-1dfe57ea51b638afc7ff06c5",
+      "address": {
+        "filepath": "data/FS-01.example.local/windows_event_security.xml",
+        "linenumber": 5619
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "security",
+        "dkind": "stop",
+        "deid": "4689",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": null,
+        "dkey": "security:fs-01:0x3e7:13764",
+        "dlogon": "0x3e7",
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-25309ee991df9ec61b27c462",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3407
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "stop",
+        "deid": "4689",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:14252",
+        "dlogon": "0x3e7",
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-26fc488cf7dbe02cbfff9bb9",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/conn.json",
+        "linenumber": 15126
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_conn",
+        "dkind": "conn",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "52742",
+        "ddstip": "194.61.121.86",
+        "ddport": "443",
+        "dprotocol": "tcp",
+        "duid": "Cv6ElVkrkTwZUmKoAF"
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-2d972be942dc420d2f68f891",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/dns.json",
+        "linenumber": 3198
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_dns",
+        "dkind": "dns",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "53490",
+        "ddstip": "10.20.10.10",
+        "ddport": "53",
+        "dprotocol": "udp",
+        "duid": "CLLGYeLPvnJlnjjb6n"
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-2db982b30b9f463e64a6891e",
+      "address": {
+        "filepath": "data/FS-01.example.local/windows_event_security.xml",
+        "linenumber": 5612
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "security",
+        "dkind": "start",
+        "deid": "4688",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h",
+        "dproc": null,
+        "dkey": "security:fs-01:0x3e7:13764",
+        "dlogon": "0x3e7",
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-3067671a447e991a0b5b0adf",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 6713
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "connect",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "53490",
+        "ddstip": "10.20.10.10",
+        "ddport": "53",
+        "dprotocol": "udp",
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-372895eb75741d828e3bcdfe",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/files.json",
+        "linenumber": 1292
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_files",
+        "dkind": "file_transfer",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-4348d7087620649a4003a7cb",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2175
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "stop",
+        "deid": "5",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "{709d896d-ed20-642f-d402-0010d2fe06a8}",
+        "dkey": "sysmon:web-01:{709d896d-ed20-642f-d402-0010d2fe06a8}",
+        "dlogon": null,
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-4c084e7f01232c1ff4c1232b",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3178
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": null,
+        "deid": "5156",
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-4f21f4c983b553c8c1f9d1de",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2224
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "dns",
+        "deid": "22",
+        "dimg": "c:\\windows\\system32\\svchost.exe",
+        "dcmd": null,
+        "dproc": "{709d896d-bfcc-642a-b000-0010b95ec180}",
+        "dkey": "sysmon:web-01:{709d896d-bfcc-642a-b000-0010b95ec180}",
+        "dlogon": null,
+        "dpid": "2500",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 7,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-52aed46f3a84c0c4b5215d45",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2710
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "stop",
+        "deid": "5",
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": null,
+        "dproc": "{709d896d-3475-6430-2800-00006549fe3d}",
+        "dkey": "sysmon:web-01:{709d896d-3475-6430-2800-00006549fe3d}",
+        "dlogon": null,
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-5553bd53da3cf2348a545101",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3947
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "stop",
+        "deid": "4689",
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": null,
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:15380",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-6256cf6b2ae377a6a069895a",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2355
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "stop",
+        "deid": "5",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "{709d896d-0470-6430-7400-00008a908659}",
+        "dkey": "sysmon:web-01:{709d896d-0470-6430-7400-00008a908659}",
+        "dlogon": null,
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-64bc12c5a9d357701892c1ae",
+      "address": {
+        "filepath": "data/FS-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2150
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "sysmon",
+        "dkind": "stop",
+        "deid": "5",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "{73626057-0bef-6430-dd00-000046ef983f}",
+        "dkey": "sysmon:fs-01:{73626057-0bef-6430-dd00-000046ef983f}",
+        "dlogon": null,
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-67c221abc7028a0c820bc94a",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/x509.json",
+        "linenumber": 476
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_x509",
+        "dkind": "x509",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-6ef554186412ed07166abd08",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/conn.json",
+        "linenumber": 15122
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_conn",
+        "dkind": "conn",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "53490",
+        "ddstip": "10.20.10.10",
+        "ddport": "53",
+        "dprotocol": "udp",
+        "duid": "CLLGYeLPvnJlnjjb6n"
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-8b5803717b88b0f345fab87e",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3406
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [
+        "c86500e9-a645-4680-98d7-f882c70c1ea3|AADInternals PowerShell Cmdlets Execution - ProccessCreation"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "start",
+        "deid": "4688",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -noprofile -noninteractive -command \"get-aadintsynccredentials\"",
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:14252",
+        "dlogon": "0x3e7",
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-956aa297c35c3b696d97de04",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3100
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "start",
+        "deid": "4688",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h -c c:\\programdata\\db.ps1",
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:13844",
+        "dlogon": "0x3e7",
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-a11fba4fbbb52840c1d21f34",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 8380
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "stop",
+        "deid": null,
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": null,
+        "dproc": "8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dkey": "ecar:web-01:8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-aa860cca9ae46ff3ee342763",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3179
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": null,
+        "deid": "5156",
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-b30dd7c01ecdb69a1569b2fe",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3106
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "stop",
+        "deid": "4689",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:13844",
+        "dlogon": "0x3e7",
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-b34de8beb09cb81b672af790",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 16954
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "connect",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "53490",
+        "ddstip": "10.20.10.10",
+        "ddport": "53",
+        "dprotocol": "udp",
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-b6ea2db53d00584ffe5c3b95",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2354
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "start",
+        "deid": "1",
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -noprofile -noninteractive -command \"get-aadintsynccredentials\"",
+        "dproc": "{709d896d-0470-6430-7400-00008a908659}",
+        "dkey": "sysmon:web-01:{709d896d-0470-6430-7400-00008a908659}",
+        "dlogon": "0x3e7",
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-b725787877a42511e7b5d109",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_security.xml",
+        "linenumber": 3946
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "security",
+        "dkind": "start",
+        "deid": "4688",
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": "c:\\programdata\\8thcurse.exe",
+        "dproc": null,
+        "dkey": "security:web-01:0x3e7:15380",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-c565c6f3a12ef276ab6046c2",
+      "address": {
+        "filepath": "data/FS-01.example.local/ecar.json",
+        "linenumber": 9019
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "8446b07e-3088-403f-b93e-5a62d88e8dc5|Powershell Encoded Command Switch (RedCanary Threat Detection Report)",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "ecar",
+        "dkind": "start",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h",
+        "dproc": "a585be66-7c15-4933-a053-4cb9cd9181e5",
+        "dkey": "ecar:fs-01:a585be66-7c15-4933-a053-4cb9cd9181e5",
+        "dlogon": "0x3e7",
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-cb102ebb93ed1c191f430ad7",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/files.json",
+        "linenumber": 1293
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_files",
+        "dkind": "file_transfer",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-ce42dde81977764a558e8b1b",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 6714
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "connect",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "52742",
+        "ddstip": "194.61.121.86",
+        "ddport": "443",
+        "dprotocol": "tcp",
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-cfee8157df7536452b3559be",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/ssl.json",
+        "linenumber": 988
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_ssl",
+        "dkind": "ssl",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": "10.20.50.10",
+        "dsport": "52742",
+        "ddstip": "194.61.121.86",
+        "ddport": "443",
+        "dprotocol": null,
+        "duid": "Cv6ElVkrkTwZUmKoAF"
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-d8f2229f26b9b94eeebab583",
+      "address": {
+        "filepath": "data/WEB-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 2709
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "sysmon",
+        "dkind": "start",
+        "deid": "1",
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": "c:\\programdata\\8thcurse.exe",
+        "dproc": "{709d896d-3475-6430-2800-00006549fe3d}",
+        "dkey": "sysmon:web-01:{709d896d-3475-6430-2800-00006549fe3d}",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-de70028fc1a8bd8acd44754c",
+      "address": {
+        "filepath": "data/SENSOR-NET-01/x509.json",
+        "linenumber": 477
+      },
+      "steps": [
+        "S2"
+      ],
+      "ta": [
+        "TA0011"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": null,
+        "dsource": "zeek_x509",
+        "dkind": "x509",
+        "deid": null,
+        "dimg": null,
+        "dcmd": null,
+        "dproc": null,
+        "dkey": null,
+        "dlogon": null,
+        "dpid": null,
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": null,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-dedfe0e1df52b7a888a47cea",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 7177
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [],
+      "online_selected": false,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "stop",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "9f3d41d6-baad-48fb-aeab-f38091656723",
+        "dkey": "ecar:web-01:9f3d41d6-baad-48fb-aeab-f38091656723",
+        "dlogon": "0x3e7",
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-f0081398af18713a48b3c6b7",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 7176
+      },
+      "steps": [
+        "S3"
+      ],
+      "ta": [
+        "TA0006"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "start",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -noprofile -noninteractive -command \"get-aadintsynccredentials\"",
+        "dproc": "9f3d41d6-baad-48fb-aeab-f38091656723",
+        "dkey": "ecar:web-01:9f3d41d6-baad-48fb-aeab-f38091656723",
+        "dlogon": "0x3e7",
+        "dpid": "14252",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-f12aa9aa3b81f7284ce12e98",
+      "address": {
+        "filepath": "data/FS-01.example.local/ecar.json",
+        "linenumber": 9027
+      },
+      "steps": [
+        "S4"
+      ],
+      "ta": [
+        "TA0008"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "fs-01",
+        "dsource": "ecar",
+        "dkind": "stop",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": null,
+        "dproc": "a585be66-7c15-4933-a053-4cb9cd9181e5",
+        "dkey": "ecar:fs-01:a585be66-7c15-4933-a053-4cb9cd9181e5",
+        "dlogon": "0x3e7",
+        "dpid": "13764",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-f390660a2c3581d4de55290b",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 6552
+      },
+      "steps": [
+        "S1"
+      ],
+      "ta": [
+        "TA0002"
+      ],
+      "alerts": [
+        "3b8d0d19-f8ba-45cd-aa19-0dc945d2b493|Windows Kernel LPE - User Context to SYSTEM Without Standard Elevation (STRICT) - Sysmon",
+        "b3dfac86-1056-4b6b-9c67-db4a10a9e812|Suspicious Powershell Cmdlets",
+        "8446b07e-3088-403f-b93e-5a62d88e8dc5|Powershell Encoded Command Switch (RedCanary Threat Detection Report)",
+        "68490f55-bf8d-489d-995a-5ceae34ce215|Suspicious Powershell Commandlets (RedCanary Threat Detection Report)",
+        "33a86fea-add2-42b3-bccb-96285c619933|Suspicious PowerShell Cmdlets",
+        "f4bbd493-b796-416e-bbf2-121235348529|Non Interactive PowerShell Process Spawned"
+      ],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "start",
+        "deid": null,
+        "dimg": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe",
+        "dcmd": "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe -ep bypass -nop -w h -c c:\\programdata\\db.ps1",
+        "dproc": "b5b9661b-253a-4c2f-9940-99a73b93a63b",
+        "dkey": "ecar:web-01:b5b9661b-253a-4c2f-9940-99a73b93a63b",
+        "dlogon": "0x3e7",
+        "dpid": "13844",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 6,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-f61bca7873190bfe6ffa73a4",
+      "address": {
+        "filepath": "data/WEB-01.example.local/ecar.json",
+        "linenumber": 8378
+      },
+      "steps": [
+        "S5"
+      ],
+      "ta": [
+        "TA0040"
+      ],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "web-01",
+        "dsource": "ecar",
+        "dkind": "start",
+        "deid": null,
+        "dimg": "c:\\programdata\\8thcurse.exe",
+        "dcmd": "c:\\programdata\\8thcurse.exe",
+        "dproc": "8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dkey": "ecar:web-01:8c500288-5099-4c34-bc04-7a4344368ec7",
+        "dlogon": "0x3e7",
+        "dpid": "15380",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    }
+  ],
+  "unalerted": [
+    "pr-016d49fe845acd30e12d0f6e",
+    "pr-03274fda85628c51926de8d0",
+    "pr-1d2a02353fc405ade0bc9af1",
+    "pr-1dfe57ea51b638afc7ff06c5",
+    "pr-25309ee991df9ec61b27c462",
+    "pr-26fc488cf7dbe02cbfff9bb9",
+    "pr-2d972be942dc420d2f68f891",
+    "pr-2db982b30b9f463e64a6891e",
+    "pr-3067671a447e991a0b5b0adf",
+    "pr-372895eb75741d828e3bcdfe",
+    "pr-4348d7087620649a4003a7cb",
+    "pr-4c084e7f01232c1ff4c1232b",
+    "pr-4f21f4c983b553c8c1f9d1de",
+    "pr-52aed46f3a84c0c4b5215d45",
+    "pr-5553bd53da3cf2348a545101",
+    "pr-6256cf6b2ae377a6a069895a",
+    "pr-64bc12c5a9d357701892c1ae",
+    "pr-67c221abc7028a0c820bc94a",
+    "pr-6ef554186412ed07166abd08",
+    "pr-956aa297c35c3b696d97de04",
+    "pr-a11fba4fbbb52840c1d21f34",
+    "pr-aa860cca9ae46ff3ee342763",
+    "pr-b30dd7c01ecdb69a1569b2fe",
+    "pr-b34de8beb09cb81b672af790",
+    "pr-b725787877a42511e7b5d109",
+    "pr-cb102ebb93ed1c191f430ad7",
+    "pr-ce42dde81977764a558e8b1b",
+    "pr-cfee8157df7536452b3559be",
+    "pr-d8f2229f26b9b94eeebab583",
+    "pr-de70028fc1a8bd8acd44754c",
+    "pr-dedfe0e1df52b7a888a47cea",
+    "pr-f12aa9aa3b81f7284ce12e98",
+    "pr-f61bca7873190bfe6ffa73a4"
+  ],
+  "online_tp": [
+    "pr-03a2da156609a5420ef54139",
+    "pr-0ee43898cb885fd7b0d14822",
+    "pr-1d2a02353fc405ade0bc9af1",
+    "pr-1dfe57ea51b638afc7ff06c5",
+    "pr-2db982b30b9f463e64a6891e",
+    "pr-52aed46f3a84c0c4b5215d45",
+    "pr-5553bd53da3cf2348a545101",
+    "pr-64bc12c5a9d357701892c1ae",
+    "pr-8b5803717b88b0f345fab87e",
+    "pr-956aa297c35c3b696d97de04",
+    "pr-a11fba4fbbb52840c1d21f34",
+    "pr-b6ea2db53d00584ffe5c3b95",
+    "pr-b725787877a42511e7b5d109",
+    "pr-c565c6f3a12ef276ab6046c2",
+    "pr-d8f2229f26b9b94eeebab583",
+    "pr-f0081398af18713a48b3c6b7",
+    "pr-f12aa9aa3b81f7284ce12e98",
+    "pr-f390660a2c3581d4de55290b",
+    "pr-f61bca7873190bfe6ffa73a4"
+  ],
+  "online_fp": [
+    {
+      "id": "pr-28bfa01ad987efa269b75b91",
+      "address": {
+        "filepath": "data/DC-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 564
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "sysmon",
+        "dkind": "stop",
+        "deid": "5",
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "{83eb9c06-cb21-642e-7800-0010f8df868c}",
+        "dkey": "sysmon:dc-01:{83eb9c06-cb21-642e-7800-0010f8df868c}",
+        "dlogon": null,
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-709d800f47bd5c918f160e7c",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 2793
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "load",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-94ff653ae8034187d3e1d84b",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 2476
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "load",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-9afba4ac9d03265311e7ca61",
+      "address": {
+        "filepath": "data/DC-01.example.local/windows_event_security.xml",
+        "linenumber": 1731
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "security",
+        "dkind": "start",
+        "deid": "4688",
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": "chromesetup.exe --silent",
+        "dproc": null,
+        "dkey": "security:dc-01:0x53ffddc:5492",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-b8c9843740d26f6bef37b3f9",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 3364
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "load",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-bccf3eb36968eaaf62efec67",
+      "address": {
+        "filepath": "data/DC-01.example.local/windows_event_security.xml",
+        "linenumber": 4072
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "security",
+        "dkind": "stop",
+        "deid": "4689",
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": null,
+        "dkey": "security:dc-01:0x53ffddc:5492",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-c927d79e20c3f3a603a62edd",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 1427
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "start",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": "chromesetup.exe --silent",
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-e2a4427353dfcd5c09029617",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 3374
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "stop",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    },
+    {
+      "id": "pr-ef52b9176011978253668abf",
+      "address": {
+        "filepath": "data/DC-01.example.local/windows_event_sysmon.xml",
+        "linenumber": 236
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "sysmon",
+        "dkind": "start",
+        "deid": "1",
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": "chromesetup.exe --silent",
+        "dproc": "{83eb9c06-cb21-642e-7800-0010f8df868c}",
+        "dkey": "sysmon:dc-01:{83eb9c06-cb21-642e-7800-0010f8df868c}",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": 1,
+      "hosts_same_image_and_command": 1
+    },
+    {
+      "id": "pr-f01599f4c9a618732106a63a",
+      "address": {
+        "filepath": "data/DC-01.example.local/ecar.json",
+        "linenumber": 3212
+      },
+      "steps": [],
+      "ta": [],
+      "alerts": [],
+      "online_selected": true,
+      "fields": {
+        "dhost": "dc-01",
+        "dsource": "ecar",
+        "dkind": "load",
+        "deid": null,
+        "dimg": "c:\\users\\lucas.martinez\\appdata\\local\\temp\\chromesetup.exe",
+        "dcmd": null,
+        "dproc": "9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dkey": "ecar:dc-01:9aee6072-88d0-4761-8b8b-75253208b56d",
+        "dlogon": "0x53ffddc",
+        "dpid": "5492",
+        "dsrcip": null,
+        "dsport": null,
+        "ddstip": null,
+        "ddport": null,
+        "dprotocol": null,
+        "duid": null
+      },
+      "hosts_same_image": 1,
+      "hosts_same_command": null,
+      "hosts_same_image_and_command": null
+    }
+  ],
+  "grouped_all_gold": {
+    "steps": {
+      "S1": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-03a2da156609a5420ef54139",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "S2": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-6ef554186412ed07166abd08",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-cb102ebb93ed1c191f430ad7",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-cfee8157df7536452b3559be",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "S4": [
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "S5": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "S3": [
+        "pr-25309ee991df9ec61b27c462",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f0081398af18713a48b3c6b7"
+      ]
+    },
+    "ta": {
+      "TA0002": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-03a2da156609a5420ef54139",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "TA0011": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-6ef554186412ed07166abd08",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-cb102ebb93ed1c191f430ad7",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-cfee8157df7536452b3559be",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "TA0008": [
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "TA0040": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "TA0006": [
+        "pr-25309ee991df9ec61b27c462",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f0081398af18713a48b3c6b7"
+      ]
+    },
+    "dsource": {
+      "ecar": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f12aa9aa3b81f7284ce12e98",
+        "pr-f390660a2c3581d4de55290b",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "security": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-b725787877a42511e7b5d109"
+      ],
+      "sysmon": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-d8f2229f26b9b94eeebab583"
+      ],
+      "zeek_conn": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-6ef554186412ed07166abd08"
+      ],
+      "zeek_dns": [
+        "pr-2d972be942dc420d2f68f891"
+      ],
+      "zeek_files": [
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-cb102ebb93ed1c191f430ad7"
+      ],
+      "zeek_x509": [
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "zeek_ssl": [
+        "pr-cfee8157df7536452b3559be"
+      ]
+    },
+    "dkind": {
+      "stop": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "start": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-b725787877a42511e7b5d109",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f390660a2c3581d4de55290b",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "load": [
+        "pr-1d2a02353fc405ade0bc9af1"
+      ],
+      "conn": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-6ef554186412ed07166abd08"
+      ],
+      "dns": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ],
+      "connect": [
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-ce42dde81977764a558e8b1b"
+      ],
+      "file_transfer": [
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-cb102ebb93ed1c191f430ad7"
+      ],
+      "x509": [
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "ssl": [
+        "pr-cfee8157df7536452b3559be"
+      ]
+    },
+    "dproc": {
+      "b5b9661b-253a-4c2f-9940-99a73b93a63b": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-f390660a2c3581d4de55290b"
+      ],
+      "{709d896d-ed20-642f-d402-0010d2fe06a8}": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-4348d7087620649a4003a7cb"
+      ],
+      "{73626057-0bef-6430-dd00-000046ef983f}": [
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-64bc12c5a9d357701892c1ae"
+      ],
+      "8c500288-5099-4c34-bc04-7a4344368ec7": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "{709d896d-bfcc-642a-b000-0010b95ec180}": [
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ],
+      "{709d896d-3475-6430-2800-00006549fe3d}": [
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-d8f2229f26b9b94eeebab583"
+      ],
+      "{709d896d-0470-6430-7400-00008a908659}": [
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-b6ea2db53d00584ffe5c3b95"
+      ],
+      "a585be66-7c15-4933-a053-4cb9cd9181e5": [
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "9f3d41d6-baad-48fb-aeab-f38091656723": [
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f0081398af18713a48b3c6b7"
+      ]
+    },
+    "dlogon": {
+      "0x3e7": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-b725787877a42511e7b5d109",
+        "pr-c565c6f3a12ef276ab6046c2",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f0081398af18713a48b3c6b7",
+        "pr-f12aa9aa3b81f7284ce12e98",
+        "pr-f390660a2c3581d4de55290b",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ]
+    },
+    "deid": {
+      "5156": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-aa860cca9ae46ff3ee342763"
+      ],
+      "1": [
+        "pr-03a2da156609a5420ef54139",
+        "pr-0ee43898cb885fd7b0d14822",
+        "pr-b6ea2db53d00584ffe5c3b95",
+        "pr-d8f2229f26b9b94eeebab583"
+      ],
+      "4689": [
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-b30dd7c01ecdb69a1569b2fe"
+      ],
+      "4688": [
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-8b5803717b88b0f345fab87e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b725787877a42511e7b5d109"
+      ],
+      "5": [
+        "pr-4348d7087620649a4003a7cb",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae"
+      ],
+      "22": [
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ]
+    },
+    "duid": {
+      "Cv6ElVkrkTwZUmKoAF": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-cfee8157df7536452b3559be"
+      ],
+      "CLLGYeLPvnJlnjjb6n": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-6ef554186412ed07166abd08"
+      ]
+    },
+    "five_tuple": {
+      "10.20.50.10|52742|194.61.121.86|443|tcp": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-ce42dde81977764a558e8b1b"
+      ],
+      "10.20.50.10|53490|10.20.10.10|53|udp": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-6ef554186412ed07166abd08",
+        "pr-b34de8beb09cb81b672af790"
+      ]
+    }
+  },
+  "grouped_unalerted": {
+    "steps": {
+      "S1": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b30dd7c01ecdb69a1569b2fe"
+      ],
+      "S2": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-6ef554186412ed07166abd08",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-cb102ebb93ed1c191f430ad7",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-cfee8157df7536452b3559be",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "S5": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "S4": [
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "S3": [
+        "pr-25309ee991df9ec61b27c462",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-dedfe0e1df52b7a888a47cea"
+      ]
+    },
+    "ta": {
+      "TA0002": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b30dd7c01ecdb69a1569b2fe"
+      ],
+      "TA0011": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-6ef554186412ed07166abd08",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-cb102ebb93ed1c191f430ad7",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-cfee8157df7536452b3559be",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "TA0040": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "TA0008": [
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "TA0006": [
+        "pr-25309ee991df9ec61b27c462",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-dedfe0e1df52b7a888a47cea"
+      ]
+    },
+    "dsource": {
+      "ecar": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-ce42dde81977764a558e8b1b",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f12aa9aa3b81f7284ce12e98",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "security": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-aa860cca9ae46ff3ee342763",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-b725787877a42511e7b5d109"
+      ],
+      "zeek_conn": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-6ef554186412ed07166abd08"
+      ],
+      "zeek_dns": [
+        "pr-2d972be942dc420d2f68f891"
+      ],
+      "zeek_files": [
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-cb102ebb93ed1c191f430ad7"
+      ],
+      "sysmon": [
+        "pr-4348d7087620649a4003a7cb",
+        "pr-4f21f4c983b553c8c1f9d1de",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-d8f2229f26b9b94eeebab583"
+      ],
+      "zeek_x509": [
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "zeek_ssl": [
+        "pr-cfee8157df7536452b3559be"
+      ]
+    },
+    "dkind": {
+      "stop": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-4348d7087620649a4003a7cb",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ],
+      "load": [
+        "pr-1d2a02353fc405ade0bc9af1"
+      ],
+      "conn": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-6ef554186412ed07166abd08"
+      ],
+      "dns": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ],
+      "start": [
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "connect": [
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-b34de8beb09cb81b672af790",
+        "pr-ce42dde81977764a558e8b1b"
+      ],
+      "file_transfer": [
+        "pr-372895eb75741d828e3bcdfe",
+        "pr-cb102ebb93ed1c191f430ad7"
+      ],
+      "x509": [
+        "pr-67c221abc7028a0c820bc94a",
+        "pr-de70028fc1a8bd8acd44754c"
+      ],
+      "ssl": [
+        "pr-cfee8157df7536452b3559be"
+      ]
+    },
+    "dproc": {
+      "b5b9661b-253a-4c2f-9940-99a73b93a63b": [
+        "pr-016d49fe845acd30e12d0f6e"
+      ],
+      "8c500288-5099-4c34-bc04-7a4344368ec7": [
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ],
+      "{709d896d-ed20-642f-d402-0010d2fe06a8}": [
+        "pr-4348d7087620649a4003a7cb"
+      ],
+      "{709d896d-bfcc-642a-b000-0010b95ec180}": [
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ],
+      "{709d896d-3475-6430-2800-00006549fe3d}": [
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-d8f2229f26b9b94eeebab583"
+      ],
+      "{709d896d-0470-6430-7400-00008a908659}": [
+        "pr-6256cf6b2ae377a6a069895a"
+      ],
+      "{73626057-0bef-6430-dd00-000046ef983f}": [
+        "pr-64bc12c5a9d357701892c1ae"
+      ],
+      "9f3d41d6-baad-48fb-aeab-f38091656723": [
+        "pr-dedfe0e1df52b7a888a47cea"
+      ],
+      "a585be66-7c15-4933-a053-4cb9cd9181e5": [
+        "pr-f12aa9aa3b81f7284ce12e98"
+      ]
+    },
+    "dlogon": {
+      "0x3e7": [
+        "pr-016d49fe845acd30e12d0f6e",
+        "pr-1d2a02353fc405ade0bc9af1",
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-a11fba4fbbb52840c1d21f34",
+        "pr-b30dd7c01ecdb69a1569b2fe",
+        "pr-b725787877a42511e7b5d109",
+        "pr-d8f2229f26b9b94eeebab583",
+        "pr-dedfe0e1df52b7a888a47cea",
+        "pr-f12aa9aa3b81f7284ce12e98",
+        "pr-f61bca7873190bfe6ffa73a4"
+      ]
+    },
+    "deid": {
+      "5156": [
+        "pr-03274fda85628c51926de8d0",
+        "pr-4c084e7f01232c1ff4c1232b",
+        "pr-aa860cca9ae46ff3ee342763"
+      ],
+      "4689": [
+        "pr-1dfe57ea51b638afc7ff06c5",
+        "pr-25309ee991df9ec61b27c462",
+        "pr-5553bd53da3cf2348a545101",
+        "pr-b30dd7c01ecdb69a1569b2fe"
+      ],
+      "4688": [
+        "pr-2db982b30b9f463e64a6891e",
+        "pr-956aa297c35c3b696d97de04",
+        "pr-b725787877a42511e7b5d109"
+      ],
+      "5": [
+        "pr-4348d7087620649a4003a7cb",
+        "pr-52aed46f3a84c0c4b5215d45",
+        "pr-6256cf6b2ae377a6a069895a",
+        "pr-64bc12c5a9d357701892c1ae"
+      ],
+      "22": [
+        "pr-4f21f4c983b553c8c1f9d1de"
+      ],
+      "1": [
+        "pr-d8f2229f26b9b94eeebab583"
+      ]
+    },
+    "duid": {
+      "Cv6ElVkrkTwZUmKoAF": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-cfee8157df7536452b3559be"
+      ],
+      "CLLGYeLPvnJlnjjb6n": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-6ef554186412ed07166abd08"
+      ]
+    },
+    "five_tuple": {
+      "10.20.50.10|52742|194.61.121.86|443|tcp": [
+        "pr-26fc488cf7dbe02cbfff9bb9",
+        "pr-ce42dde81977764a558e8b1b"
+      ],
+      "10.20.50.10|53490|10.20.10.10|53|udp": [
+        "pr-2d972be942dc420d2f68f891",
+        "pr-3067671a447e991a0b5b0adf",
+        "pr-6ef554186412ed07166abd08",
+        "pr-b34de8beb09cb81b672af790"
+      ]
+    }
+  }
+}

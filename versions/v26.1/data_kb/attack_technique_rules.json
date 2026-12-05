@@ -1,0 +1,317 @@
+[
+  {
+    "tactic": "TA0002",
+    "technique": "T1059",
+    "field": "command",
+    "pattern": "\\b(?:powershell|pwsh)(?:\\.exe)?\\b.*(?:-ep\\s+bypass|-nop\\b|-w\\s+h|-enc\\b|iex\\b|downloadstring)|(?:cscript|wscript).*?(?:appdata|temp|downloads).*?\\.(?:js|vbs|wsf)",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0002",
+    "technique": "T1204",
+    "field": "behavior",
+    "pattern": "office_drop|office_child|double_ext",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0001",
+    "technique": "T1221",
+    "field": "behavior",
+    "pattern": "office_web",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0001",
+    "technique": "T1190",
+    "field": "behavior",
+    "pattern": "web_exploit|mail_shell",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1547.001",
+    "field": "behavior",
+    "pattern": "autostart_write",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1053.005",
+    "field": "behavior",
+    "pattern": "scheduled_change",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1543.003",
+    "field": "behavior",
+    "pattern": "service_install",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0004",
+    "technique": "T1098",
+    "field": "behavior",
+    "pattern": "admin_group",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1218.003",
+    "field": "command",
+    "pattern": "\\bcmstp(?:\\.exe)?.*(?:\\.inf\\b|scrobj\\.dll)",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1218.011",
+    "field": "command",
+    "pattern": "rundll32.*(?:minidump|appdata|\\\\temp\\\\|\\.(?:dat|bin|tmp),)",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1574.002",
+    "field": "behavior",
+    "pattern": "hijacked_module",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1027",
+    "field": "command",
+    "pattern": "(?:powershell|pwsh).*?-enc(?:odedcommand)?\\s+\\S+|certutil.*?-decode",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1036.007",
+    "field": "behavior",
+    "pattern": "double_ext",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1562.001",
+    "field": "behavior",
+    "pattern": "driver_alert|defender_tamper",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1070.001",
+    "field": "behavior",
+    "pattern": "audit_clear",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1003",
+    "field": "command",
+    "pattern": "comsvcs.*minidump|reg(?:\\.exe)?\\s+(?:save|export)\\s+.*?\\\\(?:sam|system|security)\\b|ntdsutil.*ifm|(?:get|export)-aadint\\w*cred",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1003",
+    "field": "behavior",
+    "pattern": "lsass_access|replication_access",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1056.001",
+    "field": "command",
+    "pattern": "getasynckeystate|setwindowshookex|wh_keyboard_ll",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1558.003",
+    "field": "behavior",
+    "pattern": "service_ticket_rc4",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0007",
+    "technique": "T1087",
+    "field": "command",
+    "pattern": "\\bnltest\\b|net(?:\\.exe)?\\s+group.*?/domain|whoami.*?/(?:all|priv)|\\badfind\\b|\\bbloodhound\\b",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0008",
+    "technique": "T1021",
+    "field": "behavior",
+    "pattern": "remote_exec",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0009",
+    "technique": "T1560",
+    "field": "command",
+    "pattern": "\\b(?:7z|rar)(?:\\.exe)?\\s+a\\b|\\btar\\s+-\\w*c|compress-archive",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0009",
+    "technique": "T1113",
+    "field": "command",
+    "pattern": "copyfromscreen|bitblt",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0010",
+    "technique": "T1041",
+    "field": "command",
+    "pattern": "\\bcurl(?:\\.exe)?\\b.*\\s(?:-F|-T|--upload-file|--form)\\s|\\brclone\\s+(?:copy|sync)\\s|\\bscp\\s+[^: ]+\\s+[^ ]+:|\\bftp\\b.*\\bput\\b",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0011",
+    "technique": "T1105",
+    "field": "behavior",
+    "pattern": "remote_download",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0011",
+    "technique": "T1573",
+    "field": "behavior",
+    "pattern": "ip_certificate",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0011",
+    "technique": "T1095",
+    "field": "command",
+    "pattern": "/dev/tcp/|\\bnc\\s+.*-e\\b",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0011",
+    "technique": "T1572",
+    "field": "command",
+    "pattern": "\\b(?:chisel|frpc|ngrok)\\b|\\b(?:plink|ssh)\\b.*\\s-[RD]\\s|netsh.*portproxy\\s+add",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0040",
+    "technique": "T1490",
+    "field": "command",
+    "pattern": "vssadmin.*delete\\s+shadows|wmic.*shadowcopy.*delete|wbadmin.*delete|bcdedit.*recoveryenabled\\s+no",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0040",
+    "technique": "T1489",
+    "field": "command",
+    "pattern": "(?:sc(?:\\.exe)?\\s+stop|stop-service|net\\s+stop)\\s+(?:vss|sql|backup|windefend|sense)",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0040",
+    "technique": "T1486",
+    "field": "behavior",
+    "pattern": "mass_encryption",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0112",
+    "technique": "T1059.008",
+    "field": "command",
+    "pattern": "\\b(?:show running-config|configure terminal|show access-lists)\\b",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0002",
+    "technique": "T1059",
+    "field": "behavior",
+    "pattern": "shortcut_interpreter",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1218.003",
+    "field": "behavior",
+    "pattern": "proxy_scriptlet",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0005",
+    "technique": "T1036",
+    "field": "behavior",
+    "pattern": "system_masquerade",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1003",
+    "field": "command",
+    "pattern": "sekurlsa::|lsadump::|\\bprocdump(?:64)?(?:\\.exe)?\\b.*\\blsass\\b",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0006",
+    "technique": "T1552",
+    "field": "command",
+    "pattern": "\\b(?:cat|cp|scp|type)\\s+[^\\n]*(?:/etc/shadow\\b|[/\\\\]id_rsa\\b)",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1136",
+    "field": "behavior",
+    "pattern": "account_creation",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1505.003",
+    "field": "behavior",
+    "pattern": "webroot_script",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1053.003",
+    "field": "behavior",
+    "pattern": "cron_change",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1037",
+    "field": "behavior",
+    "pattern": "startup_script",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1098.004",
+    "field": "behavior",
+    "pattern": "ssh_key_change",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1543.002",
+    "field": "behavior",
+    "pattern": "unit_change",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1546.003",
+    "field": "behavior",
+    "pattern": "wmi_binding",
+    "confidence": "high"
+  },
+  {
+    "tactic": "TA0003",
+    "technique": "T1546.012",
+    "field": "behavior",
+    "pattern": "ifeo_debugger",
+    "confidence": "high"
+  }
+]

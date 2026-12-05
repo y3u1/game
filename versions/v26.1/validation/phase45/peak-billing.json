@@ -1,0 +1,32 @@
+{
+  "01-muddywater": {
+    "ledger": 0.179748,
+    "provider_at_peak": 0.179748,
+    "relative_error": 0.0
+  },
+  "02-muddywater": {
+    "ledger": 0.14089336,
+    "provider_at_peak": 0.14089336,
+    "relative_error": 0.0
+  },
+  "03-dragonfly": {
+    "ledger": 0.1858936,
+    "provider_at_peak": 0.1858936,
+    "relative_error": 0.0
+  },
+  "04-adfs-standard": {
+    "ledger": 0.14605384,
+    "provider_at_peak": 0.14605384,
+    "relative_error": 0.0
+  },
+  "05-adfs-zero": {
+    "ledger": 0.15309392,
+    "provider_at_peak": 0.15309392,
+    "relative_error": 0.0
+  },
+  "06-uat-zero": {
+    "ledger": 0.09051152,
+    "provider_at_peak": 0.09051152,
+    "relative_error": 0.0
+  }
+}

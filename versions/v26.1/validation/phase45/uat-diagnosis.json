@@ -1,0 +1,18 @@
+{
+  "tool_runs": {
+    "decode_security_semantics": 1,
+    "extract_attack_subgraph": 1,
+    "get_records_by_ids": 2,
+    "query_unified_sql": 7
+  },
+  "evidence": {
+    "candidate": 218
+  },
+  "revisions": 0,
+  "audit_events": 0,
+  "finalize_round": 11,
+  "returned_tool_calls": 1,
+  "completion_tokens": 926,
+  "specific_error_observable": false,
+  "sqlite_sha256": "61f2a8efebfd53aa00541084b75a87cc88fbb9a01b95ec1837d7ce0f63fc4778"
+}

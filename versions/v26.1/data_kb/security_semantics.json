@@ -1,0 +1,79 @@
+{
+  "description": "Offline Windows/Kerberos/LSASS/AD/Zeek security event semantic decoding tables.",
+  "lsass_access_masks": {
+    "0x1010": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION (typical LSASS memory read / credential dump)"},
+    "0x1410": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_QUERY_INFORMATION (classic Mimikatz / procdump LSASS read)"},
+    "0x1438": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION (LSASS dump/inject)"},
+    "0x143a": {"risk": "high", "ta": "TA0006", "meaning": "Mimikatz sekurlsa / MiniDumpWriteDump LSASS access mask"},
+    "0x1fffff": {"risk": "critical", "ta": "TA0006", "meaning": "PROCESS_ALL_ACCESS on LSASS (full credential dump / injection)"},
+    "0x1f0fff": {"risk": "critical", "ta": "TA0006", "meaning": "Legacy PROCESS_ALL_ACCESS on LSASS"},
+    "0x1038": {"risk": "high", "ta": "TA0006", "meaning": "PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION"},
+    "0x0010": {"risk": "medium", "ta": "TA0006", "meaning": "PROCESS_VM_READ only on LSASS"}
+  },
+  "kerberos_encryption_types": {
+    "0x17": {"name": "RC4-HMAC-MD5", "risk": "high", "ta": "TA0006", "meaning": "Weak RC4 TGS encryption (strong Kerberoasting / Golden Ticket indicator when targeting service SPNs)"},
+    "0x18": {"name": "RC4-HMAC-EXP", "risk": "high", "ta": "TA0006", "meaning": "Weak export RC4 Kerberos ticket"},
+    "0x1": {"name": "DES-CBC-CRC", "risk": "high", "ta": "TA0006", "meaning": "Deprecated DES Kerberos ticket"},
+    "0x3": {"name": "DES-CBC-MD5", "risk": "high", "ta": "TA0006", "meaning": "Deprecated DES Kerberos ticket"},
+    "0x11": {"name": "AES128-CTS-HMAC-SHA1-96", "risk": "normal", "ta": "", "meaning": "Standard AES128 Kerberos"},
+    "0x12": {"name": "AES256-CTS-HMAC-SHA1-96", "risk": "normal", "ta": "", "meaning": "Standard AES256 Kerberos"}
+  },
+  "windows_logon_types": {
+    "2": "Interactive (local console)",
+    "3": "Network (SMB/WMI/WinRM/PsExec — primary lateral movement logon type)",
+    "4": "Batch (scheduled task)",
+    "5": "Service (Windows service)",
+    "7": "Unlock",
+    "8": "NetworkCleartext (IIS/HTTP Basic)",
+    "9": "NewCredentials (runas /netonly — Pass-the-Hash / Overpass-the-Hash indicator)",
+    "10": "RemoteInteractive (RDP / Terminal Services — lateral movement)",
+    "11": "CachedInteractive"
+  },
+  "ad_object_guids": {
+    "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2": {"name": "DS-Replication-Get-Changes", "risk": "critical", "ta": "TA0006", "meaning": "DCSync replication right (4662 by non-DC account indicates NTDS secret extraction)"},
+    "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2": {"name": "DS-Replication-Get-Changes-All", "risk": "critical", "ta": "TA0006", "meaning": "DCSync full replication right (extracts password hashes from AD)"},
+    "89e95b76-444d-4c62-991a-0facbeda640c": {"name": "DS-Replication-Get-Changes-In-Filtered-Set", "risk": "high", "ta": "TA0006", "meaning": "DCSync RODC filtered replication right"},
+    "00299570-246d-11d0-a768-00aa006e0529": {"name": "User-Force-Change-Password", "risk": "medium", "ta": "TA0003", "meaning": "Forced password reset right on AD user"},
+    "bf9679c0-0de6-11d0-a285-00aa003049e2": {"name": "Member", "risk": "medium", "ta": "TA0003", "meaning": "AD group membership attribute modification"}
+  },
+  "windows_security_event_ids": {
+    "1102": {"ta": "TA0005", "meaning": "The audit log was cleared (anti-forensics / defense evasion)"},
+    "4624": {"ta": "TA0008", "meaning": "Account successfully logged on (check LogonType 3/10 for lateral movement)"},
+    "4625": {"ta": "TA0006", "meaning": "Account failed to log on (brute force / password spray when repeated)"},
+    "4648": {"ta": "TA0008", "meaning": "Logon using explicit credentials (runas / lateral movement)"},
+    "4662": {"ta": "TA0006", "meaning": "Operation performed on an AD object (check ObjectType GUIDs for DCSync)"},
+    "4672": {"ta": "TA0004", "meaning": "Special privileges assigned to new logon (SeDebugPrivilege / admin token)"},
+    "4688": {"ta": "TA0002", "meaning": "A new process has been created"},
+    "4697": {"ta": "TA0003", "meaning": "A service was installed in the system"},
+    "4698": {"ta": "TA0003", "meaning": "A scheduled task was created"},
+    "4720": {"ta": "TA0003", "meaning": "A user account was created"},
+    "4728": {"ta": "TA0003", "meaning": "A member was added to a security-enabled global group"},
+    "4732": {"ta": "TA0003", "meaning": "A member was added to a security-enabled local group"},
+    "4768": {"ta": "TA0006", "meaning": "Kerberos TGT was requested (AS-REQ)"},
+    "4769": {"ta": "TA0006", "meaning": "Kerberos service ticket was requested (TGS-REQ; check 0x17 RC4 for Kerberoasting)"},
+    "4776": {"ta": "TA0006", "meaning": "Domain controller attempted to validate credentials (NTLM)"},
+    "5140": {"ta": "TA0008", "meaning": "A network share object was accessed (ADMIN$/C$/IPC$)"},
+    "5145": {"ta": "TA0008", "meaning": "A network share object was checked for access"},
+    "7045": {"ta": "TA0003", "meaning": "A new Windows service was installed (System/Security event)"}
+  },
+  "zeek_conn_states": {
+    "S0": "Connection attempt seen, no reply (scanning, blocked C2, or down listener)",
+    "S1": "Connection established, not terminated",
+    "SF": "Normal establishment and termination (completed bidirectional session)",
+    "REJ": "Connection attempt rejected (RST from responder)",
+    "RSTO": "Connection established, originator aborted (RST)",
+    "RSTR": "Responder sent a RST",
+    "SH": "Originator sent SYN+FIN (scan/abnormal)",
+    "SHR": "Responder sent SYN+FIN",
+    "OTH": "Midstream traffic without SYN"
+  },
+  "kerberos_status_codes": {
+    "0x0": "KDC_ERR_NONE (Success)",
+    "0x6": "KDC_ERR_C_PRINCIPAL_UNKNOWN (Client principal unknown — user enumeration)",
+    "0x12": "KDC_ERR_CLIENT_REVOKED (Account disabled/locked)",
+    "0x17": "KDC_ERR_KEY_EXPIRED (Password expired)",
+    "0x18": "KDC_ERR_PREAUTH_FAILED (Wrong password — brute force / password spray)",
+    "0x1f": "KRB_AP_ERR_MODIFIED (Integrity check failed)",
+    "0x25": "KRB_AP_ERR_SKEW (Clock skew too great)"
+  }
+}

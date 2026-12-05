@@ -1,0 +1,31 @@
+{
+  "description": "Curated generalizable LOLBAS (Windows) and GTFOBins (Linux) high-precision abuse signatures.",
+  "lolbas": [
+    {"id": "LOL-01", "binary": "certutil", "pattern": "(?:-urlcache|-decode|-decodehex|-encode|http://|https://)", "ta": "TA0011", "technique": "T1105", "desc": "Certutil remote download or decode staging"},
+    {"id": "LOL-02", "binary": "mshta", "pattern": "(?:https?://|javascript:|vbscript:|\\.hta\\b)", "ta": "TA0005", "technique": "T1218.005", "desc": "MSHTA proxy execution of remote/script payload"},
+    {"id": "LOL-03", "binary": "rundll32", "pattern": "(?:javascript:|comsvcs\\.dll|minidump|url\\.dll|pcwutl\\.dll|\\\\users\\\\|\\\\temp\\\\|\\\\appdata\\\\|\\\\programdata\\\\)", "ta": "TA0005", "technique": "T1218.011", "desc": "Rundll32 proxy execution or LSASS MiniDump"},
+    {"id": "LOL-04", "binary": "regsvr32", "pattern": "(?:/s\\s|/i:https?://|scrobj\\.dll)", "ta": "TA0005", "technique": "T1218.010", "desc": "Regsvr32 squiblydoo / silent COM registration"},
+    {"id": "LOL-05", "binary": "bitsadmin", "pattern": "(?:/transfer|/addfile|https?://)", "ta": "TA0011", "technique": "T1197", "desc": "BITSAdmin file download staging"},
+    {"id": "LOL-06", "binary": "powershell", "pattern": "(?:-(?:e|en|enc|encodedcommand)\\s+[A-Za-z0-9+/=]{20,}|downloadstring|downloadfile|iex\\s*\\(|invoke-expression|frombase64string|-w\\s+hidden|add-mppreference|set-mppreference)", "ta": "TA0002", "technique": "T1059.001", "desc": "PowerShell encoded/download/evasion execution"},
+    {"id": "LOL-07", "binary": "wmic", "pattern": "(?:process\\s+call\\s+create|/node:|shadowcopy\\s+delete)", "ta": "TA0002", "technique": "T1047", "desc": "WMIC remote/local process execution or shadow wipe"},
+    {"id": "LOL-08", "binary": "schtasks", "pattern": "(?:/create\\s)", "ta": "TA0003", "technique": "T1053.005", "desc": "Scheduled task creation for persistence/execution"},
+    {"id": "LOL-09", "binary": "reg", "pattern": "(?:save\\s+hklm\\\\(?:sam|system|security)|add\\s+.*(?:currentversion\\\\run|image file execution|winlogon))", "ta": "TA0006", "technique": "T1003.002", "desc": "Registry hive dump or Run/IFEO persistence"},
+    {"id": "LOL-10", "binary": "vssadmin", "pattern": "(?:delete\\s+shadows|resize\\s+shadowstorage)", "ta": "TA0040", "technique": "T1490", "desc": "Volume shadow copy deletion"},
+    {"id": "LOL-11", "binary": "ntdsutil", "pattern": "(?:ifm|activate\\s+instance\\s+ntds)", "ta": "TA0006", "technique": "T1003.003", "desc": "NTDS.dit Active Directory credential dump"},
+    {"id": "LOL-12", "binary": "sc", "pattern": "(?:create\\s+.*binpath=|config\\s+.*binpath=)", "ta": "TA0003", "technique": "T1543.003", "desc": "Windows service creation/modification"},
+    {"id": "LOL-13", "binary": "wevtutil", "pattern": "(?:\\bcl\\b|clear-log)", "ta": "TA0005", "technique": "T1070.001", "desc": "Windows event log clearing"},
+    {"id": "LOL-14", "binary": "netsh", "pattern": "(?:interface\\s+portproxy\\s+add|advfirewall\\s+firewall\\s+add\\s+rule)", "ta": "TA0011", "technique": "T1090", "desc": "Netsh portproxy pivot or firewall bypass"},
+    {"id": "LOL-15", "binary": "msiexec", "pattern": "(?:/q.*https?://|/i\\s+https?://)", "ta": "TA0005", "technique": "T1218.007", "desc": "Msiexec quiet remote package execution"},
+    {"id": "LOL-16", "binary": "curl", "pattern": "(?:https?://.*(?:-o\\s|--output\\s|\\|\\s*(?:cmd|powershell|sh|bash))|-F\\s|--upload-file|-T\\s)", "ta": "TA0011", "technique": "T1105", "desc": "Curl payload download or exfiltration upload"}
+  ],
+  "gtfobins": [
+    {"id": "GTFO-01", "pattern": "(?:python3?|perl|ruby|php|lua|node)\\s+-[ce]\\s+.*(?:socket|pty\\.spawn|/bin/(?:ba)?sh|exec|os\\.system|subprocess)", "ta": "TA0002", "technique": "T1059", "desc": "Interpreter reverse shell or PTY spawn"},
+    {"id": "GTFO-02", "pattern": "(?:bash|sh|zsh)\\s+-i\\s+>&\\s*/dev/tcp/", "ta": "TA0011", "technique": "T1059.004", "desc": "Interactive /dev/tcp reverse shell"},
+    {"id": "GTFO-03", "pattern": "(?:curl|wget)\\s+[^\\n|;]*https?://[^\\n|;]*\\|\\s*(?:sh|bash|python3?|perl)", "ta": "TA0002", "technique": "T1105", "desc": "Remote script piped directly to shell"},
+    {"id": "GTFO-04", "pattern": "(?:find\\s+/\\s+.*-exec\\s+/bin/(?:ba)?sh|awk\\s+'BEGIN\\s*\\{system|vim\\s+-c\\s+':!/bin/|tar\\s+.*--checkpoint-action=exec=)", "ta": "TA0004", "technique": "T1548", "desc": "GTFOBins shell escape / privilege escalation"},
+    {"id": "GTFO-05", "pattern": "(?:chmod\\s+(?:u\\+s|\\+s|4755)\\s|visudo|echo\\s+.*>>\\s*/etc/sudoers|echo\\s+.*>>\\s*.*authorized_keys)", "ta": "TA0003", "technique": "T1548.001", "desc": "SUID backdoor, sudoers tamper, or SSH authorized_keys persistence"},
+    {"id": "GTFO-06", "pattern": "(?:nc|ncat|socat)\\s+.*(?:-e\\s+/bin/|exec:/bin/|mkfifo)", "ta": "TA0011", "technique": "T1095", "desc": "Netcat/socat reverse or bind shell"},
+    {"id": "GTFO-07", "pattern": "(?:tar\\s+-[a-z]*c[a-z]*f|zip\\s+-r|7z\\s+a)\\s+.*(?:/etc|/home|/var/www|/opt|/root)", "ta": "TA0009", "technique": "T1560", "desc": "Sensitive directory archiving for collection/exfiltration"},
+    {"id": "GTFO-08", "pattern": "(?:history\\s+-c|unset\\s+HISTFILE|rm\\s+-rf?\\s+/var/log|truncate\\s+-s\\s*0\\s+/var/log)", "ta": "TA0005", "technique": "T1070.002", "desc": "Linux anti-forensics log/history clearing"}
+  ]
+}
