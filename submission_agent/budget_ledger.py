@@ -95,6 +95,11 @@ CREATE TABLE IF NOT EXISTS settlements (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_settle_scen ON settlements(scenario_id);
+
+CREATE TABLE IF NOT EXISTS completed_scenarios (
+    scenario_id TEXT PRIMARY KEY,
+    finished_at REAL NOT NULL
+);
 """
 
 
@@ -198,6 +203,20 @@ class BudgetLedger:
         with self._lock:
             self._conn.close()
 
+    def mark_scenario_finished(self, scenario_id: str) -> None:
+        """Record scenario completion so 0-LLM-call scenarios release their reserved floor."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO completed_scenarios(scenario_id, finished_at) VALUES (?, ?)",
+                    (scenario_id, time.time()),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+
     def clear_stale_reservations(self, max_age_seconds: float = 300.0) -> None:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
@@ -235,6 +254,8 @@ class BudgetLedger:
                     SELECT scenario_id FROM settlements
                     UNION
                     SELECT scenario_id FROM reservations
+                    UNION
+                    SELECT scenario_id FROM completed_scenarios
                 )
                 """
             ).fetchall()
@@ -278,6 +299,8 @@ class BudgetLedger:
                             SELECT scenario_id FROM settlements
                             UNION
                             SELECT scenario_id FROM reservations
+                            UNION
+                            SELECT scenario_id FROM completed_scenarios
                         )
                         """
                     ).fetchall()

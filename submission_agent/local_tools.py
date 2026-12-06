@@ -28,6 +28,7 @@ from __future__ import annotations
 import base64
 import difflib
 import ipaddress
+import threading
 import json
 import math
 import os
@@ -146,27 +147,29 @@ def _open_sqlite_ro(db_path: Path | None) -> tuple[sqlite3.Connection | None, se
 
 
 _DUCKDB_SQLITE_EXT_OK: bool | None = None
+_DUCKDB_CHECK_LOCK = threading.Lock()
 
 
 def _can_use_duckdb_sqlite() -> bool:
     """Check once whether DuckDB's sqlite extension is pre-installed offline (zero network)."""
     global _DUCKDB_SQLITE_EXT_OK
-    if _DUCKDB_SQLITE_EXT_OK is not None:
-        return _DUCKDB_SQLITE_EXT_OK
-    try:
-        import duckdb  # type: ignore
-
-        dcon = duckdb.connect(":memory:")
+    with _DUCKDB_CHECK_LOCK:
+        if _DUCKDB_SQLITE_EXT_OK is not None:
+            return _DUCKDB_SQLITE_EXT_OK
         try:
-            dcon.execute("SET autoinstall_known_extensions=false")
-            dcon.execute("SET autoload_known_extensions=false")
-            dcon.execute("LOAD sqlite")
-            _DUCKDB_SQLITE_EXT_OK = True
-        finally:
-            dcon.close()
-    except Exception:
-        _DUCKDB_SQLITE_EXT_OK = False
-    return _DUCKDB_SQLITE_EXT_OK
+            import duckdb  # type: ignore
+
+            dcon = duckdb.connect(":memory:")
+            try:
+                dcon.execute("SET autoinstall_known_extensions=false")
+                dcon.execute("SET autoload_known_extensions=false")
+                dcon.execute("LOAD sqlite")
+                _DUCKDB_SQLITE_EXT_OK = True
+            finally:
+                dcon.close()
+        except Exception:
+            _DUCKDB_SQLITE_EXT_OK = False
+        return _DUCKDB_SQLITE_EXT_OK
 
 
 def _query_duckdb_or_sqlite(db_path: Path, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:

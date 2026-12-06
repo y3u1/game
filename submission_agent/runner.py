@@ -41,7 +41,7 @@ DATA_PATH = os.environ.get("DATA_PATH", "").strip()
 # 整题运行总时限安全预算（平台 60 分钟，默认留出 3 分钟缓冲）
 TOTAL_TIME_BUDGET_SECONDS = float(os.environ.get("AGENT_TOTAL_TIME_BUDGET", str(57 * 60)))
 MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "10"))
-MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "2"))))
+MAX_SCENARIO_WORKERS = max(1, min(10, int(os.environ.get("AGENT_SCENARIO_WORKERS", "7"))))
 AGENT_ENGINE = os.environ.get("AGENT_ENGINE", "langgraph").strip().lower()
 AGENT_BUDGET_MODE = os.environ.get("AGENT_BUDGET_MODE", "global").strip().lower()
 AGENT_A_BOARD_MAX_COST_RMB = float(os.environ.get("AGENT_A_BOARD_MAX_COST_RMB", "4.5"))
@@ -147,7 +147,10 @@ def _run_multi_scenario(
         max_cost = float(raw_max_cost)
     else:
         max_cost = AGENT_A_BOARD_MAX_COST_RMB if len(scenarios) <= 3 else AGENT_MAX_COST_RMB
-    elastic_cap = 2.2 if max_cost >= 10.0 else 0.55
+    if max_cost >= 10.0:
+        elastic_cap = round(max(0.55, min(2.2, (max_cost / max(1, len(scenarios))) * 1.15)), 4)
+    else:
+        elastic_cap = 0.55
     budget_mode = os.environ.get("AGENT_BUDGET_MODE", AGENT_BUDGET_MODE).strip().lower()
     run_id = os.environ.get("AGENT_RUN_ID", "").strip() or f"run_{int(time.time())}"
     custom_work = os.environ.get("AGENT_WORK_ROOT", "").strip()
@@ -175,7 +178,8 @@ def _run_multi_scenario(
         budget=budget,
         budget_ledger=budget_ledger,
     )
-    workers = min(MAX_SCENARIO_WORKERS, max(1, len(scenarios)))
+    configured_workers = max(1, min(10, int(os.environ.get("AGENT_SCENARIO_WORKERS", str(MAX_SCENARIO_WORKERS)))))
+    workers = min(configured_workers, max(1, len(scenarios)))
     print(
         f"[runner] engine={os.environ.get('AGENT_ENGINE', AGENT_ENGINE)} llm_configured={llm_client.is_configured} "
         f"models={llm_client.available_models} scenarios={len(scenarios)} workers={workers} "
@@ -247,6 +251,10 @@ def _run_multi_scenario(
                 pass
             return False
         finally:
+            try:
+                budget_ledger.mark_scenario_finished(name)
+            except Exception:
+                pass
             with completed_lock:
                 completed_count += 1
 

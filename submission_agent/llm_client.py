@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import sys
 import threading
 import time
@@ -313,9 +314,11 @@ class CompetitionLLMClient:
         if (desired_effort or "").lower() in ("high", "max") and os.environ.get("AGENT_ALLOW_HIGH_REASONING", "0") != "1":
             desired_effort = "low"
 
+        with self._client_lock:
+            disabled = target_model in self._disabled_reasoning_models
         effort = (
             None
-            if target_model in self._disabled_reasoning_models
+            if disabled
             else resolve_reasoning_effort(target_model, desired_effort)
         )
 
@@ -350,6 +353,7 @@ class CompetitionLLMClient:
             res_id: str | None = None
             reserved_rmb: float = 0.0
             settled = False
+            no_charge_error = False
             if self.budget_ledger is not None:
                 res_id, reserved_rmb = self.budget_ledger.reserve(
                     scenario_id=scen_key,
@@ -382,9 +386,11 @@ class CompetitionLLMClient:
                     target_model = chosen_fallback
                     kwargs["model"] = chosen_fallback
                     kwargs["max_tokens"] = downgraded_max
+                    with self._client_lock:
+                        disabled = target_model in self._disabled_reasoning_models
                     effort = (
                         None
-                        if target_model in self._disabled_reasoning_models
+                        if disabled
                         else resolve_reasoning_effort(target_model, "low")
                     )
                     if effort:
@@ -441,8 +447,10 @@ class CompetitionLLMClient:
                         f"[llm] model={target_model} rejected reasoning_effort={effort!r}; retrying without it",
                         file=sys.stderr,
                     )
+                    no_charge_error = True
                     kwargs.pop("extra_body", None)
-                    self._disabled_reasoning_models.add(target_model)
+                    with self._client_lock:
+                        self._disabled_reasoning_models.add(target_model)
                     continue
 
                 if any(
@@ -455,14 +463,21 @@ class CompetitionLLMClient:
                         "maximum context length",
                     )
                 ):
+                    no_charge_error = True
                     raise
+
+                if any(
+                    marker in msg
+                    for marker in ("429", "rate limit", "400", "502", "503", "504", "connection")
+                ):
+                    no_charge_error = True
 
                 retryable = any(
                     marker in msg
                     for marker in ("429", "rate limit", "timeout", "502", "503", "504", "500", "connection")
                 )
                 if retryable and attempt < self.max_retries:
-                    delay = min(15.0, 2.0 ** attempt)
+                    delay = min(15.0, (2.0 ** attempt) + random.uniform(0.2, 1.2))
                     if deadline_monotonic is not None and (deadline_monotonic - time.monotonic()) <= (delay + 1.0):
                         raise
                     print(
@@ -474,15 +489,18 @@ class CompetitionLLMClient:
                 raise
             finally:
                 if self.budget_ledger is not None and res_id is not None and not settled:
-                    self.budget_ledger.settle(
-                        res_id=res_id,
-                        scenario_id=scen_key,
-                        model=target_model,
-                        role=role or "",
-                        prompt_tokens=None,
-                        completion_tokens=None,
-                        pessimistic_fallback_rmb=reserved_rmb,
-                        status="error",
-                    )
+                    if no_charge_error:
+                        self.budget_ledger.release_without_charge(res_id)
+                    else:
+                        self.budget_ledger.settle(
+                            res_id=res_id,
+                            scenario_id=scen_key,
+                            model=target_model,
+                            role=role or "",
+                            prompt_tokens=None,
+                            completion_tokens=None,
+                            pessimistic_fallback_rmb=reserved_rmb,
+                            status="error",
+                        )
         assert last_error is not None
         raise last_error

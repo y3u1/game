@@ -27,6 +27,7 @@ import json
 import os
 import sqlite3
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -76,6 +77,11 @@ from submission_agent.local_tools import (
 )
 from submission_agent.log_store import ScenarioLogStore
 from submission_agent.skills import load_skill_delta, recommend_skills_for_scenario
+
+
+_STAGE0_CPU_SEMAPHORE = threading.BoundedSemaphore(
+    value=max(1, min(6, int(os.environ.get("AGENT_STAGE0_CONCURRENCY", "3"))))
+)
 from submission_agent.unified_engine import UnifiedScanResult
 from submission_agent.zircolite_tool import ZircoliteRunner
 
@@ -325,70 +331,71 @@ class LangGraphThreatHunter:
                 print(f"[stage0] hayabusa scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
                 return HayabusaTakajoResult(warnings=[str(exc)])
 
-        with ThreadPoolExecutor(max_workers=3) as s0_pool:
-            fut_u = s0_pool.submit(_run_unified)
-            fut_s = s0_pool.submit(_run_sigma)
-            fut_h = s0_pool.submit(_run_hayabusa)
-            unified_res = fut_u.result()
-            tier2_dets = fut_s.result()
-            hayabusa_res = fut_h.result()
+        with _STAGE0_CPU_SEMAPHORE:
+            with ThreadPoolExecutor(max_workers=3) as s0_pool:
+                fut_u = s0_pool.submit(_run_unified)
+                fut_s = s0_pool.submit(_run_sigma)
+                fut_h = s0_pool.submit(_run_hayabusa)
+                unified_res = fut_u.result()
+                tier2_dets = fut_s.result()
+                hayabusa_res = fut_h.result()
 
-        self.db_path = unified_res.db_path
-        tier1_dets = list(unified_res.detections)
+            self.db_path = unified_res.db_path
+            tier1_dets = list(unified_res.detections)
 
-        # 3. Inspect unified.db columns, hosts & source distribution
-        cols_set = zr.unified_engine.get_columns()
-        self.available_columns = sorted(cols_set)
-        if self.db_path is not None and self.db_path.is_file():
-            conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
-            try:
-                if "dhost" in cols_set:
-                    self.hosts_list = sorted(
-                        str(r[0])
-                        for r in conn.execute("SELECT DISTINCT dhost FROM logs WHERE dhost IS NOT NULL AND dhost != ''").fetchall()
-                    )
-                if "dsource" in cols_set:
-                    self.sources_count = {
-                        str(r[0]): int(r[1])
-                        for r in conn.execute("SELECT dsource, COUNT(*) FROM logs GROUP BY dsource").fetchall()
-                        if r[0]
-                    }
-            finally:
-                conn.close()
+            # 3. Inspect unified.db columns, hosts & source distribution
+            cols_set = zr.unified_engine.get_columns()
+            self.available_columns = sorted(cols_set)
+            if self.db_path is not None and self.db_path.is_file():
+                conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
+                try:
+                    if "dhost" in cols_set:
+                        self.hosts_list = sorted(
+                            str(r[0])
+                            for r in conn.execute("SELECT DISTINCT dhost FROM logs WHERE dhost IS NOT NULL AND dhost != ''").fetchall()
+                        )
+                    if "dsource" in cols_set:
+                        self.sources_count = {
+                            str(r[0]): int(r[1])
+                            for r in conn.execute("SELECT dsource, COUNT(*) FROM logs GROUP BY dsource").fetchall()
+                            if r[0]
+                        }
+                finally:
+                    conn.close()
 
-        self.available_surfaces = {
-            "windows": any(k in self.sources_count for k in ("sysmon", "security", "ecar")),
-            "linux": any(k in self.sources_count for k in ("syslog", "bash_history")),
-            "web": "web" in self.sources_count,
-            "zeek": any(k.startswith("zeek_") for k in self.sources_count),
-            "multi_host": len(self.hosts_list) >= 2,
-        }
+            self.available_surfaces = {
+                "windows": any(k in self.sources_count for k in ("sysmon", "security", "ecar")),
+                "linux": any(k in self.sources_count for k in ("syslog", "bash_history")),
+                "web": "web" in self.sources_count,
+                "zeek": any(k.startswith("zeek_") for k in self.sources_count),
+                "multi_host": len(self.hosts_list) >= 2,
+            }
 
-        # 4. Build Heterogeneous Provenance Graph + Pre-warm pure-local suites CONCURRENTLY
-        with ThreadPoolExecutor(max_workers=4) as suite_pool:
-            f_graph = suite_pool.submit(ProvenanceGraph, self.db_path)
-            f_hij = suite_pool.submit(scan_hijack_and_lolbas, self.db_path, scope="all", max_hits=30, log_store=self.log_store)
-            f_ws = suite_pool.submit(scan_windows_security_high_signal, self.db_path, max_hits=20) if self.available_surfaces["windows"] else None
-            f_dos = suite_pool.submit(build_soc_hunting_dossier, self.db_path, max_per_table=5)
-            f_pp = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="process", top_k=10)
-            f_ppc = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="parent_child", top_k=10)
-            f_pm = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="module", top_k=10)
-            f_rita = suite_pool.submit(run_rita_zeek_hunting, self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else None
-            f_web = suite_pool.submit(scan_web_logs, self.log_store, 20) if self.available_surfaces["web"] else None
-            f_lnx = suite_pool.submit(scan_linux_logs, self.log_store, 20) if self.available_surfaces["linux"] else None
-            f_zeek = suite_pool.submit(scan_zeek_logs, self.log_store, 20) if self.available_surfaces["zeek"] else None
+            # 4. Build Heterogeneous Provenance Graph + Pre-warm pure-local suites CONCURRENTLY
+            with ThreadPoolExecutor(max_workers=4) as suite_pool:
+                f_graph = suite_pool.submit(ProvenanceGraph, self.db_path)
+                f_hij = suite_pool.submit(scan_hijack_and_lolbas, self.db_path, scope="all", max_hits=30, log_store=self.log_store)
+                f_ws = suite_pool.submit(scan_windows_security_high_signal, self.db_path, max_hits=20) if self.available_surfaces["windows"] else None
+                f_dos = suite_pool.submit(build_soc_hunting_dossier, self.db_path, max_per_table=5)
+                f_pp = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="process", top_k=10)
+                f_ppc = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="parent_child", top_k=10)
+                f_pm = suite_pool.submit(run_peer_group_outliers, self.db_path, entity_type="module", top_k=10)
+                f_rita = suite_pool.submit(run_rita_zeek_hunting, self.db_path, mode="all", top_k=10) if self.available_surfaces["zeek"] else None
+                f_web = suite_pool.submit(scan_web_logs, self.log_store, 20) if self.available_surfaces["web"] else None
+                f_lnx = suite_pool.submit(scan_linux_logs, self.log_store, 20) if self.available_surfaces["linux"] else None
+                f_zeek = suite_pool.submit(scan_zeek_logs, self.log_store, 20) if self.available_surfaces["zeek"] else None
 
-            self.graph = f_graph.result()
-            hijack_lol_res = f_hij.result()
-            winsec_res = f_ws.result() if f_ws is not None else {"hits": []}
-            dossier_raw = f_dos.result()
-            peer_proc_res = f_pp.result()
-            peer_pc_res = f_ppc.result()
-            peer_mod_res = f_pm.result()
-            rita_res = f_rita.result() if f_rita is not None else {"hits": []}
-            web_hits = f_web.result() if f_web is not None else []
-            linux_hits = f_lnx.result() if f_lnx is not None else []
-            zeek_hits = f_zeek.result() if f_zeek is not None else []
+                self.graph = f_graph.result()
+                hijack_lol_res = f_hij.result()
+                winsec_res = f_ws.result() if f_ws is not None else {"hits": []}
+                dossier_raw = f_dos.result()
+                peer_proc_res = f_pp.result()
+                peer_pc_res = f_ppc.result()
+                peer_mod_res = f_pm.result()
+                rita_res = f_rita.result() if f_rita is not None else {"hits": []}
+                web_hits = f_web.result() if f_web is not None else []
+                linux_hits = f_lnx.result() if f_lnx is not None else []
+                zeek_hits = f_zeek.result() if f_zeek is not None else []
 
         self.executor = LocalToolExecutor(
             db_path=self.db_path,
@@ -927,12 +934,15 @@ class LangGraphThreatHunter:
         """[LLM] Role 2: Chain Investigator (flagship glm-5.3 on zero-Tier1 scenarios, deepseek-v4.1-flash otherwise)."""
         msgs = list(state.get("messages") or [])
         turn_idx = int(state.get("turn_idx") or 0)
+        flagship_max_turns = max(1, int(os.environ.get("AGENT_FLAGSHIP_INVESTIGATOR_TURNS", "3")))
         if self._investigator_role is None:
-            if not self._tier1_ev_ids and self._budget_remaining() >= 0.75:
+            if not self._tier1_ev_ids and self._budget_remaining() >= 0.60 and turn_idx < flagship_max_turns:
                 self._investigator_role = "chain_investigator_flagship"
             else:
                 self._investigator_role = "chain_investigator"
-        elif self._investigator_role == "chain_investigator_flagship" and self._budget_remaining() < 0.35:
+        elif self._investigator_role == "chain_investigator_flagship" and (
+            turn_idx >= flagship_max_turns or self._budget_remaining() < 0.35
+        ):
             self._investigator_role = "chain_investigator"
 
         try:

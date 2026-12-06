@@ -456,6 +456,7 @@ class HayabusaTakajoRunner:
 
             hb_exe = self.hayabusa_home / "hayabusa"
             hb_timeout = max(5, int(timeout_seconds * 0.75))
+            hb_threads = max(1, min(4, int(os.environ.get("AGENT_HAYABUSA_THREADS", "2"))))
             hb_cmd = [
                 str(hb_exe),
                 "dfir-timeline",
@@ -468,6 +469,8 @@ class HayabusaTakajoRunner:
                 "jsonl",
                 "-p",
                 "super-verbose",
+                "--threads",
+                str(hb_threads),
                 "-w",
                 "-N",
                 "-q",

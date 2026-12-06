@@ -1815,6 +1815,128 @@ class TestLangGraphFramework(unittest.TestCase):
         self.assertEqual(rec["primary"], "host_hunting")
         self.assertIn("network_and_lateral_hunting", rec["secondary"])
 
+    def test_23_seven_way_concurrency_budget_fixes_and_flagship_turn_cap(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from submission_agent import runner
+
+        self.assertEqual(runner.MAX_SCENARIO_WORKERS, 7)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1. mark_scenario_finished frees 0-LLM-call scenario's reserved floor
+            ledger = BudgetLedger(
+                root / "b_fin.db",
+                run_id="r23a",
+                hard_limit_rmb=10.0,
+                mode="global",
+                total_scenarios=2,
+                safety_margin=0.0,
+                floor_ratio=0.65,
+                elastic_cap_per_scenario_rmb=5.0,
+            )
+            rem_before = ledger.scenario_remaining_rmb("s1")
+            ledger.mark_scenario_finished("s2")
+            rem_after = ledger.scenario_remaining_rmb("s1")
+            self.assertGreater(rem_after, rem_before)
+            self.assertAlmostEqual(rem_after, 8.25, places=4)
+            ledger.close()
+
+            # 2. 429 rate-limit error releases reservation without charge (0 RMB, 0 settlements)
+            ledger_429 = BudgetLedger(root / "b_429.db", run_id="r23b", hard_limit_rmb=10.0, mode="global", total_scenarios=1)
+            client_429 = CompetitionLLMClient(
+                base_url="http://localhost:9999/v1",
+                api_key="test",
+                available_models=["deepseek-v4.1-flash"],
+                budget_ledger=ledger_429,
+                max_retries=0,
+            )
+            fake_openai = SimpleNamespace(
+                chat=SimpleNamespace(
+                    completions=SimpleNamespace(
+                        create=lambda **kw: (_ for _ in ()).throw(RuntimeError("Error code: 429 - rate limit exceeded"))
+                    )
+                )
+            )
+            with patch.object(client_429, "_get_client", return_value=fake_openai):
+                with self.assertRaises(RuntimeError):
+                    client_429.chat_completion(messages=[{"role": "user", "content": "hi"}], scenario_id="s429")
+            summ = ledger_429.summary()
+            self.assertEqual(summ["calls"], 0)
+            self.assertEqual(summ["total_cost_rmb"], 0.0)
+            ledger_429.close()
+
+            # 3. 7 concurrent worker threads reserving & settling safely on shared BudgetLedger + CompetitionLLMClient
+            ledger_7 = BudgetLedger(root / "b_7.db", run_id="r23c", hard_limit_rmb=18.8, mode="global", total_scenarios=21)
+            client_7 = CompetitionLLMClient(
+                base_url="http://localhost:9999/v1",
+                api_key="test",
+                available_models=["glm-5.3", "deepseek-v4.1-flash"],
+                budget_ledger=ledger_7,
+                max_retries=0,
+            )
+            fake_ok_openai = SimpleNamespace(
+                chat=SimpleNamespace(
+                    completions=SimpleNamespace(
+                        create=lambda **kw: SimpleNamespace(
+                            choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok", tool_calls=[]))],
+                            usage=SimpleNamespace(
+                                prompt_tokens=1000,
+                                completion_tokens=100,
+                                prompt_tokens_details=SimpleNamespace(cached_tokens=800),
+                                completion_tokens_details=SimpleNamespace(reasoning_tokens=0),
+                            ),
+                        )
+                    )
+                )
+            )
+            with patch.object(client_7, "_get_client", return_value=fake_ok_openai):
+                with ThreadPoolExecutor(max_workers=7) as pool:
+                    futs = [
+                        pool.submit(
+                            client_7.chat_completion,
+                            messages=[{"role": "user", "content": f"scen-{i}"}],
+                            role="triage_scout",
+                            scenario_id=f"scen-{i}",
+                        )
+                        for i in range(7)
+                    ]
+                    for fut in futs:
+                        fut.result()
+            self.assertEqual(ledger_7.summary()["calls"], 7)
+            ledger_7.close()
+
+            # 4. Flagship turn cap on zero-Tier1 scenario: turns 0..2 -> chain_investigator_flagship, turn 3 -> chain_investigator
+            _, idx_p, data_d = _create_synthetic_scenario(root)
+            ls = ScenarioLogStore("v23_scen", idx_p, data_d)
+            ledger_f = BudgetLedger(root / "b_f.db", run_id="r23d", hard_limit_rmb=18.8, mode="global", total_scenarios=21)
+            hunter = LangGraphThreatHunter(
+                log_store=ls,
+                llm_client=CompetitionLLMClient(base_url="http://localhost:9999/v1", api_key="test", available_models=["glm-5.3", "deepseek-v4.1-flash"]),
+                workdir=root / "h23",
+                run_id="r23d",
+                budget_ledger=ledger_f,
+            )
+            roles_seen: list[str] = []
+
+            def fake_cap_chat(**kwargs):
+                roles_seen.append(kwargs["role"])
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="done", tool_calls=[]))],
+                    usage=None,
+                )
+
+            with patch.object(hunter.llm_client, "chat_completion", side_effect=fake_cap_chat):
+                for t in range(4):
+                    hunter.node_core_hunter({"messages": [], "turn_idx": t})
+            self.assertEqual(
+                roles_seen,
+                ["chain_investigator_flagship", "chain_investigator_flagship", "chain_investigator_flagship", "chain_investigator"],
+            )
+            hunter.evidence_store.close()
+            ledger_f.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
