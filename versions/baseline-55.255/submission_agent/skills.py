@@ -19,6 +19,9 @@ class HuntingSkill:
     guidance: str
     recommended_tools: tuple[str, ...]
     exit_criteria: str
+    trigger: str = ""
+    max_queries: int = 0
+    counterevidence: str = ""
 
 
 SKILLS_REGISTRY: dict[str, HuntingSkill] = {
@@ -76,6 +79,43 @@ SKILLS_REGISTRY: dict[str, HuntingSkill] = {
     ),
 }
 
+INVESTIGATION_SKILLS: dict[str, HuntingSkill] = {
+    "process_causality": HuntingSkill(
+        "process_causality",
+        "Process causal chain",
+        (),
+        "Find a directly supported parent, child, file write or load relationship. Name the exact fields.",
+        ("query_unified_sql",),
+        "Return direct relationships or specify the missing field.",
+        trigger="An indexed process or file anchor has an unexplained predecessor or successor.",
+        max_queries=1,
+        counterevidence="Describe how an unrelated process, reused PID, or ordinary background task could explain the rows.",
+    ),
+    "host_network_link": HuntingSkill(
+        "host_network_link",
+        "Host and network correlation",
+        ("network_or_multihost",),
+        "Verify the mapping between asset, connection direction, time and process. Cite addresses or a shared connection ID.",
+        ("query_unified_sql",),
+        "Return a reproducible cross-source relation or name the missing telemetry.",
+        trigger="A host or network anchor has an unexplained relationship to a second source.",
+        max_queries=1,
+        counterevidence="A shared host, common address, or nearby timestamp alone is insufficient.",
+    ),
+    "background_counterevidence": HuntingSkill(
+        "background_counterevidence",
+        "Routine operations counterevidence",
+        (),
+        "Compare a suspected transaction against routine installation, inventory and updating across hosts.",
+        ("query_unified_sql",),
+        "Return supported background observations or report insufficient data.",
+        trigger="A proposed anchor resembles duplicated, recurring or fleet-wide activity.",
+        max_queries=1,
+        counterevidence="Check for independent incident evidence and note observations from the same transaction.",
+    ),
+}
+SKILLS_REGISTRY.update(INVESTIGATION_SKILLS)
+
 
 def load_skill_delta(
     target_skill: str,
@@ -103,7 +143,7 @@ def load_skill_delta(
                 "recommended_tools": list(fallback.recommended_tools),
                 "exit_criteria": fallback.exit_criteria,
             }
-    return {
+    result = {
         "active_skill": skill.skill_id,
         "title": skill.title,
         "reason": reason[:160],
@@ -111,3 +151,11 @@ def load_skill_delta(
         "recommended_tools": list(skill.recommended_tools),
         "exit_criteria": skill.exit_criteria,
     }
+    if skill.max_queries:
+        result.update(
+            trigger=skill.trigger,
+            max_queries=skill.max_queries,
+            counterevidence=skill.counterevidence,
+            output_fields=["candidate_ids", "support_ids", "relation", "counterevidence", "missing"],
+        )
+    return result

@@ -1955,7 +1955,7 @@ def get_adjudicator_tool_schemas() -> list[dict[str, Any]]:
     return tools
 
 
-def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
+def get_triage_scout_tool_schemas(*, investigation_tasks: bool = False) -> list[dict[str, Any]]:
     """Focused 6-tool suite for Stage 1 Triage Scout."""
     keep = {
         "get_records_by_ids",
@@ -1985,6 +1985,25 @@ def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
             },
         }
     )
+    if investigation_tasks:
+        from submission_agent.skills import INVESTIGATION_SKILLS
+
+        properties = tools[-1]["function"]["parameters"]["properties"]
+        properties["investigation_tasks"] = {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "skill": {"type": "string", "enum": list(INVESTIGATION_SKILLS)},
+                    "anchor_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+                    "question": {"type": "string"},
+                    "support": {"type": "string"},
+                    "weaken": {"type": "string"},
+                },
+                "required": ["skill", "anchor_ids", "question", "support", "weaken"],
+            },
+        }
     return tools
 
 

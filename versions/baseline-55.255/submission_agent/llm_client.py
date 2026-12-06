@@ -8,13 +8,22 @@ retries transient errors, and tracks estimated RMB cost against the 5 RMB cap.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
+import random
 import sys
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
+
+from submission_agent.request_scheduler import ModelUnavailableError, RequestScheduler
 
 
 # Pricing in RMB per 1M tokens: (input_price, output_price) — official 5-model roster
@@ -209,6 +218,38 @@ class BudgetExceededError(RuntimeError):
     """Raised when estimated LLM spend reaches the configured safety ceiling."""
 
 
+def _retry_after(exc: Exception, default: float) -> float:
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    value = headers.get("Retry-After") or headers.get("retry-after")
+    if not value:
+        return default
+    try:
+        seconds = float(value)
+        return max(0.0, seconds) if math.isfinite(seconds) else default
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError):
+            return default
+
+
+class _SendFailed(Exception):
+    def __init__(self, error: Exception, model: str, reasoning_requested: bool) -> None:
+        super().__init__(str(error))
+        self.error = error
+        self.model = model
+        self.reasoning_requested = reasoning_requested
+
+
+def _token_detail(details: Any, key: str) -> int:
+    if isinstance(details, dict):
+        return int(details.get(key, 0) or 0)
+    return int(getattr(details, key, 0) or 0)
+
+
 class CompetitionLLMClient:
     """Thread-safe OpenAI SDK wrapper with role-based model routing & budget tracking."""
 
@@ -223,7 +264,9 @@ class CompetitionLLMClient:
         budget: BudgetTracker | None = None,
         budget_ledger: Any = None,
         timeout_seconds: float = 180.0,
-        max_retries: int = 3,
+        max_retries: int = 2,
+        trace_path: Path | None = None,
+        run_id: str = "default",
     ) -> None:
         self.base_url = (base_url if base_url is not None else os.environ.get("OPENAI_BASE_URL", "")).strip()
         self.api_key = (api_key if api_key is not None else os.environ.get("OPENAI_API_KEY", "")).strip()
@@ -244,7 +287,15 @@ class CompetitionLLMClient:
         )
         self.budget_ledger = budget_ledger
         self.timeout_seconds = timeout_seconds
-        self.max_retries = max_retries
+        self.max_retries = max(0, min(max_retries, 2))
+        self.scheduler = RequestScheduler(
+            max_inflight=int(os.environ.get("AGENT_MODEL_INFLIGHT", "4")),
+            per_scenario=int(os.environ.get("AGENT_SCENE_MODEL_INFLIGHT", "2")),
+        )
+        self.trace_path = trace_path
+        self.run_id = run_id
+        self._trace_lock = threading.Lock()
+        self._credential_rejected = threading.Event()
         self._client: Any = None
         self._client_lock = threading.Lock()
         self._disabled_reasoning_models: set[str] = set()
@@ -277,6 +328,15 @@ class CompetitionLLMClient:
                 )
             return self._client
 
+    def _trace(self, event: dict[str, Any]) -> None:
+        if self.trace_path is None:
+            return
+        try:
+            with self._trace_lock, self.trace_path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps({"run_id": self.run_id, **event}, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            print(f"[llm-trace] {type(exc).__name__}: {exc}", file=sys.stderr)
+
     def chat_completion(
         self,
         *,
@@ -289,6 +349,8 @@ class CompetitionLLMClient:
         role: str | None = None,
         scenario_id: str | None = None,
         deadline_monotonic: float | None = None,
+        evidence_revision: int | None = None,
+        skill_id: str | None = None,
     ) -> Any:
         """Call /chat/completions with role routing, atomic budget reserve/settle, cache billing & retry."""
         if self.budget.exhausted():
@@ -330,196 +392,196 @@ class CompetitionLLMClient:
         est_prompt_tokens = max(256, int(est_chars / 2.6))
 
         scen_key = scenario_id or "_global"
-        kwargs: dict[str, Any] = {
-            "model": target_model,
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
-        if tools:
-            kwargs["tools"] = tools
-            kwargs["tool_choice"] = "auto"
-        if effort:
-            kwargs["extra_body"] = {"reasoning_effort": effort}
+        logical_id = uuid.uuid4().hex
+        deadline = deadline_monotonic if deadline_monotonic is not None else float("inf")
+        priority = role in {"tactic_mapper", "technique_worker", "independent_critic"}
+        schema_hash = hashlib.sha256(json.dumps(tools, sort_keys=True).encode()).hexdigest()
+        prefix = [message for message in messages[:1] if message.get("role") == "system"]
+        prefix_hash = hashlib.sha256(
+            json.dumps(prefix, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        options = [(target_model, max_tokens)]
+        reduced_tokens = min(max_tokens, 2048)
+        for fallback in (target_model, "deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash"):
+            candidate = (fallback, reduced_tokens)
+            if candidate not in options and fallback in self.available_models:
+                options.append(candidate)
 
-        client = self._get_client()
-        last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
-            if deadline_monotonic is not None:
-                rem = deadline_monotonic - time.monotonic()
-                if rem <= 0.5:
-                    raise TimeoutError(f"Deadline exceeded before LLM call (scenario={scen_key})")
-                kwargs["timeout"] = max(0.5, min(self.timeout_seconds, rem))
-
-            res_id: str | None = None
-            reserved_rmb: float = 0.0
-            settled = False
-            if self.budget_ledger is not None:
-                res_id, reserved_rmb = self.budget_ledger.reserve(
-                    scenario_id=scen_key,
-                    model=kwargs["model"],
-                    est_prompt_tokens=est_prompt_tokens,
-                    max_tokens=kwargs["max_tokens"],
-                )
-                if res_id is None:
-                    orig_model = target_model
-                    orig_max = kwargs["max_tokens"]
-                    orig_needed = reserved_rmb
-                    downgraded_max = min(kwargs["max_tokens"], 2048)
-                    candidates: list[str] = []
-                    if downgraded_max < kwargs["max_tokens"]:
-                        candidates.append(target_model)
-                    for m in ("deepseek-v4.1-flash", "glm-5.3-flash", "hy4-flash"):
-                        if (not self.available_models or m in self.available_models) and m not in candidates:
-                            if not (m == target_model and downgraded_max == kwargs["max_tokens"]):
-                                candidates.append(m)
-                    chosen_fallback: str | None = None
-                    for cand in candidates:
-                        res_id, reserved_rmb = self.budget_ledger.reserve(
-                            scenario_id=scen_key,
-                            model=cand,
-                            est_prompt_tokens=est_prompt_tokens,
-                            max_tokens=downgraded_max,
-                        )
-                        if res_id is not None:
-                            chosen_fallback = cand
-                            break
-                    if res_id is None or chosen_fallback is None:
-                        raise BudgetExceededError(
-                            f"BudgetLedger hard cap reached for scenario={scen_key} (needed ~{reserved_rmb:.4f} RMB)"
-                        )
-                    target_model = chosen_fallback
-                    kwargs["model"] = chosen_fallback
-                    kwargs["max_tokens"] = downgraded_max
-                    effort = (
-                        None
-                        if target_model in self._disabled_reasoning_models
-                        else resolve_reasoning_effort(target_model, "low")
-                    )
-                    if effort:
-                        kwargs["extra_body"] = {"reasoning_effort": effort}
-                    else:
-                        kwargs.pop("extra_body", None)
-                    print(
-                        f"[llm-fallback] scen={scen_key} role={role or ''} orig={orig_model}/{orig_max} "
-                        f"-> fallback={chosen_fallback}/{downgraded_max} effort={effort} needed={orig_needed:.4f}RMB",
-                        file=sys.stderr,
-                    )
-
             try:
-                t_call = time.monotonic()
-                response = client.chat.completions.create(**kwargs)
-                lat = time.monotonic() - t_call
-                usage = getattr(response, "usage", None)
-                in_tok = int(getattr(usage, "prompt_tokens", 0) or 0) if usage is not None else 0
-                out_tok = int(getattr(usage, "completion_tokens", 0) or 0) if usage is not None else 0
-                pt_det = getattr(usage, "prompt_tokens_details", None) if usage is not None else None
-                ct_det = getattr(usage, "completion_tokens_details", None) if usage is not None else None
-                cached_tok = int(
-                    (pt_det.get("cached_tokens") if isinstance(pt_det, dict) else getattr(pt_det, "cached_tokens", 0)) or 0
-                ) if pt_det is not None else 0
-                reason_tok = int(
-                    (ct_det.get("reasoning_tokens") if isinstance(ct_det, dict) else getattr(ct_det, "reasoning_tokens", 0)) or 0
-                ) if ct_det is not None else 0
-
-                call_cost = 0.0
-                if usage is not None:
-                    call_cost = self.budget.record(
-                        target_model,
-                        in_tok,
-                        out_tok,
-                        cached_tokens=cached_tok,
-                        reasoning_tokens=reason_tok,
-                    )
-                if self.budget_ledger is not None and res_id is not None:
-                    call_cost = self.budget_ledger.settle(
-                        res_id=res_id,
-                        scenario_id=scen_key,
-                        model=target_model,
-                        role=role or "",
-                        prompt_tokens=in_tok if usage is not None else None,
-                        cached_tokens=cached_tok,
-                        completion_tokens=out_tok if usage is not None else None,
-                        reasoning_tokens=reason_tok,
-                        pessimistic_fallback_rmb=reserved_rmb,
-                        status="ok",
-                    )
-                    settled = True
-                choices = getattr(response, "choices", None) or []
-                c0 = choices[0] if choices else None
-                fr = str(getattr(c0, "finish_reason", "") or "") if c0 is not None else ""
-                c0_msg = getattr(c0, "message", None) if c0 is not None else None
-                tc_count = len(getattr(c0_msg, "tool_calls", None) or []) if c0_msg is not None else 0
-                cache_pct = (cached_tok * 100.0 / in_tok) if in_tok > 0 else 0.0
-                reason_pct = (reason_tok * 100.0 / out_tok) if out_tok > 0 else 0.0
-                rem_str = (
-                    f"{self.budget_ledger.scenario_remaining_rmb(scen_key):.4f}RMB"
-                    if self.budget_ledger is not None
-                    else f"{self.budget.remaining_rmb():.4f}RMB"
-                )
-                print(
-                    f"[llm] scen={scen_key} role={role or ''} model={target_model} effort={effort} "
-                    f"max_tok={kwargs['max_tokens']} lat={lat:.1f}s fr={fr} tcs={tc_count} "
-                    f"in={in_tok}(cached={cached_tok},{cache_pct:.0f}%) "
-                    f"out={out_tok}(reason={reason_tok},{reason_pct:.0f}%) "
-                    f"cost={call_cost:.4f}RMB rem={rem_str}",
-                    file=sys.stderr,
-                )
-                return response
-            except Exception as exc:
-                last_error = exc
-                msg = str(exc).lower()
-                if (
-                    "reasoning_effort" in msg
-                    and ("400" in msg or "invalid" in msg or "unsupported" in msg)
-                    and "extra_body" in kwargs
+                for candidate_model, candidate_tokens in options:
+                    queued = time.monotonic()
+                    event = {
+                        "scenario_id": scen_key,
+                        "role": role,
+                        "logical_request_id": logical_id,
+                        "attempt": attempt + 1,
+                        "model": candidate_model,
+                        "queued_monotonic": queued,
+                        "tool_schema_sha256": schema_hash,
+                        "system_prefix_sha256": prefix_hash,
+                        "estimated_prompt_tokens": est_prompt_tokens,
+                        "max_tokens": candidate_tokens,
+                        "revision": evidence_revision,
+                        "skill": skill_id,
+                    }
+                    try:
+                        with self.scheduler.slot(
+                            scen_key, candidate_model, deadline, priority=priority
+                        ) as admitted:
+                            event["admitted_monotonic"] = admitted
+                            if self._credential_rejected.is_set():
+                                raise PermissionError("Model account credential has been rejected")
+                            chosen_effort = effort if candidate_model == target_model else (
+                                resolve_reasoning_effort(candidate_model, "low")
+                            )
+                            if candidate_model in self._disabled_reasoning_models:
+                                chosen_effort = None
+                            request = {
+                                "model": candidate_model,
+                                "messages": messages,
+                                "max_tokens": candidate_tokens,
+                                "temperature": temperature,
+                            }
+                            if tools:
+                                request.update(tools=tools, tool_choice="auto")
+                            if chosen_effort:
+                                request["extra_body"] = {"reasoning_effort": chosen_effort}
+                            response = self._send_attempt(request, event, deadline, attempt)
+                            return response
+                    except BudgetExceededError:
+                        event["status"] = "budget_rejected"
+                    except ModelUnavailableError:
+                        event["status"] = "model_unavailable"
+                    finally:
+                        event.setdefault("status", "not_sent")
+                        event["finished_monotonic"] = time.monotonic()
+                        self._trace(event)
+                if event["status"] == "model_unavailable":
+                    raise ModelUnavailableError(f"No permitted model available for {scen_key}")
+                raise BudgetExceededError(f"BudgetLedger hard cap reached for scenario={scen_key}")
+            except _SendFailed as failure:
+                exc = failure.error
+                status = getattr(exc, "status_code", None)
+                reason = str(exc).lower()
+                if "reasoning_effort" in reason and failure.reasoning_requested and (
+                    status == 400 or "unsupported" in reason or "invalid" in reason
                 ):
-                    print(
-                        f"[llm] model={target_model} rejected reasoning_effort={effort!r}; retrying without it",
-                        file=sys.stderr,
+                    self._disabled_reasoning_models.add(failure.model)
+                    retryable = True
+                    delay = 0.0
+                else:
+                    retryable = status in {408, 429, 500, 502, 503, 504} or (
+                        status is None and any(
+                            word in type(exc).__name__.lower() for word in ("timeout", "connection")
+                        )
                     )
-                    kwargs.pop("extra_body", None)
-                    self._disabled_reasoning_models.add(target_model)
-                    continue
-
-                if any(
-                    marker in msg
-                    for marker in (
-                        "prompt_too_long",
-                        "prompt is too long",
-                        "too many tokens",
-                        "context_length_exceeded",
-                        "maximum context length",
-                    )
-                ):
-                    raise
-
-                retryable = any(
-                    marker in msg
-                    for marker in ("429", "rate limit", "timeout", "502", "503", "504", "500", "connection")
-                )
-                if retryable and attempt < self.max_retries:
-                    delay = min(15.0, 2.0 ** attempt)
-                    if deadline_monotonic is not None and (deadline_monotonic - time.monotonic()) <= (delay + 1.0):
-                        raise
-                    print(
-                        f"[llm] transient error ({type(exc).__name__}), retrying in {delay:.1f}s...",
-                        file=sys.stderr,
-                    )
+                    if status == 403:
+                        options = [option for option in options if option[0] != failure.model]
+                        if not options:
+                            raise exc
+                        retryable = True
+                    delay = 0.0 if status in {403, 429} else min(15.0, 2.0 ** attempt) + random.uniform(0, 0.25)
+                if not retryable or attempt == self.max_retries or time.monotonic() + delay >= deadline:
+                    raise exc
+                if delay:
                     time.sleep(delay)
-                    continue
-                raise
-            finally:
-                if self.budget_ledger is not None and res_id is not None and not settled:
-                    self.budget_ledger.settle(
-                        res_id=res_id,
-                        scenario_id=scen_key,
-                        model=target_model,
-                        role=role or "",
-                        prompt_tokens=None,
-                        completion_tokens=None,
-                        pessimistic_fallback_rmb=reserved_rmb,
-                        status="error",
-                    )
-        assert last_error is not None
-        raise last_error
+        raise AssertionError("Request attempts exhausted")
+
+    def _send_attempt(
+        self, request: dict[str, Any], event: dict[str, Any], deadline: float, attempt: int
+    ) -> Any:
+        """Reserve on admission, then account for the attempt before another send."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.5:
+            raise TimeoutError("Deadline exceeded before sending model request")
+        model = request["model"]
+        scene = event["scenario_id"]
+        role = event["role"] or ""
+        client = self._get_client()
+        if self.budget.exhausted():
+            raise BudgetExceededError(f"LLM budget exhausted for scenario={scene}")
+
+        reservation = None
+        reserved = 0.0
+        if self.budget_ledger is not None:
+            reservation, reserved = self.budget_ledger.reserve(
+                scenario_id=scene,
+                model=model,
+                est_prompt_tokens=event["estimated_prompt_tokens"],
+                max_tokens=request["max_tokens"],
+            )
+            if reservation is None:
+                raise BudgetExceededError(f"Cannot reserve ~{reserved:.4f} RMB for {scene}")
+        event["reserved_rmb"] = reserved
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.5 or self._credential_rejected.is_set():
+            if reservation is not None:
+                self.budget_ledger.release_without_charge(reservation)
+            if self._credential_rejected.is_set():
+                raise PermissionError("Model account credential has been rejected")
+            raise TimeoutError("Deadline exceeded after reserving model budget")
+
+        event["sent_monotonic"] = time.monotonic()
+        try:
+            response = client.chat.completions.create(
+                **request, timeout=min(self.timeout_seconds, remaining)
+            )
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            if status == 429:
+                default = min(15.0, 2.0 ** attempt)
+                self.scheduler.cool_down(model, _retry_after(exc, default) + random.uniform(0, 0.25))
+            elif status == 401:
+                self._credential_rejected.set()
+                for available_model in {model, *self.available_models}:
+                    self.scheduler.disable(available_model)
+            elif status == 403:
+                self.scheduler.disable(model)
+            rejected = status in {400, 401, 403, 404, 422, 429}
+            event.update(
+                status="provider_rejected" if rejected else "sent_result_unknown",
+                http_status=status,
+                error_type=type(exc).__name__,
+            )
+            if reservation is not None:
+                event["cost_rmb"] = self.budget_ledger.settle(
+                    res_id=reservation, scenario_id=scene, model=model, role=role,
+                    prompt_tokens=0 if rejected else None,
+                    completion_tokens=0 if rejected else None,
+                    pessimistic_fallback_rmb=reserved, status=event["status"],
+                )
+            raise _SendFailed(exc, model, "extra_body" in request) from exc
+
+        event["received_monotonic"] = time.monotonic()
+        event["provider_response_id"] = getattr(response, "id", None)
+        usage = getattr(response, "usage", None)
+        prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+        completion = int(getattr(usage, "completion_tokens", 0) or 0)
+        prompt_details = getattr(usage, "prompt_tokens_details", None)
+        completion_details = getattr(usage, "completion_tokens_details", None)
+        cached = _token_detail(prompt_details, "cached_tokens")
+        reasoning = _token_detail(completion_details, "reasoning_tokens")
+
+        cost = 0.0
+        if usage is not None:
+            cost = self.budget.record(model, prompt, completion, cached_tokens=cached, reasoning_tokens=reasoning)
+        if reservation is not None:
+            cost = self.budget_ledger.settle(
+                res_id=reservation, scenario_id=scene, model=model, role=role,
+                prompt_tokens=prompt if usage is not None else None,
+                completion_tokens=completion if usage is not None else None,
+                cached_tokens=cached, reasoning_tokens=reasoning,
+                pessimistic_fallback_rmb=reserved, status="ok",
+            )
+        event.update(
+            status="completed", prompt_tokens=prompt, cached_tokens=cached,
+            completion_tokens=completion, reasoning_tokens=reasoning, cost_rmb=cost,
+        )
+        print(
+            f"[llm] scen={scene} role={role} model={model} "
+            f"lat={event['received_monotonic'] - event['sent_monotonic']:.1f}s "
+            f"in={prompt}(cached={cached}) out={completion}(reason={reasoning}) cost={cost:.4f}RMB",
+            file=sys.stderr,
+        )
+        return response

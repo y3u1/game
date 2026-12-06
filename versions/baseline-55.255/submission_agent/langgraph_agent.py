@@ -29,8 +29,10 @@ import sqlite3
 import sys
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from functools import wraps
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any, TypedDict
 
 from submission_agent.budget_ledger import BudgetLedger
@@ -54,6 +56,9 @@ from submission_agent.incremental_predictor import (
     atomic_submit_prediction,
     build_and_validate_prediction,
     validate_prediction_contract,
+)
+from submission_agent.investigation import (
+    merge_proposals, parse_proposals, proposal_messages, read_task_rows, validate_tasks,
 )
 from submission_agent.judgment_helpers import (
     audit_ta_evidence_consistency,
@@ -104,6 +109,8 @@ class HuntState(TypedDict, total=False):
     last_finish_reason: str
     pending_tool_calls: list[dict[str, Any]]
     triage_brief: dict[str, Any]
+    investigation_tasks: list[dict[str, Any]]
+    context_limit_recovered: bool
     skip_investigation: bool
     gap_hint_injected: bool
     critic_triggered: bool
@@ -208,6 +215,24 @@ def _parse_tool_args(raw_args: str) -> tuple[dict[str, Any] | None, str | None]:
         return None, f"Truncated or invalid JSON arguments: {exc}"
 
 
+def _timed_stage(method: Any) -> Any:
+    @wraps(method)
+    def timed(self: Any, state: HuntState) -> dict[str, Any]:
+        started = time.monotonic()
+        status = "completed"
+        try:
+            return method(self, state)
+        except Exception:
+            status = "failed"
+            raise
+        finally:
+            self._diagnostic(
+                stage=method.__name__, turn=state.get("turn_idx"), status=status,
+                started_monotonic=started, finished_monotonic=time.monotonic(),
+            )
+    return timed
+
+
 class LangGraphThreatHunter:
     """Single-Core LangGraph threat-hunting orchestrator for one scenario."""
 
@@ -228,6 +253,7 @@ class LangGraphThreatHunter:
         ta_subset_sync: bool | None = None,
         use_langgraph_checkpointer: bool = True,
         deadline_monotonic: float | None = None,
+        stage0_slots: BoundedSemaphore | None = None,
     ) -> None:
         self.log_store = log_store
         self.llm_client = llm_client
@@ -289,6 +315,18 @@ class LangGraphThreatHunter:
         self._tier1_tas: list[str] = []
         self._tier1_ta_map: dict[str, list[str]] = {}
         self.deadline_monotonic = deadline_monotonic
+        self.stage0_slots = stage0_slots
+        self.scout_tasks = os.environ.get("AGENT_SCOUT_TASKS", "1") == "1"
+        self.investigation_workers = max(0, min(2, int(os.environ.get("AGENT_INVESTIGATION_WORKERS", "2"))))
+        self._late_investigations: list[Future[Any]] = []
+
+    def _diagnostic(self, **event: Any) -> None:
+        try:
+            with (self.workdir / "stages.jsonl").open("a", encoding="utf-8") as stream:
+                payload = {"run_id": self.run_id, "scenario_id": self.scenario_id, **event}
+                stream.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            print(f"[stage-trace] {type(exc).__name__}: {exc}", file=sys.stderr)
 
     def _time_remaining(self) -> float:
         rem = self.time_budget_seconds - (time.monotonic() - self._start_mono)
@@ -311,7 +349,18 @@ class LangGraphThreatHunter:
     # Graph Nodes (100% aligned with Final Design Doc v2.0 Mermaid Diagram)
     # ========================================================================
 
+    @_timed_stage
     def node_stage0(self, state: HuntState) -> dict[str, Any]:
+        if self.stage0_slots is None:
+            return self._run_stage0(state)
+        if not self.stage0_slots.acquire(timeout=self._time_remaining()):
+            raise TimeoutError("Scenario deadline exceeded while waiting for Stage 0")
+        try:
+            return self._run_stage0(state)
+        finally:
+            self.stage0_slots.release()
+
+    def _run_stage0(self, state: HuntState) -> dict[str, Any]:
         """[Python] Normalize 16 log formats -> unified.db + Zircolite + 3 local suites."""
         if self._time_remaining() < 2.0:
             print(f"[stage0-lg] deadline exhausted before scan ({self.scenario_id}); skipping Stage 0", file=sys.stderr)
@@ -824,6 +873,7 @@ class LangGraphThreatHunter:
             return "build_and_validate"
         return "triage_scout"
 
+    @_timed_stage
     def node_triage_scout(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 1: Triage Scout (deepseek-v4.1-flash, high, <= 3 turns, 6 tools)."""
         assert self.executor is not None
@@ -833,7 +883,18 @@ class LangGraphThreatHunter:
             unexplained_leads=unexplained_list,
             available_columns=self.available_columns,
         )
-        triage_tools = get_triage_scout_tool_schemas()
+        triage_tools = get_triage_scout_tool_schemas(investigation_tasks=self.scout_tasks)
+        if self.scout_tasks:
+            msgs.append({
+                "role": "user",
+                "content": (
+                    "In submit_triage_brief, optionally hand off up to two distinct investigation_tasks. "
+                    "Use anchored, unanswered questions only. Check process predecessor/successor, "
+                    "a host-to-network relation, or routine activity as an alternative explanation. "
+                    "For each task specify the skill, existing anchor IDs, question, what would support "
+                    "it and what would weaken it. Do not invent a second task."
+                ),
+            })
         allowed_triage = {t["function"]["name"] for t in triage_tools}
         brief: dict[str, Any] = {}
         length_retries = 0
@@ -951,11 +1012,81 @@ class LangGraphThreatHunter:
             f"hyp={str(brief.get('attack_hypothesis') or '')[:140]!r}",
             file=sys.stderr,
         )
-        return {"triage_brief": brief, "skip_investigation": skip_inv}
+        tasks = validate_tasks(
+            brief.pop("investigation_tasks", None),
+            known_ids=self.log_store.id_to_loc,
+            resolve=self.evidence_store.resolve_ref_to_did,
+            columns=self.available_columns,
+            surfaces=self.available_surfaces,
+        ) if self.scout_tasks else []
+        self._diagnostic(stage="scout_handoff", anchors=anchors[:12], tasks=tasks, skip=skip_inv)
+        return {"triage_brief": brief, "skip_investigation": skip_inv, "investigation_tasks": tasks}
 
     def route_after_triage(self, state: HuntState) -> str:
         return "tactic_mapper_gate" if state.get("skip_investigation") else "cache_preserving_context"
 
+    def _read_only_investigation(
+        self, task: dict[str, Any], db_path: Path, revision: int, deadline: float
+    ) -> tuple[list[dict[str, Any]], str]:
+        try:
+            rows = read_task_rows(db_path, task, self.available_columns, deadline)
+            if not rows or {row["did"] for row in rows}.issubset(task["anchor_ids"]):
+                return [], "no_related_rows"
+            response = self.llm_client.chat_completion(
+                messages=proposal_messages(task, rows),
+                max_tokens=1200,
+                role="scout_investigation",
+                scenario_id=self.scenario_id,
+                deadline_monotonic=deadline,
+                evidence_revision=revision,
+                skill_id=task["skill"],
+            )
+            if time.monotonic() >= deadline:
+                return [], "late"
+            finish, content, calls = _extract_choice_info(response)
+            if finish == "length" or calls:
+                return [], "invalid_response"
+            return parse_proposals(content, rows, task), "completed"
+        except Exception as exc:
+            # Optional tasks cannot take down the original investigation.
+            return [], type(exc).__name__
+
+    def _investigate_handoff(self, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        duration = min(25.0, self._time_remaining() - 20.0)
+        if not tasks or not self.investigation_workers or self.db_path is None:
+            return []
+        if duration <= 1.0 or self._budget_remaining() < 0.03:
+            self._diagnostic(stage="scout_investigation", status="insufficient_time_or_budget")
+            return []
+        revision = self.evidence_store.latest_rev_id()
+        retracted = self.evidence_store.retracted_dids()
+        tasks = [task for task in tasks if not retracted.intersection(task["anchor_ids"])]
+        if not tasks:
+            return []
+        deadline = time.monotonic() + duration
+        proposals = []
+        pool = ThreadPoolExecutor(max_workers=min(self.investigation_workers, len(tasks)))
+        try:
+            futures = [
+                pool.submit(self._read_only_investigation, task, self.db_path, revision, deadline)
+                for task in tasks
+            ]
+            completed, pending = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
+            self._late_investigations.extend(future for future in pending if not future.cancel())
+            for task, future in zip(tasks, futures):
+                result, status = future.result() if future in completed else ([], "deadline")
+                self._diagnostic(
+                    stage="scout_investigation", status=status, revision=revision,
+                    task_id=task["task_id"], skill=task["skill"], proposals=result,
+                )
+                proposals.extend(result)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        merged = merge_proposals(proposals, self.log_store.id_to_loc, self.evidence_store.retracted_dids())
+        self._diagnostic(stage="scout_proposal_merge", revision=self.evidence_store.latest_rev_id(), proposals=merged)
+        return merged
+
+    @_timed_stage
     def node_context(self, state: HuntState) -> dict[str, Any]:
         """[Python] Append-only cache-preserving context preparation (+ Epoch Reset only >20k)."""
         msgs = list(state.get("messages") or [])
@@ -980,6 +1111,18 @@ class LangGraphThreatHunter:
                     ),
                 },
             ]
+            tasks = state.get("investigation_tasks") or []
+            if tasks:
+                proposals = self._investigate_handoff(tasks)
+                msgs.append({
+                    "role": "user",
+                    "content": (
+                        "SCOUT TASK HANDOFF (recommendations only). Verify all relationships "
+                        "against the current evidence before committing anything. Multiple observations "
+                        "of the same transaction do not establish independent corroboration.\n"
+                        + json.dumps({"tasks": tasks, "proposals": proposals}, ensure_ascii=False)
+                    ),
+                })
         else:
             msgs, epoch, did_reset = maybe_reset_epoch(
                 msgs,
@@ -1032,6 +1175,7 @@ class LangGraphThreatHunter:
 
         return {"messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected}
 
+    @_timed_stage
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 2: Chain Investigator (deepseek-v4.1-flash, low, 98% cache discount, max_tokens=8192)."""
         msgs = list(state.get("messages") or [])
@@ -1048,11 +1192,30 @@ class LangGraphThreatHunter:
                 reasoning_effort=None,
                 scenario_id=self.scenario_id,
                 deadline_monotonic=self._llm_deadline(),
+                evidence_revision=self.evidence_store.latest_rev_id(),
+                skill_id=str(state.get("active_skill") or "host_hunting"),
             )
         except BudgetExceededError as exc:
             print(f"[lg-hunter] budget ceiling reached ({self.scenario_id}): {exc}", file=sys.stderr)
             return {"finish_requested": True, "done_reason": "budget_exhausted", "pending_tool_calls": [], "last_finish_reason": "budget"}
         except Exception as exc:
+            error = str(exc).lower()
+            if not state.get("context_limit_recovered") and any(
+                marker in error for marker in (
+                    "context_length_exceeded", "prompt_too_long", "prompt is too long",
+                    "too many tokens", "maximum context length",
+                )
+            ):
+                rebuilt, epoch, _ = maybe_reset_epoch(
+                    msgs, system_prompt=self.system_prompt, evidence_store=self.evidence_store,
+                    active_skill=str(state.get("active_skill") or "host_hunting"),
+                    epoch=int(state.get("epoch") or 1), epoch_reset_tokens=0,
+                )
+                self._diagnostic(stage="context_reset", reason="provider_context_limit", epoch=epoch)
+                return {
+                    "messages": rebuilt[:2], "epoch": epoch, "context_limit_recovered": True,
+                    "pending_tool_calls": [], "last_finish_reason": "text_nudge",
+                }
             print(f"[lg-hunter] LLM error ({self.scenario_id}): {exc}", file=sys.stderr)
             return {"finish_requested": True, "done_reason": f"llm_error:{type(exc).__name__}", "pending_tool_calls": [], "last_finish_reason": "error"}
 
@@ -1130,8 +1293,8 @@ class LangGraphThreatHunter:
         """[Python] Recover safely from `finish_reason=length` or JSON truncation without losing prior revisions."""
         retries = int(state.get("truncation_retries") or 0)
         msgs = list(state.get("messages") or [])
-        print(f"[lg-trunc-recover] scen={self.scenario_id} retries={retries + 1} fallback={retries >= 3}", file=sys.stderr)
-        if retries >= 3:
+        print(f"[lg-trunc-recover] scen={self.scenario_id} retries={retries + 1} fallback={retries >= 1}", file=sys.stderr)
+        if retries >= 1:
             return {"finish_requested": True, "done_reason": "truncation_fallback", "truncation_retries": retries + 1}
         msgs.append(
             {
@@ -1242,7 +1405,7 @@ class LangGraphThreatHunter:
         turn_idx = int(state.get("turn_idx") or 0)
         max_turns = int(state.get("max_turns") or self.max_turns)
         # Grant 1 grace turn if the final turn hit JSON parse_error/length truncation and just recovered
-        grace = 1 if (state.get("last_finish_reason") == "recovered" and int(state.get("truncation_retries") or 0) <= 3) else 0
+        grace = 1 if (state.get("last_finish_reason") == "recovered" and int(state.get("truncation_retries") or 0) == 1) else 0
         if turn_idx >= max_turns + grace:
             return "critic_on_demand_gate"
         if self._budget_remaining() < 0.008 or self._time_remaining() < 20.0:
@@ -1305,6 +1468,7 @@ class LangGraphThreatHunter:
     def route_after_critic_gate(self, state: HuntState) -> str:
         return "independent_critic" if state.get("critic_triggered") else "tactic_mapper_gate"
 
+    @_timed_stage
     def node_independent_critic(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 3: Precision Auditor (glm-5.3, low, <= 4 turns, 10 tools, non-TA ops only)."""
         assert self.executor is not None
@@ -1483,6 +1647,7 @@ class LangGraphThreatHunter:
     def route_after_tactic_gate(self, state: HuntState) -> str:
         return "tactic_mapper" if state.get("tactic_triggered") else "build_and_validate"
 
+    @_timed_stage
     def node_tactic_mapper(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 4: ATT&CK Tactic Mapper (glm-5.3, medium, <= 4 turns, 6 tools)."""
         assert self.executor is not None
@@ -1686,6 +1851,7 @@ class LangGraphThreatHunter:
         pred, review = review_expansion(pred, anchors, anchor_tactics, self.db_path)
         validate_prediction_contract(pred, self.log_store.id_to_loc)
         report.update(ta_count=len(pred["ta_physical_ids"]), id_count=len(pred["physical_id_set"]))
+        report["termination_reason"] = state.get("done_reason") or "pipeline_completed"
         (self.workdir / "expansion-review.json").write_text(json.dumps(review), encoding="utf-8")
         retracted_cnt = len(self.evidence_store.retracted_dids())
         ta_counts = {k: len(v) for k, v in sorted(pred["ta_physical_ids"].items())}
@@ -1698,12 +1864,14 @@ class LangGraphThreatHunter:
         )
         return {"prediction": pred, "validation_report": report}
 
+    @_timed_stage
     def node_selected_log_mapper(self, state: HuntState) -> dict[str, Any]:
         pred, mapping = map_selected(state["prediction"], self.db_path)
         validate_prediction_contract(pred, self.log_store.id_to_loc)
         persist_receipt(self.workdir, mapping)
         return {"prediction": pred, "technique_links": mapping["links"], "validation_report": dict(state["validation_report"], ta_count=len(pred["ta_physical_ids"]))}
 
+    @_timed_stage
     def node_technique_worker(self,state: HuntState) -> dict[str, Any]:
         from .technique_worker import interpret
         import os,json
@@ -1712,6 +1880,7 @@ class LangGraphThreatHunter:
         (self.workdir/"technique-worker.json").write_text(json.dumps(audit),encoding="utf8")
         return {"prediction":pred,"validation_report":dict(state["validation_report"],ta_count=len(pred["ta_physical_ids"]),id_count=len(pred["physical_id_set"]))}
 
+    @_timed_stage
     def node_atomic_submit(self, state: HuntState) -> dict[str, Any]:
         """[Python] Deterministic atomic `predict.json` write + receipt persistence."""
         receipt = atomic_submit_prediction(
@@ -1905,4 +2074,8 @@ class LangGraphThreatHunter:
                 final_state = self._run_fallback_state_machine(initial_state)
             return final_state["prediction"]
         finally:
+            # Optional late work may still have a paid request to settle. The
+            # graph has already written its answer and never consumes it.
+            if self._late_investigations:
+                wait(self._late_investigations)
             self.evidence_store.close()

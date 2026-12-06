@@ -62,6 +62,7 @@ def analyze_scenario(
     output_path: Path | None = None,
     checkpoint: dict[str, str] | None = None,
     deadline_monotonic: float | None = None,
+    stage0_slots: threading.BoundedSemaphore | None = None,
 ) -> dict[str, Any]:
     """Run Single-Core LangGraph (default) or legacy v4 orchestration on one scenario."""
     log_store = ScenarioLogStore(scenario_name, index_path, data_dir)
@@ -94,6 +95,7 @@ def analyze_scenario(
             max_turns=int(os.environ.get("AGENT_MAX_TURNS", str(MAX_TURNS_PER_SCENARIO))),
             time_budget_seconds=time_budget_seconds,
             deadline_monotonic=deadline_monotonic,
+            stage0_slots=stage0_slots,
         )
         return hunter.run()
     finally:
@@ -144,14 +146,6 @@ def _run_multi_scenario(
     scenarios: list[tuple[str, Path, Path]],
 ) -> int:
     answer_root.mkdir(parents=True, exist_ok=True)
-    # A collector can observe done.txt even before the process exits.
-    (answer_root / "done.txt").unlink(missing_ok=True)
-    for name, _, _ in scenarios:
-        old_answer = answer_root / name / "predict.json"
-        if old_answer.exists():
-            _write_prediction(old_answer, {"ta_physical_ids": {}, "physical_id_set": []})
-
-
     raw_max_cost = os.environ.get("AGENT_MAX_COST_RMB", "").strip()
     if raw_max_cost:
         max_cost = float(raw_max_cost)
@@ -161,6 +155,9 @@ def _run_multi_scenario(
     budget_mode = os.environ.get("AGENT_BUDGET_MODE", AGENT_BUDGET_MODE).strip().lower()
     run_id = os.environ.get("AGENT_RUN_ID", "").strip() or f"run_{int(time.time())}"
     custom_work = os.environ.get("AGENT_WORK_ROOT", "").strip()
+    resume = os.environ.get("AGENT_RESUME", "0") == "1"
+    if resume and not (custom_work and os.environ.get("AGENT_RUN_ID", "").strip()):
+        raise ValueError("AGENT_RESUME requires AGENT_RUN_ID and AGENT_WORK_ROOT")
     temp_work_root: Path | None = None
     if custom_work:
         work_root = Path(custom_work) / run_id
@@ -168,6 +165,10 @@ def _run_multi_scenario(
         temp_work_root = Path(tempfile.mkdtemp(prefix=f"hunt_{run_id}_"))
         work_root = temp_work_root
     work_root.mkdir(parents=True, exist_ok=True)
+    workers = min(MAX_SCENARIO_WORKERS, max(1, len(scenarios)))
+    stage0_limit = max(1, min(workers, int(os.environ.get("AGENT_STAGE0_WORKERS", "2"))))
+    stage0_slots = threading.BoundedSemaphore(stage0_limit)
+    models = parse_openai_models(os.environ.get("OPENAI_MODEL", json.dumps(OPENAI_MODEL)))
 
     from importlib.metadata import PackageNotFoundError, version
     versions = {}
@@ -181,7 +182,62 @@ def _run_multi_scenario(
                   "curated/sigma_high_precision.json", "curated/unified_fields.json"]
     versions["rule_sha256"] = {name: hashlib.sha256((rules_root/name).read_bytes()).hexdigest()
                                for name in rule_files if (rules_root/name).is_file()}
-    (work_root / "runtime.json").write_text(json.dumps(versions, indent=2), encoding="utf-8")
+    repository = Path(__file__).resolve().parents[1]
+    versions["kb_sha256"] = {
+        file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+        for file in sorted((repository / "data_kb").glob("*.json"))
+    }
+    versions["source_sha256"] = {
+        file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+        for file in sorted(Path(__file__).parent.glob("*.py"))
+    }
+    versions["source_commit"] = os.environ.get("AGENT_SOURCE_COMMIT")
+    versions["image_id"] = os.environ.get("AGENT_IMAGE_ID")
+    versions["scorer_version"] = os.environ.get("AGENT_SCORER_VERSION")
+    versions["input_index_sha256"] = {
+        name: hashlib.sha256(index.read_bytes()).hexdigest() for name, index, _ in scenarios
+    }
+    versions["execution"] = {
+        "models": models, "budget_mode": budget_mode, "budget_rmb": max_cost,
+        "scenario_workers": workers, "stage0_workers": stage0_limit,
+        "agent_options": {
+            key: value for key, value in sorted(os.environ.items()) if key in {
+                "AGENT_ENGINE", "AGENT_MODEL", "AGENT_MAX_TURNS", "AGENT_REASONING_EFFORT",
+                "AGENT_SCOUT_TASKS", "AGENT_INVESTIGATION_WORKERS", "AGENT_MODEL_INFLIGHT",
+                "AGENT_SCENE_MODEL_INFLIGHT", "AGENT_TOTAL_TIME_BUDGET", "AGENT_ZERO_A_RULES",
+                "AGENT_ENABLE_CRITIC", "TECHNIQUE_MODE", "AGENT_ALLOW_HIGH_REASONING",
+            }
+        },
+    }
+    manifest = work_root / "runtime.json"
+    if resume:
+        if not manifest.is_file():
+            raise ValueError("Cannot resume a run without its runtime.json")
+        if json.loads(manifest.read_text(encoding="utf-8")) != versions:
+            raise ValueError("Resume requires the same inputs, source and execution options")
+    if not resume and manifest.exists() and (work_root / "budget_ledger.db").exists():
+        raise ValueError("Use a new AGENT_RUN_ID or explicitly enable AGENT_RESUME")
+    _write_prediction(manifest, versions)
+    scene_work_root = Path(tempfile.mkdtemp(prefix="resume_", dir=work_root)) if resume else work_root
+
+    # Never leave a collector-visible completion marker for a run in progress.
+    (answer_root / "done.txt").unlink(missing_ok=True)
+    finished_dir = work_root / "finished"
+    finished = set()
+    for name, _, _ in scenarios:
+        answer = answer_root / name / "predict.json"
+        if resume and answer.is_file():
+            try:
+                receipt = json.loads((finished_dir / (name + ".json")).read_text(encoding="utf-8"))
+                raw = answer.read_bytes()
+                validate_prediction(json.loads(raw))
+                if receipt["sha256"] == hashlib.sha256(raw).hexdigest():
+                    finished.add(name)
+                    continue
+            except (OSError, KeyError, ValueError, TypeError):
+                pass
+        if answer.exists():
+            _write_prediction(answer, {"ta_physical_ids": {}, "physical_id_set": []})
 
     budget_ledger = BudgetLedger(
         work_root / "budget_ledger.db",
@@ -195,11 +251,12 @@ def _run_multi_scenario(
     llm_client = CompetitionLLMClient(
         base_url=os.environ.get("OPENAI_BASE_URL", OPENAI_BASE_URL),
         api_key=os.environ.get("OPENAI_API_KEY", OPENAI_API_KEY),
-        available_models=parse_openai_models(os.environ.get("OPENAI_MODEL", json.dumps(OPENAI_MODEL))),
+        available_models=models,
         budget=budget,
         budget_ledger=budget_ledger,
+        trace_path=work_root / "requests.jsonl",
+        run_id=run_id,
     )
-    workers = min(MAX_SCENARIO_WORKERS, max(1, len(scenarios)))
     print(
         f"[runner] engine={os.environ.get('AGENT_ENGINE', AGENT_ENGINE)} llm_configured={llm_client.is_configured} "
         f"models={llm_client.available_models} scenarios={len(scenarios)} workers={workers} "
@@ -211,7 +268,7 @@ def _run_multi_scenario(
     total_deadline = run_start + TOTAL_TIME_BUDGET_SECONDS
     total_scenarios = len(scenarios)
     completed_lock = threading.Lock()
-    completed_count = 0
+    completed_count = len(finished)
     failures = 0
     def _process_one(idx: int, name: str, index_path: Path, data_dir: Path) -> bool:
         nonlocal completed_count
@@ -246,13 +303,18 @@ def _run_multi_scenario(
                 remaining_scenarios=remaining_scenarios,
                 budget_ledger=budget_ledger,
                 run_id=run_id,
-                work_root=work_root,
+                work_root=scene_work_root,
                 output_path=pred_file,
                 checkpoint=checkpoint,
                 deadline_monotonic=scen_deadline,
+                stage0_slots=stage0_slots,
             )
             validate_prediction(prediction)
             _write_prediction(pred_file, prediction)
+            _write_prediction(
+                finished_dir / (name + ".json"),
+                {"sha256": hashlib.sha256(pred_file.read_bytes()).hexdigest()},
+            )
             s_snap = budget_ledger.summary(scenario_id=name)
             print(
                 f"[runner-scen-done] scenario={name} elapsed={time.monotonic() - scen_start:.1f}s "
@@ -290,16 +352,20 @@ def _run_multi_scenario(
             with completed_lock:
                 completed_count += 1
 
+    pending = [
+        (idx, name, index_path, data_dir)
+        for idx, (name, index_path, data_dir) in enumerate(scenarios) if name not in finished
+    ]
     try:
         if workers == 1:
-            for idx, (name, index_path, data_dir) in enumerate(scenarios):
+            for idx, name, index_path, data_dir in pending:
                 if not _process_one(idx, name, index_path, data_dir):
                     failures += 1
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 futures = [
                     pool.submit(_process_one, idx, name, index_path, data_dir)
-                    for idx, (name, index_path, data_dir) in enumerate(scenarios)
+                    for idx, name, index_path, data_dir in pending
                 ]
                 for fut in as_completed(futures):
                     try:
