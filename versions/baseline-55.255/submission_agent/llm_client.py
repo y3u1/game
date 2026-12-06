@@ -289,8 +289,8 @@ class CompetitionLLMClient:
         self.timeout_seconds = timeout_seconds
         self.max_retries = max(0, min(max_retries, 2))
         self.scheduler = RequestScheduler(
-            max_inflight=int(os.environ.get("AGENT_MODEL_INFLIGHT", "4")),
-            per_scenario=int(os.environ.get("AGENT_SCENE_MODEL_INFLIGHT", "2")),
+            max_inflight=int(os.environ.get("AGENT_MODEL_INFLIGHT", "0")),
+            per_scenario=int(os.environ.get("AGENT_SCENE_MODEL_INFLIGHT", "0")),
         )
         self.trace_path = trace_path
         self.run_id = run_id

@@ -79,6 +79,23 @@ class SchedulingHandoffTests(unittest.TestCase):
             manifest = json.loads((root / "work" / "test-21" / "runtime.json").read_bytes())
             self.assertEqual(manifest["execution"]["scenario_workers"], 7)
 
+    def test_default_client_allows_six_inflight_requests_in_one_scenario(self):
+        simultaneous = threading.Barrier(6, timeout=5)
+
+        def create(**request):
+            simultaneous.wait()
+            return _response()
+
+        env = dict(os.environ)
+        env.pop("AGENT_SCENE_MODEL_INFLIGHT", None)
+        env.pop("AGENT_MODEL_INFLIGHT", None)
+        with patch.dict(os.environ, env, clear=True):
+            client = _client(create, max_retries=0)
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(_chat, client, "same-scenario") for _ in range(6)]
+            self.assertEqual([future.result().id for future in futures], ["request-ok"] * 6)
+
     def test_shared_client_overlaps_scenes_and_caps_inflight(self):
         release = threading.Event()
         first_scene_ready = threading.Event()

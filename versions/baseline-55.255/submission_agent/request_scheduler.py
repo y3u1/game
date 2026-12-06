@@ -19,9 +19,9 @@ class _Waiter:
 
 
 class RequestScheduler:
-    def __init__(self, *, max_inflight: int = 4, per_scenario: int = 2) -> None:
-        self._global_limit = max(1, max_inflight)
-        self._scenario_limit = max(1, per_scenario)
+    def __init__(self, *, max_inflight: int = 0, per_scenario: int = 0) -> None:
+        self._global_limit = max(1, max_inflight) if max_inflight else None
+        self._scenario_limit = max(1, per_scenario) if per_scenario else None
         self._condition = Condition()
         self._pending: list[_Waiter] = []
         self._inflight: Counter[str] = Counter()
@@ -59,9 +59,14 @@ class RequestScheduler:
                         item for item in self._pending
                         if item.model not in self._disabled
                         and self._cooldown.get(item.model, 0.0) <= now
-                        and self._inflight[item.scenario] < self._scenario_limit
+                        and (
+                            self._scenario_limit is None
+                            or self._inflight[item.scenario] < self._scenario_limit
+                        )
                     ]
-                    if eligible and self._inflight.total() < self._global_limit:
+                    if eligible and (
+                        self._global_limit is None or self._inflight.total() < self._global_limit
+                    ):
                         winner = min(
                             eligible,
                             key=lambda item: (not item.priority, item.scenario == self._last_scenario),
