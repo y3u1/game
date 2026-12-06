@@ -481,6 +481,13 @@ def build_tactic_mapper_messages(
         "3. PROTECT TIER-1 TAs & ANCHORS: Keep `tier1_protected_tas` unless directly contradicted by confirmed evidence. When keeping an existing TA whose `current_ta_claims` anchors remain confirmed, preserve those verified anchors instead of replacing them with unrelated events.\n"
         "4. TOP-3 REPRESENTATIVE ANCHORS: For each genuinely evidenced `^TA\\d{4}$` (including ICS e.g. `TA0112` when evidenced), "
         "`set_ta` with 1-3 best confirmed `E00x` IDs from `confirmed_evidence`.\n"
+        # Adapted from Feedly's map-attack-techniques evidence rubric.
+        "EVIDENCE CHECK: Distinguish activity observed in this scenario from reported or inferred behavior and capability alone. "
+        "For a new or changed TA, locate the record field and value that show the action, distinguish attempts from observed outcomes, "
+        "and name that support in the existing reason field. Inspect the underlying record if a summary or step title is ambiguous. "
+        "Treat reports, tool names, and possible capabilities as leads until confirmed logs support the behavior. "
+        "Rank direct support first. Prefer a complementary observation over another copy of the same event, and use fewer than three refs when warranted. "
+        "When a technique could serve multiple tactics, keep only the tactics whose objectives the confirmed records support.\n"
         "5. ALWAYS end with `update_prediction_patch(..., finish=true)` (even if `ops=[]`).\n"
         f"{_format_cols_line(available_columns)}"
     )

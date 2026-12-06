@@ -661,6 +661,37 @@ class TestLangGraphFramework(unittest.TestCase):
             self.assertGreaterEqual(wc, 1)
             self.assertEqual(lc, 1)
 
+    def test_mapper_evidence_rubric_preserves_input_contract(self) -> None:
+        from submission_agent.context_builder import build_tactic_mapper_messages
+
+        store = SimpleNamespace(
+            list_evidence=lambda **kwargs: [
+                {"ev_id": "E001", "source": "sysmon", "kind": "process", "summary": "Observed process start"},
+            ],
+            get_ta_claims=lambda: {"TA0002": {"top_ev_ids": ["E001"]}},
+            get_attack_steps=lambda: [{"step_id": "step1", "title": "Execution", "linked_ev_ids": ["E001"]}],
+        )
+
+        system, user = build_tactic_mapper_messages(
+            scenario_id="case", evidence_store=store, tier1_tas=["TA0002"],
+        )
+
+        self.assertEqual(system["role"], "system")
+        self.assertIn("reported or inferred behavior and capability alone", system["content"])
+        self.assertIn("record field and value", system["content"])
+        self.assertIn("complementary observation", system["content"])
+        self.assertIn("finish=true", system["content"])
+        self.assertEqual(user["role"], "user")
+        self.assertEqual(json.loads(user["content"]), {
+            "scenario": "case",
+            "tier1_protected_tas": ["TA0002"],
+            "confirmed_evidence": [
+                {"ev_id": "E001", "host": "", "src": "sysmon", "kind": "process", "sum": "Observed process start"},
+            ],
+            "attack_steps": [{"step": "step1", "title": "Execution", "ev_ids": ["E001"]}],
+            "current_ta_claims": {"TA0002": ["E001"]},
+        })
+
     def test_9_v12_code_review_regressions(self) -> None:
         from submission_agent.context_builder import build_tactic_mapper_messages
         from submission_agent.evidence_store import EvidenceStore
