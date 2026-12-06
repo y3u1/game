@@ -52,6 +52,29 @@ def _chat(client, scenario):
 
 
 class SchedulingHandoffTests(unittest.TestCase):
+    def test_runner_defaults_to_seven_active_scenes_for_twenty_one_inputs(self):
+        batch = threading.Barrier(7, timeout=5)
+        prediction = {"ta_physical_ids": {}, "physical_id_set": []}
+
+        def analyze(*args, **kwargs):
+            batch.wait()
+            return prediction
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = root / "Label_Index.json"
+            index.write_text("{}", encoding="utf-8")
+            scenarios = [(f"scene-{i:02}", index, root) for i in range(21)]
+            output = root / "answers"
+            options = {"AGENT_WORK_ROOT": str(root / "work"), "AGENT_RUN_ID": "test-21"}
+            env = dict(os.environ, **options)
+            env.pop("AGENT_SCENARIO_WORKERS", None)
+            with patch.dict(os.environ, env, clear=True), patch.object(runner, "analyze_scenario", side_effect=analyze):
+                self.assertEqual(runner._run_multi_scenario(output, scenarios), 0)
+            self.assertEqual(len(list(output.glob("*/predict.json"))), 21)
+            manifest = json.loads((root / "work" / "test-21" / "runtime.json").read_bytes())
+            self.assertEqual(manifest["execution"]["scenario_workers"], 7)
+
     def test_shared_client_overlaps_scenes_and_caps_inflight(self):
         release = threading.Event()
         first_scene_ready = threading.Event()

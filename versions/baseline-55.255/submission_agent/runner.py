@@ -41,7 +41,7 @@ DATA_PATH = os.environ.get("DATA_PATH", "").strip()
 # 整题运行总时限安全预算（平台 60 分钟，默认留出 3 分钟缓冲）
 TOTAL_TIME_BUDGET_SECONDS = float(os.environ.get("AGENT_TOTAL_TIME_BUDGET", str(57 * 60)))
 MAX_TURNS_PER_SCENARIO = int(os.environ.get("AGENT_MAX_TURNS", "14"))
-MAX_SCENARIO_WORKERS = max(1, min(4, int(os.environ.get("AGENT_SCENARIO_WORKERS", "3"))))
+MAX_SCENARIO_WORKERS = 7
 AGENT_ENGINE = os.environ.get("AGENT_ENGINE", "langgraph").strip().lower()
 AGENT_BUDGET_MODE = os.environ.get("AGENT_BUDGET_MODE", "global").strip().lower()
 AGENT_A_BOARD_MAX_COST_RMB = float(os.environ.get("AGENT_A_BOARD_MAX_COST_RMB", "4.5"))
@@ -165,7 +165,8 @@ def _run_multi_scenario(
         temp_work_root = Path(tempfile.mkdtemp(prefix=f"hunt_{run_id}_"))
         work_root = temp_work_root
     work_root.mkdir(parents=True, exist_ok=True)
-    workers = min(MAX_SCENARIO_WORKERS, max(1, len(scenarios)))
+    requested_workers = int(os.environ.get("AGENT_SCENARIO_WORKERS", str(MAX_SCENARIO_WORKERS)))
+    workers = max(1, min(requested_workers, MAX_SCENARIO_WORKERS, len(scenarios)))
     stage0_limit = max(1, min(workers, int(os.environ.get("AGENT_STAGE0_WORKERS", "2"))))
     stage0_slots = threading.BoundedSemaphore(stage0_limit)
     models = parse_openai_models(os.environ.get("OPENAI_MODEL", json.dumps(OPENAI_MODEL)))
