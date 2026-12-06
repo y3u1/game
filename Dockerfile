@@ -46,6 +46,8 @@ ENV VIRTUAL_ENV="/opt/venv" \
     PYTHONPATH="/opt/contest" \
     ZIRCOLITE_HOME="/opt/zircolite" \
     ZIRCOLITE_CACHE_DIR="/opt/zircolite/cache" \
+    HAYABUSA_HOME="/opt/hayabusa" \
+    TAKAJO_BIN="/opt/takajo/takajo" \
     RULES_DIR="/opt/contest/rules" \
     DATA_KB_DIR="/opt/contest/data_kb" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -57,6 +59,8 @@ WORKDIR /workspace
 COPY --from=builder /opt/venv /opt/venv
 COPY third_party/zircolite/config /opt/zircolite/config
 COPY third_party/zircolite/templates /opt/zircolite/templates
+COPY third_party/hayabusa /opt/hayabusa
+COPY third_party/takajo /opt/takajo
 COPY submission_agent /opt/contest/submission_agent
 COPY rules/final_rules.json /opt/contest/rules/final_rules.json
 COPY rules/curated/unified_rules.json /opt/contest/rules/curated/unified_rules.json
@@ -66,7 +70,12 @@ COPY rules/curated/sigma_high_precision.json /opt/contest/rules/curated/sigma_hi
 COPY data_kb /opt/contest/data_kb
 
 # Pre-seed Zircolite rule analysis cache for validated compiled *.json rulesets in /opt/contest/rules
-RUN mkdir -p "${ZIRCOLITE_CACHE_DIR}" && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libcurl4 && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p "${ZIRCOLITE_CACHE_DIR}" && \
+    /opt/hayabusa/hayabusa help >/dev/null && \
+    (cd /opt/takajo && LD_LIBRARY_PATH=/opt/takajo ./takajo -h >/dev/null) && \
     python -c "from pathlib import Path; from zircolite.analysis_cache import seed; from submission_agent.zircolite_tool import discover_rulesets; jsons = [p for p in discover_rulesets(Path('/opt/contest/rules')) if p.suffix.lower() == '.json']; print('Pre-seeding rulesets:', [str(p) for p in jsons]); seed(jsons) if jsons else print('No JSON rulesets to pre-seed yet'); import submission_agent.runner; from zircolite.streaming import select_flatten_kernel; select_flatten_kernel('cython'); print('Runtime verification OK')"
 
 # 平台评测时答案目录由平台创建，镜像以默认 root 用户运行，不要设置非 root USER。

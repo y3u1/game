@@ -48,6 +48,7 @@ from submission_agent.context_builder import (
 )
 from submission_agent.detectors import scan_linux_logs, scan_web_logs, scan_zeek_logs
 from submission_agent.evidence_store import EvidenceStore, make_op_id
+from submission_agent.hayabusa_tool import HayabusaTakajoResult, HayabusaTakajoRunner
 from submission_agent.incremental_predictor import (
     atomic_submit_prediction,
     build_and_validate_prediction,
@@ -74,7 +75,7 @@ from submission_agent.local_tools import (
     scan_windows_security_high_signal,
 )
 from submission_agent.log_store import ScenarioLogStore
-from submission_agent.skills import load_skill_delta
+from submission_agent.skills import load_skill_delta, recommend_skills_for_scenario
 from submission_agent.unified_engine import UnifiedScanResult
 from submission_agent.zircolite_tool import ZircoliteRunner
 
@@ -260,6 +261,7 @@ class LangGraphThreatHunter:
                 "pre_confirmed_tas": [],
                 "tier1_pre_confirmed": [],
                 "tier2_sigma_seeds": [],
+                "hayabusa_takajo_seeds": [],
                 "hijack_lolbas_seeds": [],
                 "peer_outliers": [],
                 "rita_hits": [],
@@ -311,11 +313,25 @@ class LangGraphThreatHunter:
                 print(f"[stage0] sigma scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
                 return []
 
-        with ThreadPoolExecutor(max_workers=2) as s0_pool:
+        def _run_hayabusa() -> HayabusaTakajoResult:
+            rem = self._time_remaining()
+            if rem <= 1.0:
+                return HayabusaTakajoResult(warnings=["Skipped Hayabusa due to exhausted deadline"])
+            h_timeout = max(5, min(90, int(rem * 0.45)))
+            try:
+                hr = HayabusaTakajoRunner(self.log_store, self.workdir / "stage0_hayabusa")
+                return hr.scan(min_level="medium", timeout_seconds=h_timeout)
+            except Exception as exc:
+                print(f"[stage0] hayabusa scan warning ({self.scenario_id}): {exc}", file=sys.stderr)
+                return HayabusaTakajoResult(warnings=[str(exc)])
+
+        with ThreadPoolExecutor(max_workers=3) as s0_pool:
             fut_u = s0_pool.submit(_run_unified)
             fut_s = s0_pool.submit(_run_sigma)
+            fut_h = s0_pool.submit(_run_hayabusa)
             unified_res = fut_u.result()
             tier2_dets = fut_s.result()
+            hayabusa_res = fut_h.result()
 
         self.db_path = unified_res.db_path
         tier1_dets = list(unified_res.detections)
@@ -605,6 +621,76 @@ class LangGraphThreatHunter:
             )
             linux_web_seeds.append({"ev_id": ev, "rule": h.get("rule"), "ta": ta, "snippet": str(h.get("snippet") or "")[:75]})
 
+        # Union Hayabusa + Takajō detections into Stage-0 candidate pool
+        hayabusa_takajo_seeds: list[dict[str, Any]] = []
+        hb_fb_count = 0
+        for det in hayabusa_res.detections[:15]:
+            ta_ids = det.get("ta_ids") or []
+            title = str(det.get("title") or "")[:90]
+            level = str(det.get("level") or "medium").lower()
+            ev_list: list[str] = []
+            for m in (det.get("matches") or [])[:12]:
+                did = str(m.get("physical_record_id") or "")
+                if not did or did not in self.log_store.id_to_loc:
+                    continue
+                ev = self.evidence_store.register_evidence(
+                    did,
+                    host=str(m.get("computer") or ""),
+                    source="hayabusa",
+                    kind=str(m.get("channel") or ""),
+                    summary=f"Hayabusa[{level}:{title}]",
+                    semantic_tags=["hayabusa", f"hayabusa_{level}", *ta_ids],
+                    status="candidate",
+                    provenance_ref="STAGE0_HAYABUSA",
+                    rationale=f"Hayabusa ({level}): {title}",
+                )
+                ev_list.append(ev)
+                if not tier1_dets and level in ("critical", "high") and hb_fb_count < 15:
+                    _add_fb(did, ta_ids)
+                    hb_fb_count += 1
+            if ev_list:
+                hayabusa_takajo_seeds.append(
+                    {
+                        "engine": "hayabusa",
+                        "rule": title,
+                        "level": level,
+                        "tas": ta_ids,
+                        "count": len(ev_list),
+                        "ev_ids": ev_list[:6],
+                    }
+                )
+
+        for th in hayabusa_res.takajo_hits[:10]:
+            did = str(th.get("physical_record_id") or "")
+            if not did or did not in self.log_store.id_to_loc:
+                continue
+            title = str(th.get("title") or "Suspicious Process")[:80]
+            level = str(th.get("level") or "high").lower()
+            ev = self.evidence_store.register_evidence(
+                did,
+                host=str(th.get("computer") or ""),
+                source="takajo",
+                kind="suspicious_process",
+                summary=str(th.get("summary") or f"Takajo[{title}]")[:120],
+                semantic_tags=["takajo", "takajo_suspicious_process", f"takajo_{level}"],
+                status="candidate",
+                provenance_ref="STAGE0_TAKAJO",
+                rationale=f"Takajō suspicious process: {title}",
+            )
+            if not tier1_dets and level in ("critical", "high") and hb_fb_count < 18:
+                _add_fb(did, [])
+                hb_fb_count += 1
+            hayabusa_takajo_seeds.append(
+                {
+                    "engine": "takajo",
+                    "rule": title,
+                    "level": level,
+                    "tas": [],
+                    "count": 1,
+                    "ev_ids": [ev],
+                }
+            )
+
         self.fallback_stage0_ids = fb_ids
         self.fallback_stage0_tas = dict(fb_tas)
         self._tier1_ev_ids = list(preconfirm_evs)
@@ -622,6 +708,7 @@ class LangGraphThreatHunter:
             "pre_confirmed_tas": self._tier1_tas,
             "tier1_pre_confirmed": tier1_seeds[:12],
             "tier2_sigma_seeds": tier2_seeds[:8],
+            "hayabusa_takajo_seeds": hayabusa_takajo_seeds[:10],
             "hijack_lolbas_seeds": hijack_seeds[:8],
             "peer_outliers": peer_seeds[:10],
             "rita_hits": rita_seeds[:6],
@@ -652,6 +739,7 @@ class LangGraphThreatHunter:
         print(
             f"[stage0-lg] scenario={self.scenario_id} elapsed={elapsed:.1f}s zero_a={self.zero_a_rules} "
             f"preconf={len(preconfirm_evs)} t1={len(tier1_dets)} t2={len(tier2_dets)} "
+            f"hayabusa={len(hayabusa_res.detections)} takajo={len(hayabusa_res.takajo_hits)} "
             f"dossier={sum(len(v) for v in soc_dossier.values())} hijack_lol={len(hijack_seeds)} winsec={len(winsec_seeds)} "
             f"peer={len(peer_seeds)} rita={len(rita_seeds)} wlz={len(linux_web_seeds)} graph_edges={len(self.graph.did_edges)}",
             file=sys.stderr,
@@ -793,6 +881,10 @@ class LangGraphThreatHunter:
                         self.stage0_profile,
                         triage_brief,
                         chain_gap_hints=gap_hints,
+                        recommended_skills=recommend_skills_for_scenario(
+                            self.available_surfaces,
+                            self.stage0_profile,
+                        ),
                     ),
                 },
             ]

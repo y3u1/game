@@ -122,6 +122,19 @@ def has_unexplained_stage0_leads(
         if s.get("ev_id"):
             _add(f"tier2_sigma:{title}", str(s["ev_id"]))
 
+    for s in stage0_profile.get("hayabusa_takajo_seeds") or []:
+        if not isinstance(s, dict):
+            continue
+        engine = str(s.get("engine") or "hayabusa").lower()
+        level = str(s.get("level") or "").lower()
+        if engine != "takajo" and level not in ("critical", "high"):
+            continue
+        title = str(s.get("rule") or s.get("title") or engine)[:40]
+        for ev in s.get("ev_ids") or []:
+            _add(f"{engine}:{title}", str(ev))
+        if s.get("ev_id"):
+            _add(f"{engine}:{title}", str(s["ev_id"]))
+
     for bucket_key, prefix in (
         ("rita_hits", "rita"),
     ):

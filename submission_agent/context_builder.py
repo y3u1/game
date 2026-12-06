@@ -53,7 +53,7 @@ def build_static_system_prompt(available_columns: list[str]) -> str:
         "`process_stop`/lifecycle records and NEVER overwrite verified Tier-1 `TAxxxx` claims without direct contradicting evidence; "
         "NEVER add multi-host routine updates (`kb*_update.exe`), GPO `dllhost.exe`, or routine employee logins/API 200 calls unless "
         "causally connected to the intrusion chain.\n"
-        "   - If `pre_confirmed_count == 0` (novel unseen attack!), inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, "
+        "   - If `pre_confirmed_count == 0` (novel unseen attack!), inspect `tier2_sigma_seeds`, `hayabusa_takajo_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, "
         "`rita_hits`, `winsec_high_signal`, `web_linux_zeek_hits`, and `soc_hunting_dossier`. Use `sweep_hypothesis_rules` to rapidly test "
         "1-5 ephemeral hypotheses (with automatic fleet-noise FP checking) before expanding verified anchors via `extract_attack_subgraph` + "
         "`expand_exact_corroboration`.\n"
@@ -69,6 +69,7 @@ def build_initial_user_message(stage0_profile: dict[str, Any]) -> str:
     caps: dict[str, int] = {
         "tier1_pre_confirmed": 12,
         "tier2_sigma_seeds": 8,
+        "hayabusa_takajo_seeds": 8,
         "hijack_lolbas_seeds": 8,
         "peer_outliers": 10,
         "rita_hits": 6,
@@ -98,7 +99,7 @@ def build_initial_user_message(stage0_profile: dict[str, Any]) -> str:
 
     rendered = json.dumps(profile, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(rendered) > 9200:
-        for k in ("soc_hunting_dossier", "winsec_high_signal", "web_linux_zeek_hits", "peer_outliers", "rita_hits", "hijack_lolbas_seeds", "tier2_sigma_seeds"):
+        for k in ("soc_hunting_dossier", "winsec_high_signal", "web_linux_zeek_hits", "peer_outliers", "rita_hits", "hijack_lolbas_seeds", "hayabusa_takajo_seeds", "tier2_sigma_seeds"):
             if len(rendered) <= 9200:
                 break
             val = profile.get(k)
@@ -278,7 +279,7 @@ def build_triage_scout_messages(
         "RULES:\n"
         "- If `pre_confirmed_count > 0` and all suspicious leads are already covered by `tier1_pre_confirmed` (no unexplained_leads / unlinked host/C2), "
         "set `tier1_clean_only=true` and pass the Tier-1 E00x anchors.\n"
-        "- If `pre_confirmed_count == 0` OR `unexplained_leads` is non-empty, inspect `tier2_sigma_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
+        "- If `pre_confirmed_count == 0` OR `unexplained_leads` is non-empty, inspect `tier2_sigma_seeds`, `hayabusa_takajo_seeds`, `hijack_lolbas_seeds`, `peer_outliers`, `rita_hits`, "
         "`web_linux_zeek_hits`, and `soc_hunting_dossier`, verify the strongest leads, and hand off `anchor_ev_ids`, `suspected_hosts`, and `attack_hypothesis`.\n"
         "- NEVER pick multi-host routine updates, GPO `dllhost.exe`, or read-only PowerShell `Get-*` as anchors."
     )
@@ -309,6 +310,7 @@ def build_chain_investigator_system_prompt(available_columns: list[str]) -> str:
         "to pull exact cross-source twins (ECAR <-> Sysmon <-> Security <-> Zeek). Never loop raw SQL OFFSET pages.\n"
         "2. PROTECT TIER-1 LIFECYCLE: If `pre_confirmed_count > 0`, NEVER retract Tier-1 `process_stop`/lifecycle records.\n"
         "3. INCREMENTAL PATCHING: Confirm verified malicious E00x IDs + add chronological steps (`add_step`) using short E00x refs, then set `finish=true`.\n"
+        "4. ON-DEMAND SKILLS: Call `switch_skill` when pivoting into specialized surfaces (e.g. `linux_appliance_hunting`, `web_initial_access_hunting`, `network_and_lateral_hunting`, `attack_chain_synthesis`).\n"
         f"UNIFIED.DB `logs` COLUMNS: {cols_str}\n"
     )
 
@@ -317,6 +319,7 @@ def build_chain_investigator_initial_message(
     stage0_profile: dict[str, Any],
     triage_brief: dict[str, Any],
     chain_gap_hints: list[dict[str, Any]] | None = None,
+    recommended_skills: dict[str, Any] | None = None,
 ) -> str:
     """Compact Turn-0 briefing for Chain Investigator combining Triage Brief + Stage 0 profile."""
     compact_brief = {
@@ -331,8 +334,12 @@ def build_chain_investigator_initial_message(
     if chain_gap_hints:
         gap_json = json.dumps(chain_gap_hints[:4], ensure_ascii=False, separators=(",", ":"), default=str)
         gap_section = f"\nCHAIN GAP HINTS:\n{gap_json}\n"
+    skill_section = ""
+    if recommended_skills:
+        skill_json = json.dumps(recommended_skills, ensure_ascii=False, separators=(",", ":"), default=str)
+        skill_section = f"\nRECOMMENDED HUNTING SKILLS:\n{skill_json}\n"
     return (
-        f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n{gap_section}\n"
+        f"TRIAGE SCOUT HANDOFF:\n{brief_block}\n{gap_section}{skill_section}\n"
         f"{build_initial_user_message(stage0_profile)}\n"
         "Expand the attack chain from `anchor_ev_ids` using `extract_attack_subgraph` and `expand_exact_corroboration`, "
         "confirm verified malicious E00x IDs and `add_step` via `update_prediction_patch`, and set `finish=true`."

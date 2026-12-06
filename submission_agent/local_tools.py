@@ -1856,6 +1856,31 @@ def get_fixed_tool_schemas() -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "switch_skill",
+                "description": "Load a compact on-demand DFIR hunting playbook without mutating the system prompt cache.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_skill": {
+                            "type": "string",
+                            "enum": [
+                                "host_hunting",
+                                "linux_appliance_hunting",
+                                "web_initial_access_hunting",
+                                "network_and_lateral_hunting",
+                                "attack_chain_synthesis",
+                                "precision_adjudication",
+                            ],
+                        },
+                        "reason": {"type": "string", "description": "Brief pivot reason."},
+                    },
+                    "required": ["target_skill"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "update_prediction_patch",
                 "description": "Incrementally update confirmed evidence, retractions, attack steps, and ATT&CK TA top-3 claims using short E00x refs. Set finish=true when complete.",
                 "parameters": {
@@ -1920,7 +1945,7 @@ def get_triage_scout_tool_schemas() -> list[dict[str, Any]]:
 
 
 def get_chain_investigator_tool_schemas() -> list[dict[str, Any]]:
-    """Focused 9-tool subset for Stage 2 Chain Investigator (excludes audit_graph_isolation)."""
+    """Focused 10-tool subset for Stage 2 Chain Investigator (includes on-demand switch_skill)."""
     keep = {
         "extract_attack_subgraph",
         "expand_exact_corroboration",
@@ -1930,6 +1955,7 @@ def get_chain_investigator_tool_schemas() -> list[dict[str, Any]]:
         "shortest_path_between_iocs",
         "query_unified_sql",
         "read_tool_result",
+        "switch_skill",
         "update_prediction_patch",
     }
     return [t for t in get_fixed_tool_schemas() if t["function"]["name"] in keep]

@@ -9,6 +9,8 @@ PIP_INDEX_URL=${PIP_INDEX_URL:-}
 
 cd "$ROOT"
 
+sh "$ROOT/scripts/fetch_hayabusa_takajo.sh"
+
 set -- docker build -t "$IMAGE_NAME"
 if [ -n "$TARGET_PLATFORM" ]; then
   set -- "$@" --platform "$TARGET_PLATFORM"
