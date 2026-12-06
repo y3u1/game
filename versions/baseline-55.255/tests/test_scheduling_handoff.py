@@ -125,22 +125,24 @@ class SchedulingHandoffTests(unittest.TestCase):
             finally:
                 hunter.evidence_store.close()
 
-    def test_runner_defaults_to_seven_active_scenes_for_twenty_one_inputs(self):
-        batch = threading.Barrier(7, timeout=5)
+    def test_runner_defaults_to_ten_active_scenes_for_twenty_one_inputs(self):
+        batch = threading.Barrier(10, timeout=5)
+        first_wave = {f"scene-{i:02}" for i in range(10)}
         prediction = {"ta_physical_ids": {}, "physical_id_set": []}
 
-        def stage0(state):
-            batch.wait()
+        def stage0(name):
+            if name in first_wave:
+                batch.wait()
             return {}
 
-        def analyze(*args, **kwargs):
+        def analyze(name, *args, **kwargs):
             ledger = kwargs["budget_ledger"]
             self.assertEqual(ledger.hard_limit_rmb, 19.0)
             self.assertAlmostEqual(ledger.usable_budget_rmb, 17.48)
             hunter = SimpleNamespace(
                 stage0_slots=kwargs["stage0_slots"],
                 _time_remaining=lambda: 5,
-                _run_stage0=stage0,
+                _run_stage0=lambda state: stage0(name),
                 _diagnostic=lambda **event: None,
             )
             LangGraphThreatHunter.node_stage0(hunter, {})
@@ -161,8 +163,8 @@ class SchedulingHandoffTests(unittest.TestCase):
                 self.assertEqual(runner._run_multi_scenario(output, scenarios), 0)
             self.assertEqual(len(list(output.glob("*/predict.json"))), 21)
             manifest = json.loads((root / "work" / "test-21" / "runtime.json").read_bytes())
-            self.assertEqual(manifest["execution"]["scenario_workers"], 7)
-            self.assertEqual(manifest["execution"]["stage0_workers"], 7)
+            self.assertEqual(manifest["execution"]["scenario_workers"], 10)
+            self.assertEqual(manifest["execution"]["stage0_workers"], 10)
 
     def test_default_client_allows_six_inflight_requests_in_one_scenario(self):
         simultaneous = threading.Barrier(6, timeout=5)
