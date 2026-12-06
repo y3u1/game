@@ -5,7 +5,7 @@
 | 环境变量 | 默认值 | 作用 |
 | --- | --- | --- |
 | `AGENT_SCENARIO_WORKERS` | 7 | 同时运行的场景数，上限为 7 |
-| `AGENT_STAGE0_WORKERS` | 2 | 同时进入 Stage 0 的场景数 |
+| `AGENT_STAGE0_WORKERS` | 0 | 0 表示 Stage 0 随场景并发运行。正数可设置独立上限 |
 | `AGENT_SCOUT_TASKS` | 1 | 启用三张调查卡和结构化交接，设为 0 可关闭 |
 | `AGENT_INVESTIGATION_WORKERS` | 2 | 单场的只读调查 worker。设为 0 只向原 Hunter 传递调查任务，设为 1 串行处理支线 |
 | `AGENT_SCENE_MODEL_INFLIGHT` | 0 | 每场的模型请求在途上限。0 表示不限，正数可启用上限 |

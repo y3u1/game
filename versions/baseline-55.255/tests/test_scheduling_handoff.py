@@ -56,11 +56,21 @@ class SchedulingHandoffTests(unittest.TestCase):
         batch = threading.Barrier(7, timeout=5)
         prediction = {"ta_physical_ids": {}, "physical_id_set": []}
 
+        def stage0(state):
+            batch.wait()
+            return {}
+
         def analyze(*args, **kwargs):
             ledger = kwargs["budget_ledger"]
             self.assertEqual(ledger.hard_limit_rmb, 19.0)
             self.assertAlmostEqual(ledger.usable_budget_rmb, 17.48)
-            batch.wait()
+            hunter = SimpleNamespace(
+                stage0_slots=kwargs["stage0_slots"],
+                _time_remaining=lambda: 5,
+                _run_stage0=stage0,
+                _diagnostic=lambda **event: None,
+            )
+            LangGraphThreatHunter.node_stage0(hunter, {})
             return prediction
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,12 +82,14 @@ class SchedulingHandoffTests(unittest.TestCase):
             options = {"AGENT_WORK_ROOT": str(root / "work"), "AGENT_RUN_ID": "test-21"}
             env = dict(os.environ, **options)
             env.pop("AGENT_SCENARIO_WORKERS", None)
+            env.pop("AGENT_STAGE0_WORKERS", None)
             env.pop("AGENT_MAX_COST_RMB", None)
             with patch.dict(os.environ, env, clear=True), patch.object(runner, "analyze_scenario", side_effect=analyze):
                 self.assertEqual(runner._run_multi_scenario(output, scenarios), 0)
             self.assertEqual(len(list(output.glob("*/predict.json"))), 21)
             manifest = json.loads((root / "work" / "test-21" / "runtime.json").read_bytes())
             self.assertEqual(manifest["execution"]["scenario_workers"], 7)
+            self.assertEqual(manifest["execution"]["stage0_workers"], 7)
 
     def test_default_client_allows_six_inflight_requests_in_one_scenario(self):
         simultaneous = threading.Barrier(6, timeout=5)

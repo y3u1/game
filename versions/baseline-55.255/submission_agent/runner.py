@@ -167,8 +167,9 @@ def _run_multi_scenario(
     work_root.mkdir(parents=True, exist_ok=True)
     requested_workers = int(os.environ.get("AGENT_SCENARIO_WORKERS", str(MAX_SCENARIO_WORKERS)))
     workers = max(1, min(requested_workers, MAX_SCENARIO_WORKERS, len(scenarios)))
-    stage0_limit = max(1, min(workers, int(os.environ.get("AGENT_STAGE0_WORKERS", "2"))))
-    stage0_slots = threading.BoundedSemaphore(stage0_limit)
+    requested_stage0_workers = int(os.environ.get("AGENT_STAGE0_WORKERS", "0"))
+    stage0_limit = max(1, min(workers, requested_stage0_workers)) if requested_stage0_workers else None
+    stage0_slots = threading.BoundedSemaphore(stage0_limit) if stage0_limit is not None else None
     models = parse_openai_models(os.environ.get("OPENAI_MODEL", json.dumps(OPENAI_MODEL)))
 
     from importlib.metadata import PackageNotFoundError, version
@@ -200,7 +201,7 @@ def _run_multi_scenario(
     }
     versions["execution"] = {
         "models": models, "budget_mode": budget_mode, "budget_rmb": max_cost,
-        "scenario_workers": workers, "stage0_workers": stage0_limit,
+        "scenario_workers": workers, "stage0_workers": stage0_limit or workers,
         "agent_options": {
             key: value for key, value in sorted(os.environ.items()) if key in {
                 "AGENT_ENGINE", "AGENT_MODEL", "AGENT_MAX_TURNS", "AGENT_REASONING_EFFORT",
