@@ -180,6 +180,7 @@ class BudgetLedger:
             self.scenario_max_rmb = self.usable_budget_rmb
 
         self._lock = threading.Lock()
+        self._finished_scenarios: set[str] = set()
         self._conn = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         with self._lock:
@@ -204,46 +205,41 @@ class BudgetLedger:
             self._conn.execute("DELETE FROM reservations WHERE created_at < ?", (time.time() - max_age_seconds,))
             self._conn.execute("COMMIT")
 
-    def _query_totals_locked(self, scenario_id: str) -> tuple[float, float, float, float]:
-        """Return (global_settled, global_reserved, scen_settled, scen_reserved)."""
-        g_set = float(self._conn.execute("SELECT COALESCE(SUM(cost_rmb), 0.0) FROM settlements").fetchone()[0])
-        g_res = float(self._conn.execute("SELECT COALESCE(SUM(reserved_rmb), 0.0) FROM reservations").fetchone()[0])
-        s_set = float(
-            self._conn.execute(
-                "SELECT COALESCE(SUM(cost_rmb), 0.0) FROM settlements WHERE scenario_id = ?", (scenario_id,)
-            ).fetchone()[0]
+    def mark_scenario_finished(self, scenario_id: str) -> None:
+        """Release this scenario's unused floor without releasing any charges."""
+        with self._lock:
+            self._finished_scenarios.add(scenario_id)
+
+    def _available_locked(self, scenario_id: str) -> float:
+        rows = self._conn.execute(
+            """
+            SELECT scenario_id, SUM(cost) FROM (
+                SELECT scenario_id, cost_rmb AS cost FROM settlements
+                UNION ALL
+                SELECT scenario_id, reserved_rmb AS cost FROM reservations
+            )
+            GROUP BY scenario_id
+            """
         )
-        s_res = float(
-            self._conn.execute(
-                "SELECT COALESCE(SUM(reserved_rmb), 0.0) FROM reservations WHERE scenario_id = ?", (scenario_id,)
-            ).fetchone()[0]
+        used = {str(row[0]): float(row[1]) for row in rows}
+        scen_remaining = self.scenario_max_rmb - used.get(scenario_id, 0.0)
+        if self.mode == "per_scenario":
+            return max(0.0, scen_remaining)
+
+        known = set(used) | self._finished_scenarios | {scenario_id}
+        protected = max(0, self.total_scenarios - len(known)) * self.scenario_floor_rmb
+        protected += sum(
+            max(0.0, self.scenario_floor_rmb - spent)
+            for scene, spent in used.items()
+            if scene != scenario_id and scene not in self._finished_scenarios
         )
-        return g_set, g_res, s_set, s_res
+        global_remaining = self.usable_budget_rmb - sum(used.values()) - protected
+        return max(0.0, min(global_remaining, scen_remaining))
 
     def scenario_remaining_rmb(self, scenario_id: str) -> float:
         """Compute safe remaining spend allowed for `scenario_id` right now."""
         with self._lock:
-            g_set, g_res, s_set, s_res = self._query_totals_locked(scenario_id)
-            scen_used = s_set + s_res
-            if self.mode == "per_scenario":
-                return max(0.0, self.scenario_max_rmb - scen_used)
-
-            # Global mode: protect unstarted scenarios' non-stealable floors
-            started_rows = self._conn.execute(
-                """
-                SELECT DISTINCT scenario_id FROM (
-                    SELECT scenario_id FROM settlements
-                    UNION
-                    SELECT scenario_id FROM reservations
-                )
-                """
-            ).fetchall()
-            started = {str(r[0]) for r in started_rows} | {scenario_id}
-            unstarted_count = max(0, self.total_scenarios - len(started))
-            protected_for_future = unstarted_count * self.scenario_floor_rmb
-            global_available = max(0.0, self.usable_budget_rmb - (g_set + g_res) - protected_for_future)
-            scen_cap_remaining = max(0.0, self.scenario_max_rmb - scen_used)
-            return min(global_available, scen_cap_remaining)
+            return self._available_locked(scenario_id)
 
     def reserve(
         self,
@@ -267,34 +263,7 @@ class BudgetLedger:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
-                g_set, g_res, s_set, s_res = self._query_totals_locked(scenario_id)
-                scen_used = s_set + s_res
-                if self.mode == "per_scenario":
-                    allowed = scen_used + needed <= self.scenario_max_rmb + 1e-9
-                else:
-                    started_rows = self._conn.execute(
-                        """
-                        SELECT DISTINCT scenario_id FROM (
-                            SELECT scenario_id FROM settlements
-                            UNION
-                            SELECT scenario_id FROM reservations
-                        )
-                        """
-                    ).fetchall()
-                    started = {str(r[0]) for r in started_rows} | {scenario_id}
-                    unstarted_count = max(0, self.total_scenarios - len(started))
-                    protected = unstarted_count * self.scenario_floor_rmb
-                    # Allow up to hard usable limit minus future floors, AND respect scenario max cap
-                    global_ok = (g_set + g_res + needed) <= (self.usable_budget_rmb - protected + 1e-9)
-                    scen_ok = (scen_used + needed) <= (self.scenario_max_rmb + 1e-9)
-                    # Guarantee a scenario can ALWAYS spend at least its own floor if global usable permits
-                    floor_override = (
-                        scen_used + needed <= self.scenario_floor_rmb + 1e-9
-                        and g_set + g_res + needed <= self.usable_budget_rmb + 1e-9
-                    )
-                    allowed = (global_ok and scen_ok) or floor_override
-
-                if not allowed:
+                if needed > self._available_locked(scenario_id) + 1e-9:
                     self._conn.execute("ROLLBACK")
                     return None, needed
 

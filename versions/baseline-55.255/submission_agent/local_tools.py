@@ -2049,6 +2049,11 @@ def get_tactic_mapper_tool_schemas() -> list[dict[str, Any]]:
                                     "op": {"type": "string", "enum": ["set_ta", "remove_ta"]},
                                     "ta": {"type": "string"},
                                     "top_ev_ids": {"type": "array", "items": {"type": "string"}},
+                                    "ev_ids": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "description": "For remove_ta on a protected claim, cite confirmed E00x records that contradict it.",
+                                    },
                                     "reason": {"type": "string"},
                                 },
                                 "required": ["op", "ta"],

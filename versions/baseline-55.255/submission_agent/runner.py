@@ -249,6 +249,8 @@ def _run_multi_scenario(
         total_scenarios=len(scenarios),
         elastic_cap_per_scenario_rmb=elastic_cap,
     )
+    for name in finished:
+        budget_ledger.mark_scenario_finished(name)
     budget = BudgetTracker(max_cost_rmb=max_cost if budget_mode == "global" else max_cost * len(scenarios))
     llm_client = CompetitionLLMClient(
         base_url=os.environ.get("OPENAI_BASE_URL", OPENAI_BASE_URL),
@@ -351,6 +353,7 @@ def _run_multi_scenario(
                 pass
             return False
         finally:
+            budget_ledger.mark_scenario_finished(name)
             with completed_lock:
                 completed_count += 1
 

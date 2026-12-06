@@ -18,6 +18,7 @@ from submission_agent.investigation import merge_proposals, parse_proposals, rea
 from submission_agent.langgraph_agent import LangGraphThreatHunter
 from submission_agent.llm_client import CompetitionLLMClient
 from submission_agent.request_scheduler import RequestScheduler
+from test_langgraph_framework import _make_mock_response
 
 
 class _RateLimited(Exception):
@@ -52,6 +53,78 @@ def _chat(client, scenario):
 
 
 class SchedulingHandoffTests(unittest.TestCase):
+    def test_budget_protects_started_scene_until_it_finishes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = BudgetLedger(
+                Path(tmp) / "budget.db", run_id="test", hard_limit_rmb=1.0,
+                safety_margin=0.0, total_scenarios=2, elastic_cap_per_scenario_rmb=1.0,
+            )
+            model = "deepseek-v4.1-flash"
+            try:
+                reservation, _ = ledger.reserve(
+                    scenario_id="quiet", model=model, est_prompt_tokens=3000, max_tokens=500,
+                )
+                self.assertIsNotNone(reservation)
+                ledger.settle(
+                    res_id=reservation, scenario_id="quiet", model=model,
+                    prompt_tokens=3000, completion_tokens=500,
+                )
+                heavy_request = {
+                    "scenario_id": "busy", "model": model,
+                    "est_prompt_tokens": 40000, "max_tokens": 90000,
+                }
+                self.assertAlmostEqual(ledger.scenario_remaining_rmb("busy"), 0.675)
+                self.assertIsNone(ledger.reserve(**heavy_request)[0])
+                self.assertIsNotNone(ledger.reserve(
+                    scenario_id="quiet", model=model, est_prompt_tokens=10000, max_tokens=10000,
+                )[0])
+                ledger.mark_scenario_finished("quiet")
+                self.assertAlmostEqual(ledger.scenario_remaining_rmb("busy"), 0.89)
+                self.assertIsNotNone(ledger.reserve(**heavy_request)[0])
+            finally:
+                ledger.close()
+
+    def test_mapper_can_resubmit_protected_withdrawal_with_counterevidence(self):
+        requests = []
+        with tempfile.TemporaryDirectory() as tmp:
+            def create(**request):
+                requests.append(request)
+                op = {"op": "remove_ta", "ta": "TA0003", "reason": "Routine update"}
+                if len(requests) > 1:
+                    op["ev_ids"] = [counter]
+                return _make_mock_response(tool_calls=[
+                    ("patch", "update_prediction_patch", {"finish": True, "ops": [op]}),
+                ])
+
+            hunter = LangGraphThreatHunter(
+                log_store=SimpleNamespace(scenario_name="case", id_to_loc={"anchor": None, "counter": None}),
+                llm_client=_client(create, max_retries=0), workdir=Path(tmp), run_id="test",
+            )
+            try:
+                anchor = hunter.evidence_store.register_evidence("anchor", status="confirmed")
+                counter = hunter.evidence_store.register_evidence("counter", status="confirmed")
+                hunter._tier1_ta_map = {"TA0003": [anchor]}
+                hunter.evidence_store.apply_patch_ops(
+                    op_id="seed", actor="stage0", ops=[{"op": "set_ta", "ta": "TA0003", "top_ev_ids": [anchor]}],
+                )
+                hunter.executor = SimpleNamespace()
+                result = hunter.node_tactic_mapper({})
+                self.assertEqual(len(requests), 2)
+                schema = next(
+                    tool["function"] for tool in requests[0]["tools"]
+                    if tool["function"]["name"] == "update_prediction_patch"
+                )
+                self.assertIn("ev_ids", schema["parameters"]["properties"]["ops"]["items"]["properties"])
+                feedback = json.loads(next(
+                    msg["content"] for msg in requests[1]["messages"] if msg["role"] == "tool"
+                ))
+                self.assertEqual(feedback["blocked_protected_tas"], ["TA0003"])
+                self.assertEqual(result["pending_tactic_ops"][0]["ev_ids"], [counter])
+                hunter.node_apply_tactic_patch(result)
+                self.assertNotIn("TA0003", hunter.evidence_store.get_ta_claims())
+            finally:
+                hunter.evidence_store.close()
+
     def test_runner_defaults_to_seven_active_scenes_for_twenty_one_inputs(self):
         batch = threading.Barrier(7, timeout=5)
         prediction = {"ta_physical_ids": {}, "physical_id_set": []}
@@ -225,6 +298,8 @@ class SchedulingHandoffTests(unittest.TestCase):
             "relation": "dparentproc=100", "counterevidence": "", "missing": "",
         }]})
         proposals = parse_proposals(reply, rows, tasks[0])
+        self.assertIsNone(parse_proposals("", rows, tasks[0]))
+        self.assertEqual(parse_proposals('{"proposals":[]}', rows, tasks[0]), [])
         self.assertEqual(proposals[0]["candidate_ids"], ["child"])
         double = [proposals[0], dict(proposals[0], task_id=2)]
         self.assertEqual(merge_proposals(double, known, set()), merge_proposals(double[::-1], known, set()))
@@ -262,6 +337,7 @@ class SchedulingHandoffTests(unittest.TestCase):
 
         def create(**request):
             context = json.loads(request["messages"][1]["content"])
+            self.assertEqual(request["extra_body"]["reasoning_effort"], "none")
             both_sent.wait()
             if context["task"]["skill"] == "background_counterevidence":
                 raise _TransportTimeout()
@@ -300,6 +376,20 @@ class SchedulingHandoffTests(unittest.TestCase):
                     conn.commit()
                 with patch("submission_agent.langgraph_agent.compute_chain_gap_hints", return_value=[]):
                     context = hunter.node_context({"investigation_tasks": tasks})
+                    self.assertIn('"physical_id": "child"', context["messages"][-1]["content"])
+                    oversized = [*context["messages"], {"role": "user", "content": "x" * 100_000}]
+                    state = {**context, "investigation_tasks": tasks, "messages": oversized, "turn_idx": 2}
+                    with patch.object(hunter, "_investigate_handoff", side_effect=AssertionError("Duplicate Scout run")):
+                        reset = hunter.node_context(state)
+                    self.assertEqual(reset["epoch"], 2)
+                    self.assertIn('"physical_id": "child"', reset["messages"][2]["content"])
+                    with patch.object(hunter.evidence_store, "retracted_dids", return_value={"child"}):
+                        pruned = hunter.node_context(state)
+                    self.assertIn('"proposals": []', pruned["messages"][2]["content"])
+                    with patch.object(hunter.llm_client, "chat_completion", side_effect=RuntimeError("context_length_exceeded")):
+                        retry = hunter.node_core_hunter(state)
+                    self.assertTrue(retry["context_limit_recovered"])
+                    self.assertIn('"physical_id": "child"', retry["messages"][2]["content"])
                 self.assertIn('"physical_id": "child"', context["messages"][-1]["content"])
                 self.assertEqual(hunter.evidence_store.latest_rev_id(), 0)
                 trace = (root / "stages.jsonl").read_text(encoding="utf-8")

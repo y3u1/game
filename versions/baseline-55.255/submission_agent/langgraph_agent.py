@@ -110,6 +110,7 @@ class HuntState(TypedDict, total=False):
     pending_tool_calls: list[dict[str, Any]]
     triage_brief: dict[str, Any]
     investigation_tasks: list[dict[str, Any]]
+    investigation_proposals: list[dict[str, Any]]
     context_limit_recovered: bool
     skip_investigation: bool
     gap_hint_injected: bool
@@ -1035,6 +1036,7 @@ class LangGraphThreatHunter:
             response = self.llm_client.chat_completion(
                 messages=proposal_messages(task, rows),
                 max_tokens=1200,
+                reasoning_effort="none",
                 role="scout_investigation",
                 scenario_id=self.scenario_id,
                 deadline_monotonic=deadline,
@@ -1046,7 +1048,8 @@ class LangGraphThreatHunter:
             finish, content, calls = _extract_choice_info(response)
             if finish == "length" or calls:
                 return [], "invalid_response"
-            return parse_proposals(content, rows, task), "completed"
+            proposals = parse_proposals(content, rows, task)
+            return ([], "invalid_response") if proposals is None else (proposals, "completed")
         except Exception as exc:
             # Optional tasks cannot take down the original investigation.
             return [], type(exc).__name__
@@ -1086,6 +1089,36 @@ class LangGraphThreatHunter:
         self._diagnostic(stage="scout_proposal_merge", revision=self.evidence_store.latest_rev_id(), proposals=merged)
         return merged
 
+    def _scout_handoff_message(
+        self, tasks: list[dict[str, Any]], proposals: list[dict[str, Any]],
+    ) -> dict[str, str] | None:
+        if not tasks:
+            return None
+        retracted = self.evidence_store.retracted_dids()
+        active_tasks = [task for task in tasks if not retracted.intersection(task["anchor_ids"])]
+        if not active_tasks:
+            return None
+        task_ids = {task["task_id"] for task in active_tasks}
+        active_proposals = []
+        for proposal in proposals:
+            if proposal["physical_id"] in retracted:
+                continue
+            observations = [
+                item for item in proposal["observations"]
+                if item["task_id"] in task_ids and not retracted.intersection(item["support_ids"])
+            ]
+            if observations:
+                active_proposals.append({**proposal, "observations": observations})
+        return {
+            "role": "user",
+            "content": (
+                "SCOUT TASK HANDOFF (recommendations only). Verify all relationships "
+                "against the current evidence before committing anything. Multiple observations "
+                "of the same transaction do not establish independent corroboration.\n"
+                + json.dumps({"tasks": active_tasks, "proposals": active_proposals}, ensure_ascii=False)
+            ),
+        }
+
     @_timed_stage
     def node_context(self, state: HuntState) -> dict[str, Any]:
         """[Python] Append-only cache-preserving context preparation (+ Epoch Reset only >20k)."""
@@ -1094,6 +1127,8 @@ class LangGraphThreatHunter:
         turn_idx = int(state.get("turn_idx") or 0)
         max_turns = int(state.get("max_turns") or self.max_turns)
         active_skill = str(state.get("active_skill") or "host_hunting")
+        tasks = state.get("investigation_tasks") or []
+        proposals = state.get("investigation_proposals") or []
 
         gap_hints = compute_chain_gap_hints(self.db_path, self.evidence_store)
         gap_injected = bool(state.get("gap_hint_injected"))
@@ -1111,18 +1146,11 @@ class LangGraphThreatHunter:
                     ),
                 },
             ]
-            tasks = state.get("investigation_tasks") or []
             if tasks:
                 proposals = self._investigate_handoff(tasks)
-                msgs.append({
-                    "role": "user",
-                    "content": (
-                        "SCOUT TASK HANDOFF (recommendations only). Verify all relationships "
-                        "against the current evidence before committing anything. Multiple observations "
-                        "of the same transaction do not establish independent corroboration.\n"
-                        + json.dumps({"tasks": tasks, "proposals": proposals}, ensure_ascii=False)
-                    ),
-                })
+                handoff = self._scout_handoff_message(tasks, proposals)
+                if handoff is not None:
+                    msgs.append(handoff)
         else:
             msgs, epoch, did_reset = maybe_reset_epoch(
                 msgs,
@@ -1133,6 +1161,9 @@ class LangGraphThreatHunter:
             )
             if did_reset:
                 print(f"[ctx-lg] scenario={self.scenario_id} deterministic Epoch->{epoch} reset", file=sys.stderr)
+                handoff = self._scout_handoff_message(tasks, proposals)
+                if handoff is not None:
+                    msgs.insert(2, handoff)
             if turn_idx >= 1 and gap_hints and not gap_injected and turn_idx < max_turns - 1:
                 gap_injected = True
                 print(
@@ -1173,7 +1204,10 @@ class LangGraphThreatHunter:
                     }
                 )
 
-        return {"messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected}
+        return {
+            "messages": msgs, "epoch": epoch, "gap_hint_injected": gap_injected,
+            "investigation_proposals": proposals,
+        }
 
     @_timed_stage
     def node_core_hunter(self, state: HuntState) -> dict[str, Any]:
@@ -1211,9 +1245,15 @@ class LangGraphThreatHunter:
                     active_skill=str(state.get("active_skill") or "host_hunting"),
                     epoch=int(state.get("epoch") or 1), epoch_reset_tokens=0,
                 )
+                retry_messages = rebuilt[:2]
+                handoff = self._scout_handoff_message(
+                    state.get("investigation_tasks") or [], state.get("investigation_proposals") or [],
+                )
+                if handoff is not None:
+                    retry_messages.append(handoff)
                 self._diagnostic(stage="context_reset", reason="provider_context_limit", epoch=epoch)
                 return {
-                    "messages": rebuilt[:2], "epoch": epoch, "context_limit_recovered": True,
+                    "messages": retry_messages, "epoch": epoch, "context_limit_recovered": True,
                     "pending_tool_calls": [], "last_finish_reason": "text_nudge",
                 }
             print(f"[lg-hunter] LLM error ({self.scenario_id}): {exc}", file=sys.stderr)
@@ -1647,6 +1687,21 @@ class LangGraphThreatHunter:
     def route_after_tactic_gate(self, state: HuntState) -> str:
         return "tactic_mapper" if state.get("tactic_triggered") else "build_and_validate"
 
+    def _missing_tactic_counterevidence(
+        self, op: dict[str, Any], confirmed_evs: set[str],
+    ) -> bool:
+        ta_id = str(op.get("ta") or op.get("ta_id") or "").strip().upper()
+        clearing = op["op"] == "remove_ta" or (op.get("top_ev_ids") == [] and not op.get("ev_ids"))
+        protected = set(self._tier1_ta_map.get(ta_id, []))
+        if not (clearing and protected and protected <= confirmed_evs):
+            return False
+        cited = op.get("ev_ids")
+        if isinstance(cited, str):
+            cited = [cited]
+        return not isinstance(cited, list) or not any(
+            str(ref).strip().upper() in confirmed_evs for ref in cited
+        )
+
     @_timed_stage
     def node_tactic_mapper(self, state: HuntState) -> dict[str, Any]:
         """[LLM] Role 4: ATT&CK Tactic Mapper (glm-5.3, medium, <= 4 turns, 6 tools)."""
@@ -1662,6 +1717,10 @@ class LangGraphThreatHunter:
             )
             ta_tools = get_tactic_mapper_tool_schemas()
             allowed_ta = {t["function"]["name"] for t in ta_tools}
+            confirmed_evs = {
+                str(e["ev_id"]).upper()
+                for e in self.evidence_store.list_evidence(status="confirmed", limit=None)
+            }
             length_retries = 0
             text_nudges = 0
             turns_used = 0
@@ -1744,12 +1803,25 @@ class LangGraphThreatHunter:
                         continue
                     if name == "update_prediction_patch":
                         ops = parsed.get("ops") or []
+                        accepted = []
+                        blocked = []
                         if isinstance(ops, list):
-                            # Strict guardrail: Tactic Mapper may ONLY emit set_ta / remove_ta
-                            ta_only = [op for op in ops if isinstance(op, dict) and op.get("op") in ("set_ta", "remove_ta")]
-                            collected_ops.extend(ta_only)
-                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps({"accepted_ta_ops": len(ops)})})
-                        if bool(parsed.get("finish")) or ta_turn == 3:
+                            for op in ops:
+                                if not isinstance(op, dict) or op.get("op") not in ("set_ta", "remove_ta"):
+                                    continue
+                                if self._missing_tactic_counterevidence(op, confirmed_evs):
+                                    blocked.append(op.get("ta") or op.get("ta_id"))
+                                else:
+                                    accepted.append(op)
+                        collected_ops.extend(accepted)
+                        receipt: dict[str, Any] = {"accepted_ta_ops": len(accepted)}
+                        if blocked:
+                            receipt.update(
+                                blocked_protected_tas=blocked,
+                                action="Supply confirmed contradictory E00x records in ev_ids, or leave the protected claim unchanged.",
+                            )
+                        msgs.append({"role": "tool", "tool_call_id": tc_id, "content": json.dumps(receipt)})
+                        if (bool(parsed.get("finish")) and not blocked) or ta_turn == 3:
                             done_ta = True
                     else:
                         op_id = make_op_id(self.thread_id, 950 + ta_turn, tc_id)
@@ -1788,15 +1860,9 @@ class LangGraphThreatHunter:
         ops: list[dict[str, Any]] = []
         for op in raw_ops:
             ta_id = str(op.get("ta") or op.get("ta_id") or "").strip().upper()
-            clearing = op["op"] == "remove_ta" or (op.get("top_ev_ids") == [] and not op.get("ev_ids"))
-            protected = set(self._tier1_ta_map.get(ta_id, []))
-            if clearing and protected and protected <= confirmed_evs:
-                cited = op.get("ev_ids") or []
-                if isinstance(cited, str):
-                    cited = [cited]
-                if not confirmed_evs.intersection(str(ref).upper() for ref in cited):
-                    print(f"[tactic-review] {ta_id}: retained rule claim; no contradictory evidence cited", file=sys.stderr)
-                    continue
+            if self._missing_tactic_counterevidence(op, confirmed_evs):
+                print(f"[tactic-review] {ta_id}: retained rule claim; no contradictory evidence cited", file=sys.stderr)
+                continue
             if op.get("op") == "set_ta":
                 # The final mapper uses an explicitly empty anchor list to clear a claim.
                 # A missing field or a populated legacy ev_ids field has different semantics.

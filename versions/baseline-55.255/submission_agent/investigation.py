@@ -146,7 +146,9 @@ def proposal_messages(task: dict[str, Any], rows: list[dict[str, Any]]) -> list[
     ]
 
 
-def parse_proposals(content: str, rows: list[dict[str, Any]], task: dict[str, Any]) -> list[dict[str, Any]]:
+def parse_proposals(
+    content: str, rows: list[dict[str, Any]], task: dict[str, Any],
+) -> list[dict[str, Any]] | None:
     rendered = content.strip()
     fence = "```"
     if rendered.startswith(fence) and rendered.endswith(fence):
@@ -154,10 +156,10 @@ def parse_proposals(content: str, rows: list[dict[str, Any]], task: dict[str, An
     try:
         payload = json.loads(rendered)
     except ValueError:
-        return []
+        return None
     options = payload.get("proposals") if isinstance(payload, dict) else None
     if not isinstance(options, list):
-        return []
+        return None
     allowed = {row["did"] for row in rows}
 
     def ids(value: Any) -> list[str]:
@@ -178,7 +180,7 @@ def parse_proposals(content: str, rows: list[dict[str, Any]], task: dict[str, An
                 "counterevidence": _text(option.get("counterevidence")),
                 "missing": _text(option.get("missing")),
             })
-    return result
+    return result if result or not options else None
 
 
 def merge_proposals(
