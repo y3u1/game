@@ -10,6 +10,7 @@
 | `AGENT_INVESTIGATION_WORKERS` | 2 | 单场的只读调查 worker。设为 0 只向原 Hunter 传递调查任务，设为 1 串行处理支线 |
 | `AGENT_SCENE_MODEL_INFLIGHT` | 2 | 每场的模型请求在途上限 |
 | `AGENT_MODEL_INFLIGHT` | 4 | 同一次 runner 进程内的模型请求在途总上限 |
+| `AGENT_MAX_COST_RMB` | 19.00（B 榜） | 默认全局模式下的总预算。账本保留 8% 安全余量，可用于请求准入的额度为 ¥17.48 |
 
 模型请求先排队，通过准入后再预留费用。HTTP 429 触发按模型共享的冷却期，并遵循有效的 `Retry-After`。临时错误退避重试，同一逻辑请求最多实际发送三次。网络超时造成的未知费用按预留上界结算。
 

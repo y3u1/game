@@ -57,6 +57,9 @@ class SchedulingHandoffTests(unittest.TestCase):
         prediction = {"ta_physical_ids": {}, "physical_id_set": []}
 
         def analyze(*args, **kwargs):
+            ledger = kwargs["budget_ledger"]
+            self.assertEqual(ledger.hard_limit_rmb, 19.0)
+            self.assertAlmostEqual(ledger.usable_budget_rmb, 17.48)
             batch.wait()
             return prediction
 
@@ -69,6 +72,7 @@ class SchedulingHandoffTests(unittest.TestCase):
             options = {"AGENT_WORK_ROOT": str(root / "work"), "AGENT_RUN_ID": "test-21"}
             env = dict(os.environ, **options)
             env.pop("AGENT_SCENARIO_WORKERS", None)
+            env.pop("AGENT_MAX_COST_RMB", None)
             with patch.dict(os.environ, env, clear=True), patch.object(runner, "analyze_scenario", side_effect=analyze):
                 self.assertEqual(runner._run_multi_scenario(output, scenarios), 0)
             self.assertEqual(len(list(output.glob("*/predict.json"))), 21)
